@@ -36,9 +36,15 @@
       if (list[0].s && list[0].s !== 'normal') flagged.push({ a: a, r: list[0] });
     });
     var html = '<div class="lab-hero"><h1>My lab reports</h1>' +
-      '<p class="lede">Add a report, check each value beside the page, and keep them all in one place. The report is read here in your browser and is never uploaded. ' +
+      '<p class="lede">Keep all your lab reports in one place: add the files with their dates, then save everything as one .kylt file. You can also have a report read so its values are listed and compared with the range printed on it. Reports are handled here in your browser and are never uploaded. ' +
       'The values you confirm and the original file stay in this browser only. To keep a copy or move them to another device, save a <strong>.kylt</strong> bundle (values and files together) below.</p></div>' +
-      '<div class="note-block lab-add" id="lab-add"><span class="k">Add a report</span>' +
+      '<div class="note-block lab-keep" id="lab-keep"><span class="k">1. Add your reports</span>' +
+      '<p style="margin:6px 0 12px;font-size:14px;">Pick one or more report files (PDF or photo) and give each a date. They are kept together in this browser, no values are read.</p>' +
+      '<label class="btn" for="lab-keep-file" id="lab-keep-btn">Choose report files</label>' +
+      '<input type="file" id="lab-keep-file" multiple accept="application/pdf,image/*" style="position:absolute;left:-9999px;" aria-label="Choose report files to keep">' +
+      '<div id="lab-keep-list"></div><p id="lab-keep-msg" class="lab-msg" role="status"></p>' +
+      (labs().reports.length ? '<div class="lab-topsave"><strong>2. Save your binder</strong> <span class="lab-when">' + labs().reports.length + ' report' + (labs().reports.length === 1 ? '' : 's') + ' kept here</span> <button type="button" class="btn" id="lab-top-save">Save all as .kylt</button><p id="lab-top-msg" class="lab-msg" role="status"></p></div>' : '') + '</div>' +
+      '<div class="note-block lab-add" id="lab-add"><span class="k">Or read the values from a report</span>' +
       '<p style="margin:6px 0 12px;font-size:14px;">A PDF from your lab works best. For a photo or scan, you can see the page and type the values in.</p>' +
       '<label class="btn" for="lab-file" id="lab-file-btn">Choose a PDF or photo</label>' +
       '<input type="file" id="lab-file" accept="application/pdf,image/*" style="position:absolute;left:-9999px;" aria-label="Choose a lab report PDF or photo">' +
@@ -72,6 +78,8 @@
     }
     main.innerHTML = html;
     document.getElementById('lab-file').addEventListener('change', onFile);
+    document.getElementById('lab-keep-file').addEventListener('change', onKeepFiles); paintKeep();
+    var ts = document.getElementById('lab-top-save'); if (ts) ts.addEventListener('click', function () { saveBundle(labs().reports.slice(), true, function (t) { var m = document.getElementById('lab-top-msg'); if (m) m.textContent = t; }); });
     document.getElementById('lab-open-kylt').addEventListener('click', function () { document.getElementById('lab-kylt-file').click(); });
     document.getElementById('lab-kylt-file').addEventListener('change', onKylt);
     if (document.getElementById('lab-binder')) paintBinder();
@@ -108,7 +116,7 @@
           var mk = (r.date || '').slice(0, 7), head = '';
           if (mk !== lastMonth) { lastMonth = mk; head = '<li class="lab-month" role="presentation">' + esc(monthLabel(mk)) + '</li>'; }
           var names = testNames(r.id), more = names.length > 4 ? ' +' + (names.length - 4) + ' more' : '';
-          return head + '<li><label class="lab-pick"><input type="checkbox" data-pick="' + esc(r.id) + '"' + (picked[r.id] ? ' checked' : '') + '> <span><strong>' + esc(fmtDate(r.date)) + '</strong>' + (r.lab ? ' &middot; ' + esc(r.lab) : '') + ' &middot; ' + (r.n ? r.n + ' values' : 'written report, no values') + (r.pg ? ' &middot; ' + r.pg + ' page' + (r.pg === 1 ? '' : 's') : '') +
+          return head + '<li><label class="lab-pick"><input type="checkbox" data-pick="' + esc(r.id) + '"' + (picked[r.id] ? ' checked' : '') + '> <span><strong>' + esc(fmtDate(r.date)) + '</strong>' + (r.lab ? ' &middot; ' + esc(r.lab) : '') + ' &middot; ' + (r.n ? r.n + ' values' : r.t ? 'written report, no values' : 'file only, values not read') + (r.pg ? ' &middot; ' + r.pg + ' page' + (r.pg === 1 ? '' : 's') : '') +
             '<span class="lab-tests">' + esc(r.t ? r.t + (names.length ? ': ' : '') : '') + esc(names.slice(0, 4).join(', ')) + more + '</span></span></label>' +
             '<span class="lab-li-act">' + (haveFile[r.id] ? '<button type="button" class="refine-back" data-view="' + esc(r.id) + '">View file</button>' : '<span class="lab-when">no file kept</span>') +
             ' <button type="button" class="refine-back" data-del="' + esc(r.id) + '">Remove</button></span></li>';
@@ -133,18 +141,73 @@
       }); });
       var chosen = function () { return shown.filter(function (r) { return picked[r.id]; }); };
       var bm = function (t) { var m = document.getElementById('lab-bmsg'); if (m) m.textContent = t; };
-      var out = function (withData) {
-        var sel = chosen(); if (!sel.length) return;
-        LabBinder.buildZip(sel, labs().results, withData).then(function (z) {
-          var ds = sel.map(function (r) { return r.date || ''; }).filter(Boolean).sort();
-          var nm = (withData ? 'lab-binder-' : 'lab-files-') + (ds.length ? ds[0] + (ds.length > 1 && ds[ds.length - 1] !== ds[0] ? '_to_' + ds[ds.length - 1] : '') : 'undated') + (withData ? '.kylt' : '.zip');
-          var u = URL.createObjectURL(z.blob), a = document.createElement('a'); a.href = u; a.download = nm; document.body.appendChild(a); a.click(); a.remove(); setTimeout(function () { URL.revokeObjectURL(u); }, 4000);
-          bm('Saved ' + nm + ' with ' + z.count + ' file' + (z.count === 1 ? '' : 's') + (z.missing ? '. ' + z.missing + ' report' + (z.missing === 1 ? ' has' : 's have') + ' no file kept on this device, so only its values are in the list.' : '.'));
-        }).catch(function () { bm('Could not build the file. Try fewer reports.'); });
-      };
+      var out = function (withData) { saveBundle(chosen(), withData, bm); };
       document.getElementById('lab-kylt-save').addEventListener('click', function () { out(true); });
       document.getElementById('lab-zip-save').addEventListener('click', function () { out(false); });
     });
+  }
+
+  /* build the zip for the chosen reports and hand it to the browser as a download */
+  function saveBundle(sel, withData, bm) {
+    if (!sel.length) return;
+    LabBinder.buildZip(sel, labs().results, withData).then(function (z) {
+      var ds = sel.map(function (r) { return r.date || ''; }).filter(Boolean).sort();
+      var nm = (withData ? 'lab-binder-' : 'lab-files-') + (ds.length ? ds[0] + (ds.length > 1 && ds[ds.length - 1] !== ds[0] ? '_to_' + ds[ds.length - 1] : '') : 'undated') + (withData ? '.kylt' : '.zip');
+      var u = URL.createObjectURL(z.blob), a = document.createElement('a'); a.href = u; a.download = nm; document.body.appendChild(a); a.click(); a.remove(); setTimeout(function () { URL.revokeObjectURL(u); }, 4000);
+      bm('Saved ' + nm + ' with ' + z.count + ' file' + (z.count === 1 ? '' : 's') + (z.missing ? '. ' + z.missing + ' report' + (z.missing === 1 ? ' has' : 's have') + ' no file kept on this device, so only its values are in the list.' : '.'));
+    }).catch(function () { bm('Could not build the file. Try fewer reports.'); });
+  }
+
+  /* ================= simplest path: keep report files with a date, no reading ================= */
+  var staged = [];
+  function dateFromName(n) {
+    var m = String(n || '').match(/(20\d{2})[-_.](\d{2})[-_.](\d{2})/); if (m && +m[2] >= 1 && +m[2] <= 12 && +m[3] >= 1 && +m[3] <= 31) return m[1] + '-' + m[2] + '-' + m[3];
+    return LabParse.isoDate(String(n || '').replace(/\.[A-Za-z0-9]+$/, '').replace(/_/g, '-')) || '';
+  }
+  /* best effort: the date and lab printed on the first pages of a text PDF; stays blank when not found */
+  function peekMeta(file) {
+    if (!/pdf/i.test(file.type || file.name) || !window.pdfjsLib) return Promise.resolve({});
+    return file.arrayBuffer().then(function (buf) {
+      pdfjsLib.GlobalWorkerOptions.workerSrc = 'vendor/pdf.worker.min.js?v=3.11.174';
+      return pdfjsLib.getDocument({ data: new Uint8Array(buf) }).promise;
+    }).then(function (pdf) {
+      var pages = [], p = Promise.resolve();
+      for (var i = 1; i <= Math.min(2, pdf.numPages); i++) (function (n) { p = p.then(function () { return pdf.getPage(n); }).then(function (pg) { return pg.getTextContent(); }).then(function (tc) { pages.push({ page: n, rows: LabParse.rowsFromItems(tc.items) }); }); })(i);
+      return p.then(function () { var m = LabParse.extract(pages, null, [], null).meta; return { date: m.date, lab: m.lab, pages: pdf.numPages }; });
+    }).catch(function () { return {}; });
+  }
+  function onKeepFiles(e) {
+    var fs = Array.prototype.slice.call(e.target.files || []); e.target.value = ''; if (!fs.length) return;
+    var km = document.getElementById('lab-keep-msg'); if (km) km.textContent = 'Looking for the date on each file…';
+    Promise.all(fs.map(function (f) { return peekMeta(f).then(function (m) { return { file: f, name: f.name, date: dateFromName(f.name) || m.date || '', lab: m.lab || '', pg: m.pages || 0, guessed: !!(dateFromName(f.name) || m.date) }; }); })).then(function (items) {
+      staged = staged.concat(items); if (km) km.textContent = ''; paintKeep();
+    });
+  }
+  function paintKeep() {
+    var host = document.getElementById('lab-keep-list'); if (!host) return;
+    host.innerHTML = staged.length ? '<ul class="lab-staged">' + staged.map(function (s, i) {
+      return '<li><span class="lab-st-name" title="' + esc(s.name) + '">' + esc(s.name) + '</span>' +
+        '<label>Report date <input type="date" data-sd="' + i + '" value="' + esc(s.date) + '" required></label>' +
+        '<label>Lab (optional) <input type="text" data-sl="' + i + '" value="' + esc(s.lab) + '" maxlength="60"></label>' +
+        '<button type="button" class="refine-back" data-sx="' + i + '">Remove</button>' + (s.guessed && s.date ? '<span class="lab-when">date read from the file, please check</span>' : '') + '</li>';
+    }).join('') + '</ul><button type="button" class="btn" id="lab-keep-go">Add ' + staged.length + ' report' + (staged.length === 1 ? '' : 's') + ' to my binder</button>' : '';
+    host.querySelectorAll('[data-sd]').forEach(function (inp) { inp.addEventListener('change', function () { var s = staged[+inp.getAttribute('data-sd')]; s.date = inp.value; s.guessed = false; }); });
+    host.querySelectorAll('[data-sl]').forEach(function (inp) { inp.addEventListener('change', function () { staged[+inp.getAttribute('data-sl')].lab = inp.value.trim().slice(0, 60); }); });
+    host.querySelectorAll('[data-sx]').forEach(function (b) { b.addEventListener('click', function () { staged.splice(+b.getAttribute('data-sx'), 1); paintKeep(); }); });
+    var go = document.getElementById('lab-keep-go'); if (go) go.addEventListener('click', addStaged);
+  }
+  function addStaged() {
+    var km = document.getElementById('lab-keep-msg'), L = labs();
+    var missing = staged.filter(function (s) { return !s.date; });
+    if (missing.length) { km.textContent = 'Add a date for ' + (missing.length === 1 ? 'the report' : 'each report') + ' first (' + missing.length + ' without one).'; return; }
+    if (L.reports.length + staged.length > 400) { km.textContent = 'That is more reports than one binder can keep.'; return; }
+    var items = staged.slice(); staged = [];
+    Promise.all(items.map(function (s) {
+      return s.file.arrayBuffer().then(function (bytes) {
+        var id = uid(); L.reports.push({ id: id, date: s.date, lab: s.lab, n: 0, t: '', pg: s.pg || 0 });
+        return LabBinder.put(id, { name: s.name, type: s.file.type || 'application/pdf', bytes: bytes });
+      });
+    })).then(function () { persist(); renderList(); (function (t) { var m = document.getElementById('lab-keep-msg'); if (m) m.textContent = t; })('Added ' + items.length + ' report' + (items.length === 1 ? '' : 's') + ' to your binder. Save it as a .kylt file below to keep a copy.'); });
   }
   function onKylt(e) {
     var f = e.target.files && e.target.files[0]; e.target.value = ''; if (!f) return;
@@ -183,7 +246,7 @@
       })(i);
       return p.then(function () {
         var pk = LabParse.pickPages(pages), g = LabParse.guessCols(pages, pk.sel), out = LabParse.extract(pages, sex, pk.sel, g && g.cols);
-        var rows = toRows(out.tests), r = { rows: rows, meta: out.meta, kind: 'pdf', pdf: pdf, noText: !rows.length, file: keep, pages: pages, sel: pk.sel, scores: pk.scores, cols: g ? g.cols : null, how: g ? g.how : '', cls: LabParse.classifyPages(pages) };
+        var rows = toRows(out.tests), r = { rows: rows, meta: out.meta, kind: 'pdf', pdf: pdf, noText: !rows.length, file: keep, pages: pages, sel: pk.sel, scores: pk.scores, cols: g ? g.cols : null, how: g ? g.how : '', cls: pk.cls };
         r.noText = !rows.length && !r.cls.some(function (c) { return c.kind === 'findings'; });
         if (r.noText) openReview(r); else if (r.sel.length) openWalk(r); else openGuess(r);
       });
@@ -211,7 +274,7 @@
     var dom = {};
     tests.forEach(function (t) { if (!t.category && t.analyte) { var tp = LabParse.topicOfAnalyte(t.analyte); if (tp) { (dom[t.page] = dom[t.page] || {})[tp] = ((dom[t.page] || {})[tp] || 0) + 1; } } });
     var main = {}; Object.keys(dom).forEach(function (pg) { var best = '', bn = 0; Object.keys(dom[pg]).forEach(function (k) { if (dom[pg][k] > bn) { bn = dom[pg][k]; best = k; } }); main[pg] = best; });
-    return tests.map(function (t) { return { panel: t.category ? pretty(t.category) : (main[t.page] || ''), method: t.method || '', page: t.page, box: t.box, name: t.name, analyte: t.analyte, value: t.value, unit: t.unit, ref: t.ref, flag: t.flag, status: t.status, band: t.band, on: true }; }); }
+    return tests.map(function (t) { return { panel: t.category ? pretty(t.category) : (main[t.page] || ''), method: t.method || '', page: t.page, box: t.box, name: t.name, analyte: t.analyte, value: t.value, unit: t.unit, ref: t.ref, flag: t.flag, status: t.status, band: t.band, on: !t.aside, why: t.aside || '' }; }); }
 
   /* ================= first: what we think this report is ================= */
   var ROLES = [['name', 'Test name'], ['value', 'Result'], ['unit', 'Unit'], ['ref', 'Range']];
@@ -421,11 +484,12 @@
     var html = (cur.flash ? '<div class="lab-flash">&#10003; ' + esc(cur.flash) + '</div>' : '') +
       '<div class="lab-toolbar"><span><strong>' + idx.length + '</strong> test' + (idx.length === 1 ? '' : 's') + ', ' + pord.length + ' panel' + (pord.length === 1 ? '' : 's') + '</span>' +
       '<span class="lab-tb-act"><button type="button" class="refine-back" id="lab-skip">Not a results page? Skip it</button><button type="button" class="refine-back" id="lab-pagecheck">All pages and columns (' + skipped + ' skipped)</button></span></div>';
+    html += selfCheck(idx);
     html += '<div class="lab-vt-wrap"><table class="lab-vt"><thead><tr><th class="c-ok"><input type="checkbox" id="lab-tick-all" aria-label="Tick every row on this page"' + (live.length && nTick === live.length ? ' checked' : '') + '></th><th class="c-name">Test</th><th class="c-val">Result</th><th class="c-unit">Unit</th><th class="c-ref">Range on report</th><th class="c-met">Method</th><th class="c-st">Status</th><th class="c-x"></th></tr></thead><tbody>';
     pord.forEach(function (pn, gi) {
       html += '<tr class="lab-vt-panel"><td colspan="8"><span class="intake-label">Panel</span> <input type="text" class="lab-panel-in" data-pgroup="' + gi + '" list="lab-panels" value="' + esc(pn === 'No panel' ? '' : pn) + '" placeholder="Name this panel" aria-label="Panel name" maxlength="40"> <button type="button" class="refine-back" data-tickpanel="' + gi + '">Tick this panel</button></td></tr>';
       panels[pn].forEach(function (i) {
-        var r = cur.rows[i], iss = rowIssues(r);
+        var r = cur.rows[i], iss = r.on ? rowIssues(r) : (r.why ? [r.why] : rowIssues(r));
         html += '<tr class="lab-vt-row' + (r.on ? '' : ' off') + (r.ok && r.on ? ' ok' : '') + (iss.length && !r.ok && r.on ? ' warn' : '') + (i === cur.active ? ' active' : '') + '" data-i="' + i + '">' +
           '<td class="c-ok"><input type="checkbox" data-f="ok"' + (r.ok ? ' checked' : '') + (r.on ? '' : ' disabled') + ' aria-label="This row matches the page"></td>' +
           '<td class="c-name"><input type="text" data-f="name" value="' + esc(r.name) + '" title="' + esc(r.name) + '" list="lab-names" aria-label="Test name">' + (iss.length ? '<span class="lab-warn" data-warn title="' + esc(iss.join(' ')) + '">&#9888;</span>' : '<span class="lab-warn" data-warn></span>') + '</td>' +
@@ -536,6 +600,34 @@
       cur.active = -1; paintPages(); if (cur.mode === 'guess') paintGuess(); else paintRows(); showPage(n);
     }); });
   }
+
+  /* the page checks itself first: how many rows look like results, what was set aside as note text, and what is still open */
+  function selfCheck(idx) {
+    var live = idx.filter(function (i) { return cur.rows[i].on; }), aside = idx.filter(function (i) { return !cur.rows[i].on && cur.rows[i].why; });
+    var noRange = live.filter(function (i) { return !String(cur.rows[i].ref).trim(); }).length, unknown = live.filter(function (i) { return !cur.rows[i].analyte; }).length;
+    if (!idx.length) return '';
+    var bits = ['<strong>' + live.length + '</strong> row' + (live.length === 1 ? '' : 's') + ' look like results'];
+    if (aside.length) bits.push('<strong>' + aside.length + '</strong> line' + (aside.length === 1 ? '' : 's') + ' that look like notes or guideline text ' + (aside.length === 1 ? 'was' : 'were') + ' set aside (struck through; press &#8634; on any that is a real result)');
+    if (noRange) bits.push(noRange + ' without a printed range');
+    if (unknown) bits.push(unknown + ' not in our list of known tests');
+    return '<p class="lab-selfcheck" role="status">Checked automatically: ' + bits.join('; ') + '.</p>';
+  }
+  /* A report on how this page was read, for sending back when something looks wrong. Structure only: letters and digits are
+     replaced by shapes, so no names, dates or values leave the page. Units are kept when they look like real units. */
+  function shapeOf(t) { return String(t || '').replace(/[A-Z]+/g, 'A').replace(/[a-z]+/g, 'a').replace(/\d+/g, '9').replace(/\s+/g, ' ').trim(); }
+  function readingReport() {
+    var out = ['Reading report (structure only: no names, dates or values)', 'Lab: ' + ((cur.meta && cur.meta.lab) || 'not recognised'), 'Pages: ' + (cur.pages ? cur.pages.length : 0) + ', read as results: ' + (cur.sel || []).join(',')];
+    (cur.cls || []).forEach(function (c) { out.push('Page ' + c.page + ': ' + c.kind + (c.reason ? ' (' + c.reason.replace(/\d+/g, 'N') + ')' : '') + ', table lines ' + c.table); });
+    var c = cur.cols || {}; out.push('Columns x: ' + ['name', 'value', 'unit', 'ref', 'method'].map(function (k) { return k + '=' + (c[k] == null ? '-' : Math.round(c[k])); }).join(' '));
+    var live = cur.rows.filter(function (r) { return r.box && r.on; }), aside = cur.rows.filter(function (r) { return r.box && !r.on; });
+    out.push('Rows read: ' + live.length + ', set aside: ' + aside.length + ', typed by hand: ' + cur.rows.filter(function (r) { return !r.box; }).length);
+    out.push('Row shapes (page | known test | name | value | unit | range | status | reason set aside):');
+    cur.rows.filter(function (r) { return r.box; }).forEach(function (r) {
+      var a = r.analyte ? analyteByKey(r.analyte) : null, u = LabParse.isUnitOk(r.unit, a) ? r.unit : shapeOf(r.unit);
+      out.push([r.page, r.analyte || 'unknown', shapeOf(r.name), shapeOf(r.value), u, shapeOf(r.ref).slice(0, 60), r.status || '-', r.on ? '' : (r.why || 'removed by person')].join(' | '));
+    });
+    return out.join('\n');
+  }
   /* what the parser sees on the current page, with name-like and id-like lines masked, so a layout can be shared for troubleshooting */
   function layoutDump() {
     var pg = cur.pages && cur.pages.filter(function (p) { return p.page === cur.page; })[0]; if (!pg) return '';
@@ -544,6 +636,11 @@
       if (/(name|patient|customer|mobile|phone|address|e-?mail|\bdob\b|referred|lab visit|barcode|\bid\b|uhid|pin ?code|www\.|@)/i.test(line)) return 'y=' + Math.round(r.y) + ' [line removed]';
       return 'y=' + Math.round(r.y) + ' ' + r.cells.map(function (c) { return Math.round(c.x) + ':' + c.text.replace(/\d{7,}/g, '#'); }).join(' | ');
     }).join('\n');
+  }
+  function copyText(t, okMsg) {
+    var host = document.getElementById('lab-dump'); if (!host) return;
+    var show = function () { host.hidden = false; host.value = t; host.focus(); host.select(); };
+    if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(t).then(function () { host.hidden = false; host.value = t; document.getElementById('lab-dump-msg').textContent = okMsg; }, show); else show();
   }
   function copyLayout() {
     var t = layoutDump(), host = document.getElementById('lab-dump');
@@ -591,8 +688,9 @@
     var bar = document.getElementById('lab-viewer-bar');
     bar.innerHTML = '<button type="button" class="btn secondary" id="lab-prev">&larr;</button><span>Page <strong id="lab-pg">1</strong> of ' + cur.pdf.numPages + '</span><button type="button" class="btn secondary" id="lab-next">&rarr;</button>' +
       '<button type="button" class="btn secondary" id="lab-zin" aria-label="Zoom in">+</button><button type="button" class="btn secondary" id="lab-zout" aria-label="Zoom out">&minus;</button>' +
-      '<button type="button" class="refine-back" id="lab-dumpbtn">Copy page layout</button><span id="lab-dump-msg" class="lab-when"></span><textarea id="lab-dump" class="lab-dump" readonly hidden aria-label="Page layout text"></textarea>';
+      '<button type="button" class="refine-back" id="lab-reportbtn">Copy a reading report (no values)</button> <button type="button" class="refine-back" id="lab-dumpbtn">Copy page layout</button><span id="lab-dump-msg" class="lab-when"></span><textarea id="lab-dump" class="lab-dump" readonly hidden aria-label="Page layout text"></textarea>';
     document.getElementById('lab-dumpbtn').addEventListener('click', copyLayout);
+    document.getElementById('lab-reportbtn').addEventListener('click', function () { copyText(readingReport(), 'Copied. It holds shapes only, no names, dates or values. Read it before sharing.'); });
     document.getElementById('lab-prev').addEventListener('click', function () { showPage(cur.page - 1); });
     document.getElementById('lab-next').addEventListener('click', function () { showPage(cur.page + 1); });
     document.getElementById('lab-zin').addEventListener('click', function () { cur.scale = Math.min(3, cur.scale + 0.25); showPage(cur.page, cur.hlBox); });

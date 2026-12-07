@@ -254,6 +254,60 @@
   }
   function fmt(y, mo, d) { if (mo < 1 || mo > 12 || d < 1 || d > 31 || y < 1990 || y > 2100) return ''; return y + '-' + ('0' + mo).slice(-2) + '-' + ('0' + d).slice(-2); }
 
+
+  /* ---- does a row look like a real result, or like a sentence from a note, guideline or interpretation? ----
+     Works from the shape of the text only, so it does not depend on any lab's layout or on the tests we know. */
+  var UNIT_BARE = /^(fl|pg|ratio|index|score|inr|titre|titer|cells|cumm|hpf|lpf|seconds?|secs?|gms?|mg|mmol|meq|iu|miu|uiu|µiu|mmhg|mosm|ml|dl|kg)$/i;
+  var NOT_UNIT_WORD = /\b(and|or|the|of|in|is|are|to|for|with|seen|than|that|which|not|be|by|as|at|on|an?|it|if)\b/i;
+  function isUnitOk(u, a) {
+    u = String(u || '').trim(); if (!u) return true;
+    if (UNIT_CELL.test(u) || UNIT_BARE.test(u)) return true;
+    if (a && a.unit && norm(a.unit) === norm(u)) return true;
+    if (u.length <= 18 && /[\/%^]/.test(u) && /^[A-Za-zµμ0-9\^\/%\.\-\s*]+$/.test(u) && !NOT_UNIT_WORD.test(u)) return true;
+    return false;
+  }
+  var RANGE_START = /^(up|upto|less|more|above|below|to|nil|negative|absent|present|not|male|female|adult|adults|child|children|neonate|infant|upper|lower|trace|normal|desirable|optimal|borderline|high|low|very|near|positive|reactive|non|fasting|random|deficient|insufficient|sufficient|toxic|age|pregnan\w*|cord|m|f|\d)/i;
+  var RANGE_WORD = /^(desirable|optimal|borderline|normal|high|low|very|near|above|below|upto|up|than|less|more|male|females?|males?|adults?|child|children|neonate|infants?|risk|category|negative|positive|nil|absent|present|trace|deficient|deficiency|insufficient|insufficiency|sufficient|sufficiency|toxic|prediabetes|prediabetic|diabetes|diabetic|non|and|or|years?|yrs?|days?|months?|weeks?|fasting|random|post|prandial|cord|pregnant|pregnancy|trimester|first|second|third|age|group|levels?|goal|target|cutoff|hours?|hrs?|only|per|min|max|upper|lower|limit)$/i;
+  function proseRef(ref) {
+    ref = String(ref || '').trim(); if (!ref) return false;
+    var words = ref.match(/[A-Za-z]{3,}/g) || [], low = words.filter(function (w) { return w === w.toLowerCase() && !RANGE_WORD.test(w); });
+    if (low.length >= 3) return true;
+    if (/^[a-z]/.test(ref) && !RANGE_START.test(ref)) return true;
+    return false;
+  }
+  var SENT_START = /^(although|however|therefore|thus|hence|please|patients?|individuals?|this|these|those|it|its|if|when|while|since|because|kindly|refer|values?|results?|levels?|elevated|increased|decreased|seen|screening|initiated|consider|recommended|suggested|treatment|targets?|goals?|low-risk|high-risk|very high-risk|moderate-risk|persons?|subjects?|children|adults?|males?|females?|age|risk)\b/i;
+  function nameFragment(name) {
+    name = String(name || '').trim();
+    if (/^[^A-Za-z]/.test(name) || /^[a-z]/.test(name) && !/^[a-z]{1,3}[A-Z]/.test(name)) return true;   // starts mid-sentence ("eGFR" style names are fine)
+    if (/;/.test(name) || /[.!?]\s+[A-Za-z]/.test(name) || /[,:;]$/.test(name)) return true;
+    if (/^(and|or|of|in|for|to|the|is|are|if|by|with|than|that|which|when|as|at|on|an?)\b/i.test(name)) return true;
+    if (SENT_START.test(name)) return true;
+    if (/\bgroup$/i.test(name)) return true;
+    if (name.split(/\s+/).length > 8) return true;
+    return false;
+  }
+  function lineProse(line) {
+    var w = String(line || '').match(/[A-Za-z]{2,}/g) || []; if (w.length < 9) return false;
+    var lower = w.filter(function (x) { return x === x.toLowerCase(); }).length;
+    return lower / w.length >= 0.6;
+  }
+  var NOTE_START = /^(notes?|comments?|interpretation|clinical (significance|notes?|utility|correlation|use)|remarks?|guidelines?|risk (stratification|categor\w+)|please note|limitations?|disclaimer|recommendations?|therapeutic goals?|advisory|kindly note|important)\b\s*[:\-]?/i;
+  /* returns '' when the row looks like a result, otherwise the reason it looks like text */
+  function judge(t, a, line, inNotes) {
+    var unitOk = isUnitOk(t.unit, a), refProse = proseRef(t.ref), val = String(t.value || '').trim();
+    var rangeLike = /\d\s*[-–]\s*\d|[<>≤≥]\s*=?\s*\d|\b(desirable|normal|optimal|borderline|negative|positive|absent|present)\b/i.test(t.ref || '');
+    if (!a && nameFragment(t.name)) return 'The name reads like part of a sentence, not a test.';
+    if (!a && t.unit && !unitOk) return '“' + t.unit + '” is not a unit, so this looks like note text.';
+    if (!a && /^(normal|abnormal)$/i.test(val)) return '“' + val + '” is a verdict in a comment, not a result.';
+    if (inNotes && !(a && unitOk && t.unit && t.ref && !refProse)) return 'Sits under a notes or interpretation heading.';
+    var prose = lineProse(line);
+    if (refProse && prose) return 'The range column and the whole line read like a sentence, so this looks like note text.';
+    var sc = (a ? 3 : 0) + (t.unit && unitOk ? 2 : 0) + (t.ref && !refProse && rangeLike ? 1 : 0) + ((t.method || t.flag) ? 1 : 0) - (!unitOk ? 3 : 0) - (refProse ? 2 : 0) - (t.name.split(/\s+/).length > 6 ? 2 : 0) - (prose ? 2 : 0);
+    if (sc < 1) return refProse ? 'The range column holds a sentence, so this looks like note text.' : prose ? 'The whole line reads like a sentence.' : 'Too little to tell it from text (no known test, unit or range).';
+    return '';
+  }
+  function cleanRef(s) { return String(s || '').replace(/([<>])\s*\/\s*=/g, '$1=').replace(/=\s*\/\s*([<>])/g, '$1=').replace(/\s+/g, ' ').trim(); }
+  var BANDNAME = /^(very high|borderline high|borderline|high|low|desirable|optimal|near optimal|above optimal|normal|male|female|adult|child|children)\b\s*(\([^)]*\))?\s*[:\-]/i;
   /* ---- main: pages = [{ page, rows }] ---- */
   /* How much a page looks like a table of results: rows that hold a number AND (a unit OR a range). Independent of any lab's layout. */
   var UNIT_CELL = /^(mg\/d?l|g\/d?l|gm\/d?l|gm%|ng\/m?l|pg\/m?l|ug\/d?l|\u00b5g\/d?l|mcg\/d?l|u?iu\/m?l|miu\/l|mu\/l|u\/l|iu\/l|mmol\/l|meq\/l|mm\/hr|mm\/h|fl|pg|%|thou\/cumm|lakh\/cumm|million\/cumm|mill\/cumm|10\^?[0-9]+\/\w+|\/cumm|\/ul|\/hpf|cells\/\w+|sec|seconds|ratio|mg\/l|ml\/min.*|mosm\/kg)$/i;
@@ -277,7 +331,15 @@
     var sc = pages.map(function (p) { return pageScore(p.rows); }), cls = classifyPages(pages), sel = [];
     cls.forEach(function (c) { if (c.kind === 'results') sel.push(c.page); });
     if (!sel.length) pages.forEach(function (p, i) { if (sc[i] >= 1 && !(cls[i].reason)) sel.push(p.page); });
-    return { scores: sc, sel: sel };
+    // a page whose every row turns out to be note or guideline text is not a results page
+    var g = guessCols(pages, sel), ex = extract(pages, null, sel, g && g.cols), per = {};
+    ex.tests.forEach(function (t) { var c = per[t.page] = per[t.page] || { read: 0, aside: 0 }; if (t.aside) c.aside++; else c.read++; });
+    sel = sel.filter(function (n) {
+      var c = per[n]; if (!(c && c.read === 0 && c.aside > 0)) return true;
+      cls.forEach(function (x) { if (x.page === n) { x.kind = 'text'; x.reason = 'Only notes or guideline text (' + c.aside + ' line' + (c.aside === 1 ? '' : 's') + ' with numbers)'; } });
+      return false;
+    });
+    return { scores: sc, sel: sel, cls: cls };
   }
 
   /* Guess where the columns are. Looks at rows that hold a result, then a unit or a range, and takes the typical x position of each role.
@@ -309,7 +371,7 @@
     return { cols: cols, how: hdr ? 'header' : 'numbers', anchors: n };
   }
   function extract(pages, sex, only, fixed) {
-    var meta = { date: '', lab: '', sex: '' }, tests = [], cols = fixed || null, cat = '', last = null;
+    var meta = { date: '', lab: '', sex: '' }, tests = [], cols = fixed || null, cat = '', last = null, asideN = 0;
     pages.forEach(function (pg) {
       var rows = pg.rows;
       rows.forEach(function (r) {
@@ -319,11 +381,15 @@
         if (!meta.lab) LABS.forEach(function (n) { if (!meta.lab && line.toLowerCase().indexOf(n.toLowerCase()) >= 0) meta.lab = n.replace('Dr. ', 'Dr '); });
       });
       if (only && only.indexOf(pg.page) < 0) return;
+      var inNotes = false;
       rows.forEach(function (r, ri) {
         var hc = headerCols(r);
-        if (hc) { if (!fixed) cols = hc; return; }
+        if (hc) { if (!fixed) cols = hc; inNotes = false; return; }
         var line = r.cells.map(function (c) { return c.text; }).join(' ').trim();
         if (!line) return;
+        if (NOTE_START.test(line) && (line.length < 60 || /^[A-Za-z ]{3,30}:/.test(line))) inNotes = true;
+        // a range line printed as its own row ("High: >/= 240 mg/dL") belongs to the test above it
+        if (last && last.page === pg.page && BANDNAME.test(line) && Math.abs(last.y - r.y) < r.h * 5 && !inNotes) { last.ref = cleanRef(last.ref + ' ' + line); last.y = r.y; return; }
         if (last && Math.abs(last.y - r.y) < r.h * 3.2 && /^(male|female|desirable|optimal|borderline|normal|near optimal|high|very high|low|deficien\w*|insufficien\w*|sufficien\w*|prediabet\w*|diabet\w*|adult|child\w*)\s*:/i.test(line)) { last.ref = (last.ref + ' ' + line).trim(); last.y = r.y; return; }
         var parts = cols ? assign(r, cols) : null;
         if (!parts || !(NUM.test((parts.value || '').split(/\s+/)[0] || '') || QUAL.test((parts.value || '').trim()))) parts = splitLine(r.cells);
@@ -352,14 +418,18 @@
         if (/[,;:]$/.test(rawVal) || /\b(floor|road|street|plot|flat|door|building|block|sector|nagar|main|cross|layout|pin ?code|opp|near)\b/i.test(line)) { if (!a) return; }
         var first = r.cells[0], box = { x1: Math.min.apply(null, r.cells.map(function (c) { return c.x; })), x2: Math.max.apply(null, r.cells.map(function (c) { return c.x2; })), y1: r.y - 2, y2: r.y + r.h };
         var t = { page: pg.page, y: r.y, category: cat, name: name, analyte: a ? a.key : '', value: (parts.value || '').trim(), unit: unit || (a ? a.unit : ''), ref: ref, flag: (parts.flag || '').trim(), method: method.slice(0, 60), box: box };
+        t.ref = cleanRef(t.ref);
+        var why = judge(t, a, line, inNotes);
+        if (why) { t.aside = why; asideN++; tests.push(t); return; }          // kept in the list, switched off, with the reason
+        if (inNotes && a) inNotes = false;
         tests.push(t); last = t;
       });
     });
     var useSex = sex || meta.sex || null;
     tests.forEach(function (t) { var s = statusFor(t.value, t.ref, useSex, t.flag); t.status = s.status; t.band = s.band; });
-    return { meta: meta, tests: tests };
+    return { meta: meta, tests: tests, aside: asideN };
   }
 
-  root.LabParse = { classifyPages: classifyPages, topicOfAnalyte: topicOfAnalyte, guessCols: guessCols, pageScore: pageScore, pickPages: pickPages, rowsFromItems: rowsFromItems, extract: extract, statusFor: statusFor, matchAnalyte: matchAnalyte, norm: norm, isoDate: isoDate };
+  root.LabParse = { judge: judge, proseRef: proseRef, isUnitOk: isUnitOk, nameFragment: nameFragment, classifyPages: classifyPages, topicOfAnalyte: topicOfAnalyte, guessCols: guessCols, pageScore: pageScore, pickPages: pickPages, rowsFromItems: rowsFromItems, extract: extract, statusFor: statusFor, matchAnalyte: matchAnalyte, norm: norm, isoDate: isoDate };
   if (typeof module !== 'undefined' && module.exports) module.exports = root.LabParse;
 })(typeof window !== 'undefined' ? window : globalThis);

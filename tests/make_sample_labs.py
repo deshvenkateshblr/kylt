@@ -157,6 +157,68 @@ def style_d(path):
     d.text((40, 40), 'SCANNED REPORT (picture only)', fill='black'); d.text((40, 90), 'Haemoglobin 12.1 g/dL 13.0-17.0', fill='black')
     c = canvas.Canvas(path, pagesize=A4); c.drawImage(ImageReader(im), 40, H - 460, width=500, height=333); c.save()
 
+
+# ---- H: results table followed by notes, interpretation and guideline text (the kinds of line that look like results but are not) ----
+def style_h_notes(path):
+    c = canvas.Canvas(path, pagesize=A4)
+    c.setFont('Helvetica-Bold', 13); c.drawString(40, H - 50, 'Sample Diagnostics - Clinical Laboratory')
+    c.setFont('Helvetica', 9); c.drawString(40, H - 68, 'Collection Date : 02/04/2026')
+    heads = [(40, 'Test Name'), (230, 'Result'), (285, 'Unit'), (340, 'Bio. Ref. Interval'), (460, 'Method')]
+    c.setFont('Helvetica-Bold', 9)
+    for x, t in heads: c.drawString(x, H - 100, t)
+    c.line(40, H - 104, 560, H - 104)
+    y = [H - 124]
+    def sec(t): c.setFont('Helvetica-Bold', 10); c.drawString(40, y[0], t); y[0] -= 16
+    def row(n, v, u, r, m=''):
+        c.setFont('Helvetica', 9)
+        for x, t in ((40, n), (230, v), (285, u), (340, r), (460, m)):
+            if t: c.drawString(x, y[0], t)
+        y[0] -= 15
+    def line(t, x=40): c.setFont('Helvetica', 8.5); c.drawString(x, y[0], t); y[0] -= 12
+    def cells(a, b, cc, d): 
+        c.setFont('Helvetica', 8.5)
+        for x, t in ((40, a), (230, b), (285, cc), (340, d)):
+            if t: c.drawString(x, y[0], t)
+        y[0] -= 12
+    sec('HAEMATOLOGY')
+    row('Haemoglobin', '13.4', 'g/dL', '13.0 - 17.0', 'Photometry')
+    row('Erythrocyte Sedimentation Rate', '44', 'mm/hr', '0 - 19', 'Modified Westergren')
+    line('Note: ESR is a non specific test and is raised in many conditions.')
+    cells('Although a', 'normal', 'ESR', 'cannot be taken')
+    cells('malignant disease', 'abnormal', 'test', '')
+    line('as proof that no disease is present. A value of 20 mm/hr can occur in healthy older adults and needs review.')
+    y[0] -= 6
+    sec('LIPID PROFILE')
+    row('Cholesterol - Total', '242', 'mg/dL', 'Low (desirable): <200', 'Enzymatic')
+    line('Borderline: 200-239', 340)
+    line('High: >/= 240 mg/dL', 340)
+    row('Triglycerides', '108', 'mg/dL', 'Normal: <150', 'Glycerol phosphate oxidase')
+    row('Cholesterol - HDL', '67', 'mg/dL', 'High risk <50 mg/dL', 'Accelerator selective')
+    y[0] -= 6
+    sec('LIVER FUNCTION TEST')
+    row('Gamma Glutamyl Transferase', '21', 'U/L', '0 - 38', 'L-gamma glutamyl')
+    line('SGOT/SGPT Ratio <1 in healthy individuals')
+    line('(<1) seen in acute hepatitis, >1 indicates alcoholic liver disease')
+    y[0] -= 6
+    sec('Interpretation:')
+    cells('Fasting plasma glucose', '126', 'mg/dL', 'or above, confirmed on repeat testing')
+    cells('have it yet. A level of', '200', 'mg/dL', 'or above, confirmed by a second test')
+    cells('Impaired glucose', '2', 'diabetes', 'but does not')
+    c.showPage()
+    # page 2: guideline text only, laid out in columns so that it looks like a table
+    c.setFont('Helvetica-Bold', 13); c.drawString(40, H - 50, 'Sample Diagnostics - Clinical Laboratory')
+    c.setFont('Helvetica-Bold', 11); c.drawString(40, H - 90, 'BIOCHEMISTRY')
+    y[0] = H - 112
+    sec('Risk stratification and targets (mg/dL)')
+    cells('Low-risk group', '<100', '<130', '<90')
+    cells('High-risk group', '<70', '<100', '<80')
+    cells('Very high-risk group', '<50', '<80', '<65')
+    cells('Screening of all adults', '20', 'years', 'for CVD risk factors')
+    cells('(males', '<40', 'mg/dl', 'and females <50 mg/dl)')
+    cells('initiated only after', '3', 'months', 'of unsuccessful lifestyle change')
+    cells('years. Screening beyond', '2', 'yrs', 'is not recommended')
+    c.showPage(); c.save()
+
 style_a(os.path.join(OUT, 'style_a_table.pdf'))
 style_a(os.path.join(OUT, 'style_e_summary_first.pdf'), lead=3)
 style_g_method(os.path.join(OUT, 'style_g_method.pdf'))
@@ -164,4 +226,5 @@ style_f_echo(os.path.join(OUT, 'style_f_echo.pdf'))
 style_b(os.path.join(OUT, 'style_b_flags.pdf'))
 style_c(os.path.join(OUT, 'style_c_plain.pdf'))
 style_d(os.path.join(OUT, 'style_d_scan.pdf'))
+style_h_notes(os.path.join(OUT, 'style_h_notes.pdf'))
 print('made', sorted(os.listdir(OUT)))
