@@ -45,11 +45,30 @@
     });
     return lines.join('\n');
   }
+  function sha(bytes) {
+    try { return crypto.subtle.digest('SHA-256', bytes).then(function (h) { return Array.prototype.map.call(new Uint8Array(h), function (b) { return ('0' + b.toString(16)).slice(-2); }).join(''); }).catch(function () { return ''; }); }
+    catch (e) { return Promise.resolve(''); }
+  }
+  /* one line per report, oldest first: what a person needs to find the right file without opening the bundle */
+  function indexRows(items, res, names, hashes) {
+    return items.map(function (it, i) {
+      var r = it.r, n = res.filter(function (x) { return x.r === r.id; }).length;
+      return { date: r.date || '', lab: r.lab || '', topics: r.t || '', file: names[r.id] || '', original_name: it.rec ? it.rec.name || '' : '', size_bytes: it.rec ? it.rec.bytes.byteLength : '', pages: r.pg || '', values: n, sha256: hashes[i] || '' };
+    }).sort(function (a, b) { return a.date.localeCompare(b.date) || a.lab.localeCompare(b.lab); });
+  }
+  function indexCsv(rows) {
+    var q = function (v) { v = String(v == null ? '' : v); return /[",\n]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v; };
+    var cols = ['date', 'lab', 'topics', 'file', 'original_name', 'size_bytes', 'pages', 'values', 'sha256'];
+    return [cols.join(',')].concat(rows.map(function (r) { return cols.map(function (c) { return q(r[c]); }).join(','); })).join('\n');
+  }
   /* reports: chosen report objects. withData: include labs.json so this page can open it again (.kylt). */
   function buildZip(reports, results, withData) {
     var ids = {}; reports.forEach(function (r) { ids[r.id] = 1; });
     var res = results.filter(function (x) { return ids[x.r]; });
     return Promise.all(reports.map(function (r) { return get(r.id).then(function (rec) { return { r: r, rec: rec }; }); })).then(function (items) {
+      return Promise.all(items.map(function (it) { return it.rec ? sha(it.rec.bytes) : ''; })).then(function (hashes) { return build(items, hashes); });
+    });
+    function build(items, hashes) {
       var files = {}, index = {};
       items.forEach(function (it) {
         if (!it.rec) return;
@@ -59,13 +78,16 @@
         index[it.r.id] = 'reports/' + nm;
       });
       files['values.csv'] = fflate.strToU8(csv(reports, res));
+      var irows = indexRows(items, res, index, hashes);
+      files['index.csv'] = fflate.strToU8(indexCsv(irows));
+      files['index.json'] = fflate.strToU8(JSON.stringify(irows, null, 1));
       if (withData) {
         files['manifest.json'] = fflate.strToU8(JSON.stringify({ type: 'kyh-labs', version: 1, created: new Date().toISOString(), files: index }, null, 1));
         files['labs.json'] = fflate.strToU8(JSON.stringify({ reports: reports, results: res }));
       }
       var missing = reports.length - Object.keys(index).length;
       return { blob: new Blob([fflate.zipSync(files)], { type: 'application/octet-stream' }), count: Object.keys(index).length, missing: missing };
-    });
+    }
   }
   /* open a .kylt: returns { labs, files:{id:{name,type,bytes}} } */
   function readKylt(file) {
@@ -83,5 +105,5 @@
       return { labs: labs, files: out };
     });
   }
-  root.LabBinder = { saveMeta: saveMeta, loadMeta: loadMeta, put: put, get: get, del: del, keys: keys, buildZip: buildZip, readKylt: readKylt, fileName: fileName };
+  root.LabBinder = { saveMeta: saveMeta, loadMeta: loadMeta, put: put, get: get, del: del, keys: keys, buildZip: buildZip, indexRows: indexRows, readKylt: readKylt, fileName: fileName };
 })(window);

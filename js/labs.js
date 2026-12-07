@@ -91,6 +91,7 @@
     }
     return true;
   }
+  function monthLabel(k) { if (!k) return 'Undated'; var p = k.split('-'); return ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'][(+p[1] || 1) - 1] + ' ' + p[0]; }
   function paintBinder() {
     var host = document.getElementById('lab-binder'); if (!host) return;
     LabBinder.keys().then(function (ks) {
@@ -98,21 +99,23 @@
       var L = labs(), all = L.reports.slice().sort(function (a, b) { return (b.date || '').localeCompare(a.date || ''); });
       var shown = all.filter(matches);
       shown.forEach(function (r) { if (!(r.id in picked)) picked[r.id] = true; });
-      var nSel = shown.filter(function (r) { return picked[r.id]; }).length;
+      var lastMonth = null, nSel = shown.filter(function (r) { return picked[r.id]; }).length;
       host.innerHTML =
         '<div class="lab-filter"><label>From <input type="date" id="lab-ff" value="' + esc(fFrom) + '"></label>' +
         '<label>To <input type="date" id="lab-ft" value="' + esc(fTo) + '"></label>' +
         '<label>Test or lab <input type="search" id="lab-fx" value="' + esc(fText) + '" placeholder="e.g. HbA1c, lipid" maxlength="40"></label></div>' +
         '<ul class="lab-reports">' + (shown.length ? shown.map(function (r) {
+          var mk = (r.date || '').slice(0, 7), head = '';
+          if (mk !== lastMonth) { lastMonth = mk; head = '<li class="lab-month" role="presentation">' + esc(monthLabel(mk)) + '</li>'; }
           var names = testNames(r.id), more = names.length > 4 ? ' +' + (names.length - 4) + ' more' : '';
-          return '<li><label class="lab-pick"><input type="checkbox" data-pick="' + esc(r.id) + '"' + (picked[r.id] ? ' checked' : '') + '> <span><strong>' + esc(fmtDate(r.date)) + '</strong>' + (r.lab ? ' &middot; ' + esc(r.lab) : '') + ' &middot; ' + (r.n ? r.n + ' values' : 'written report, no values') +
+          return head + '<li><label class="lab-pick"><input type="checkbox" data-pick="' + esc(r.id) + '"' + (picked[r.id] ? ' checked' : '') + '> <span><strong>' + esc(fmtDate(r.date)) + '</strong>' + (r.lab ? ' &middot; ' + esc(r.lab) : '') + ' &middot; ' + (r.n ? r.n + ' values' : 'written report, no values') + (r.pg ? ' &middot; ' + r.pg + ' page' + (r.pg === 1 ? '' : 's') : '') +
             '<span class="lab-tests">' + esc(r.t ? r.t + (names.length ? ': ' : '') : '') + esc(names.slice(0, 4).join(', ')) + more + '</span></span></label>' +
             '<span class="lab-li-act">' + (haveFile[r.id] ? '<button type="button" class="refine-back" data-view="' + esc(r.id) + '">View file</button>' : '<span class="lab-when">no file kept</span>') +
             ' <button type="button" class="refine-back" data-del="' + esc(r.id) + '">Remove</button></span></li>';
         }).join('') : '<li><span class="lab-when">No report matches these filters.</span></li>') + '</ul>' +
         '<div class="lab-binder-act"><button type="button" class="btn" id="lab-kylt-save"' + (nSel ? '' : ' disabled') + '>Save ' + nSel + ' as .kylt (values + files)</button> ' +
         '<button type="button" class="btn secondary" id="lab-zip-save"' + (nSel ? '' : ' disabled') + '>Files only (.zip)</button></div>' +
-        '<p class="lab-fine">A .kylt bundle contains your report files, which show your name and ID. Share it only with people you trust. To share just the numbers, use the values.csv inside the file. Reports added on another device appear here when you open the .kylt.</p>' +
+        '<p class="lab-fine">A .kylt bundle contains your report files, which show your name and ID. Share it only with people you trust. To share just the numbers, use the values.csv inside the file. The index.csv inside lists every report by date with its file name, size and a fingerprint. Reports added on another device appear here when you open the .kylt.</p>' +
         '<p id="lab-bmsg" class="lab-msg" role="status"></p>';
       var again = function () { paintBinder(); };
       document.getElementById('lab-ff').addEventListener('change', function (e) { fFrom = e.target.value; again(); });
@@ -150,7 +153,7 @@
       var add = (k.labs.reports || []).filter(function (r) { return r && r.id && !have[r.id]; }), ids = {}; add.forEach(function (r) { ids[r.id] = 1; });
       var res = (k.labs.results || []).filter(function (x) { return ids[x.r]; });
       if (L.results.length + res.length > MAX_RESULTS) { msg('That bundle has more values than can be kept in one list.'); return; }
-      add.forEach(function (r) { L.reports.push({ id: String(r.id).slice(0, 30), date: String(r.date || '').slice(0, 10), lab: String(r.lab || '').slice(0, 60), n: +r.n || 0, t: String(r.t || '').slice(0, 120) }); });
+      add.forEach(function (r) { L.reports.push({ id: String(r.id).slice(0, 30), date: String(r.date || '').slice(0, 10), lab: String(r.lab || '').slice(0, 60), n: +r.n || 0, t: String(r.t || '').slice(0, 120), pg: Math.min(+r.pg || 0, 999) }); });
       res.forEach(function (x) { L.results.push({ r: x.r, p: String(x.p || '').slice(0, 40), m: String(x.m || '').slice(0, 60), k: String(x.k || '').slice(0, 40), n: String(x.n || '').slice(0, 80), v: String(x.v || '').slice(0, 30), u: String(x.u || '').slice(0, 30), f: String(x.f || '').slice(0, 120), s: String(x.s || '').slice(0, 12), b: String(x.b || '').slice(0, 40), d: String(x.d || '').slice(0, 10) }); });
       return Promise.all(Object.keys(k.files).filter(function (id) { return ids[id]; }).map(function (id) { return LabBinder.put(id, k.files[id]); })).then(function () {
         persist(); renderList();
@@ -280,7 +283,7 @@
     if (!d) { m.textContent = 'Add the date of the report first.'; return; }
     var L = labs(); if (L.reports.length >= 400) { m.textContent = 'That is the most reports one file can keep.'; return; }
     var id = 'r' + Date.now().toString(36);
-    L.reports.push({ id: id, date: d, lab: (cur.meta.lab || '').slice(0, 60), n: 0, t: reportTopics().slice(0, 120) });
+    L.reports.push({ id: id, date: d, lab: (cur.meta.lab || '').slice(0, 60), n: 0, t: reportTopics().slice(0, 120), pg: cur.pages ? cur.pages.length : 0 });
     if (cur.file) LabBinder.put(id, cur.file);
     persist(); renderList(); msg('Kept the report. Find it under Reports you added.');
   }
@@ -641,7 +644,7 @@
       L.results = L.results.filter(function (x) { return !(x.d === date && (key ? x.k === key : x.n === nm)); });
       L.results.push({ r: id, p: String(r.panel || '').trim().slice(0, 40), m: String(r.method || '').trim().slice(0, 60), k: key, n: nm, v: String(r.value).trim().slice(0, 30), u: String(r.unit || '').trim().slice(0, 30), f: String(r.ref || '').trim().slice(0, 120), s: r.status || '', b: r.band || '', d: date });
     });
-    L.reports.push({ id: id, date: date, lab: labName, n: keep.length, t: reportTopics().slice(0, 120) });
+    L.reports.push({ id: id, date: date, lab: labName, n: keep.length, t: reportTopics().slice(0, 120), pg: cur && cur.pages ? cur.pages.length : 0 });
     if (cur && cur.file) LabBinder.put(id, cur.file);
     persist();
     renderList();

@@ -1,6 +1,6 @@
 # Lab binder (stand-alone)
 
-Keeps lab reports in one place, reads the values from the PDFs in the browser (nothing is uploaded), and lets the person check every value beside the page. Values and the original files stay in the browser (IndexedDB) and travel in a `.kylt` bundle (a zip: `labs.json`, `manifest.json`, `values.csv`, `reports/`).
+Keeps lab reports in one place, reads the values from the PDFs in the browser (nothing is uploaded), and lets the person check every value beside the page. Values and the original files stay in the browser (IndexedDB) and travel in a `.kylt` bundle (a zip: `labs.json`, `manifest.json`, `values.csv`, `index.csv`, `index.json`, `reports/`). `index.csv` lists every report by date, oldest first, with its file name, size, page count, value count and a SHA-256 fingerprint.
 
 This folder does not depend on the rest of the repository. To use it elsewhere, copy `labs/` and serve it as a static site.
 
