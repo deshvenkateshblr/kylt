@@ -10,7 +10,7 @@
   /* a panel heading is a short line naming a kind of test; names of labs, cities and addresses are not */
   var PANEL_WORD = /(profile|panel|count|function|studies|examination|routine|screen|haemogram|hemogram|\bcbc\b|\blft\b|\bkft\b|\brft\b|\btft\b|hba1c|electrolytes|vitamin|\biron\b|lipid|thyroid|liver|kidney|renal|urine|stool|hormone|serology|coagulation|biochemistry|haematology|hematology|immunology|microbiology|pathology|diabet|cardiac|markers?|differential|sugar|glucose|cholesterol|minerals|enzymes)/i;
   var NOT_HEADING = /(\blabs?\b|laborator|diagnostics?|hospital|clinic|centre|center|\bpvt\b|\bltd\b|limited|\broad\b|street|nagar|bangalore|bengaluru|mumbai|delhi|chennai|hyderabad|kolkata|pune|gurgaon|gurugram|noida|ahmedabad|patient|barcode|\bpage\b|signature|pathologist|accredited|nabl|\bwww\b|\.com|\btata\b|\b1mg\b|thyrocare|\blal\b|\bsrl\b|metropolis|apollo|healthians|redcliffe|agilus|neuberg|customer|phone|e-?mail|report|summary|interpretation|note|comment|reference|disclaimer)/i;
-  function isPanelHeading(line) { return line.length >= 4 && line.length < 60 && !/\d{3,}/.test(line) && /[A-Za-z]{4,}/.test(line) && PANEL_WORD.test(line) && !NOT_HEADING.test(line); }
+  function isPanelHeading(line) { return line.length >= 4 && line.length < 60 && !/\b(is|are|was|were|done|should|may|can|will|that|this|which|from|by|at)\b/i.test(line) && !/\d{3,}/.test(line) && /[A-Za-z]{4,}/.test(line) && PANEL_WORD.test(line) && !NOT_HEADING.test(line); }
   var LABS = ['Tata 1mg', 'Thyrocare', 'Dr Lal PathLabs', 'Dr. Lal PathLabs', 'SRL Diagnostics', 'Agilus', 'Metropolis', 'Apollo Diagnostics', 'Redcliffe', 'Healthians', 'Orange Health', 'Neuberg', 'Vijaya Diagnostic', 'Lucid', 'PharmEasy', 'Medall', 'Suburban Diagnostics', 'Pathkind', 'Aarthi Scans', 'Krsnaa', 'Max Lab', 'Fortis', 'Manipal'];
 
   function norm(s) { return String(s || '').toLowerCase().replace(/[()\[\]:,.*]/g, ' ').replace(/[^a-z0-9%+ ]/g, ' ').replace(/\s+/g, ' ').trim(); }
@@ -225,6 +225,7 @@
       return { status: bad ? 'abnormal' : 'normal', band: '' };
     }
     var x = num(v.replace(/^[<>]/, ''));
+    if (isNaN(x) && /^[A-Za-z]/.test(v) && /^[A-Za-z]/.test(ref)) return { status: v.toLowerCase().replace(/\s+/g, ' ') === ref.toLowerCase().replace(/\s+/g, ' ') ? 'normal' : printed, band: '' };
     if (isNaN(x)) return { status: printed, band: '' };
     var r = ref ? sexPart(ref, sex) : '';
     if (r === null) return { status: printed, band: '' };
@@ -299,13 +300,18 @@
     var rangeLike = /\d\s*[-–]\s*\d|[<>≤≥]\s*=?\s*\d|\b(desirable|normal|optimal|borderline|negative|positive|absent|present)\b/i.test(t.ref || '');
     if (!a && nameFragment(t.name)) return 'The name reads like part of a sentence, not a test.';
     if (!a && t.unit && !unitOk) return '“' + t.unit + '” is not a unit, so this looks like note text.';
-    if (!a && /^(normal|abnormal)$/i.test(val)) return '“' + val + '” is a verdict in a comment, not a result.';
+    if (!a && /^(normal|abnormal)$/i.test(val) && (t.unit || refProse || String(t.ref || '').length > 20)) return '“' + val + '” is a verdict in a comment, not a result.';
     if (inNotes && !(a && unitOk && t.unit && t.ref && !refProse)) return 'Sits under a notes or interpretation heading.';
     var prose = lineProse(line);
     if (refProse && prose) return 'The range column and the whole line read like a sentence, so this looks like note text.';
     var sc = (a ? 3 : 0) + (t.unit && unitOk ? 2 : 0) + (t.ref && !refProse && rangeLike ? 1 : 0) + ((t.method || t.flag) ? 1 : 0) - (!unitOk ? 3 : 0) - (refProse ? 2 : 0) - (t.name.split(/\s+/).length > 6 ? 2 : 0) - (prose ? 2 : 0);
     if (sc < 1) return refProse ? 'The range column holds a sentence, so this looks like note text.' : prose ? 'The whole line reads like a sentence.' : 'Too little to tell it from text (no known test, unit or range).';
     return '';
+  }
+  /* a result printed as a word ("Pale yellow", "Aromatic") is accepted only for tests known to be reported that way */
+  function textRes(parts) {
+    var a0 = parts && parts.name ? matchAnalyte(String(parts.name).replace(/\s+/g, ' ').trim()) : null;
+    return !!(a0 && a0.text && /^[A-Za-z][A-Za-z \-\/]{1,29}$/.test(String(parts.value || '').trim()));
   }
   function cleanRef(s) { return String(s || '').replace(/([<>])\s*\/\s*=/g, '$1=').replace(/=\s*\/\s*([<>])/g, '$1=').replace(/\s+/g, ' ').trim(); }
   var BANDNAME = /^(very high|borderline high|borderline|high|low|desirable|optimal|near optimal|above optimal|normal|male|female|adult|child|children)\b\s*(\([^)]*\))?\s*[:\-]/i;
@@ -393,9 +399,9 @@
         if (last && last.page === pg.page && BANDNAME.test(line) && Math.abs(last.y - r.y) < r.h * 5 && !inNotes) { last.ref = cleanRef(last.ref + ' ' + line); last.y = r.y; return; }
         if (last && Math.abs(last.y - r.y) < r.h * 3.2 && /^(male|female|desirable|optimal|borderline|normal|near optimal|high|very high|low|deficien\w*|insufficien\w*|sufficien\w*|prediabet\w*|diabet\w*|adult|child\w*)\s*:/i.test(line)) { last.ref = (last.ref + ' ' + line).trim(); last.y = r.y; return; }
         var parts = cols ? assign(r, cols) : null;
-        if (!parts || !(NUM.test((parts.value || '').split(/\s+/)[0] || '') || QUAL.test((parts.value || '').trim()))) parts = splitLine(r.cells);
+        if (!parts || !(NUM.test((parts.value || '').split(/\s+/)[0] || '') || QUAL.test((parts.value || '').trim()) || textRes(parts))) parts = splitLine(r.cells);
         var valTok = parts ? (parts.value || '').trim().split(/\s+/)[0] : '';
-        var okVal = parts && (NUM.test(valTok) || QUAL.test((parts.value || '').trim()));
+        var okVal = parts && (NUM.test(valTok) || QUAL.test((parts.value || '').trim()) || textRes(parts));
         if (!okVal) {
           // continuation of the previous test (wrapped name, or a reference range on its own line)
           if (last && Math.abs(last.y - r.y) < r.h * 3.2) {

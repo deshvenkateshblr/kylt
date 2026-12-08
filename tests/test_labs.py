@@ -208,7 +208,17 @@ with sync_playwright() as p:
     check(not [x for x in pu.evaluate("() => [...document.querySelectorAll('#lab-walk-left .lab-vt-row [data-warn]')].map(e => e.title)") if 'differs from the usual' in x], 'no false unit warnings for 10^3/ uL or f L')
     absn = pu.evaluate("() => [...document.querySelectorAll('#lab-walk-left .lab-vt-row')].map(r => r.querySelector('[data-f=name]').value).filter(n => /Absolute/.test(n))")
     check(absn == ['Absolute Basophil Count'], 'an absolute count is its own test, not the percentage one', str(absn))
+    txt = pu.evaluate("() => Object.fromEntries([...document.querySelectorAll('#lab-walk-left .lab-vt-row')].map(r => [r.querySelector('[data-f=name]').value, r.querySelector('[data-f=value]').value + '|' + r.querySelector('[data-st]').innerText.trim()]))")
+    check(all(k in txt for k in ('Colour', 'Appearance', 'Odour', 'Urobilinogen')), 'results printed as words (Colour, Appearance, Odour, Urobilinogen) are read', str(list(txt)))
+    check(txt.get('Colour', '').endswith('OK') and txt.get('Appearance', '').endswith('OK') and txt.get('Urobilinogen', '').endswith('OK'), 'a word result matching the printed expectation is read as normal', str(txt))
     check(not pu.errs, 'no script errors on the spaced-unit report', str(pu.errs[:2]))
+
+    print('Date not found')
+    pd = newpage(b); open_report(pd, 'style_j_nodate.pdf'); confirm_all(pd); pd.wait_for_selector('#lab-rr'); pd.click('#lab-rr'); pd.wait_for_selector('#lab-rr-text')
+    dt = pd.input_value('#lab-rr-text'); pd.check('#lab-rr-full'); dt2 = pd.input_value('#lab-rr-text')
+    check('not found' in dt and 'look like they carry a date' in dt and 'MMM' in dt, 'when the date is not found the report shows the shape of the date-looking lines', dt[dt.find('Report date'):dt.find('Report date') + 420])
+    check(all(w not in x for x in (dt, dt2) for w in ('Ravi', 'Sharma', '1985', 'Fourth', 'September')), 'those lines carry no names, years or words from the report, even with the actual-text option on')
+    check(not pd.errs, 'no script errors when the date is not found', str(pd.errs[:2]))
 
     print('Add reports with a date')
     ck = b.new_context(viewport={'width': 1200, 'height': 900}, accept_downloads=True); pk = ck.new_page(); pk.errs = []; pk.reqs = []

@@ -184,6 +184,10 @@ window.LAB_ANALYTES = [
   A('upus', 'Pus cells', 'Urine', 'Urinalysis', '/hpf', ['pus cells', 'pus cells wbc', 'urine wbc', 'leucocytes urine', 'wbc pus cells'], 'White cells in the urine; more of them can go with an infection or irritation.');
   A('urbc', 'Urine red cells', 'Urine', 'Urinalysis', '/hpf', ['urine rbc', 'rbcs urine', 'red blood cells urine', 'rbc urine'], 'Red cells seen under the microscope in a urine sample.');
   A('uepi', 'Epithelial cells', 'Urine', 'Urinalysis', '/hpf', ['epithelial cells', 'urine epithelial cells', 'squamous epithelial cells'], 'Cells from the lining of the urinary tract or from the skin; a few are common.');
+  /* results printed as words (no unit, no number): the range column repeats the expected word */
+  [['ucol', 'Urine colour', ['colour', 'color', 'urine colour', 'urine color']], ['uapp', 'Urine appearance', ['appearance', 'urine appearance', 'transparency', 'clarity', 'turbidity']], ['uodr', 'Urine odour', ['odour', 'odor', 'urine odour']]].forEach(function (x) {
+    window.LAB_ANALYTES.push({ key: x[0], name: x[1], group: 'Urine', test: 'Urinalysis', unit: '', alias: x[2], what: 'How the urine looks or smells on a simple visual check.', text: true });
+  });
   A('acr', 'Urine albumin / creatinine ratio', 'Urine', 'Microalbuminuria', 'mg/g', ['urine albumin creatinine ratio', 'acr', 'albumin creatinine ratio', 'microalbumin creatinine ratio', 'urine microalbumin creatinine ratio'], 'An early kidney marker, often checked in people with diabetes or high blood pressure.');
   A('umalb', 'Urine microalbumin', 'Urine', 'Microalbuminuria', 'mg/L', ['microalbumin', 'urine microalbumin', 'microalbumin urine', 'microalbuminuria'], 'Tiny amounts of albumin in urine, an early kidney marker.');
   A('hbsag', 'Hepatitis B surface antigen', 'Infection', 'Hepatitis B Surface Antigen', '', ['hbsag', 'hepatitis b surface antigen', 'hbs ag', 'hepatitis b surface antigen hbsag'], 'A marker of current hepatitis B infection.');

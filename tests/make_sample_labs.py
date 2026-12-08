@@ -260,7 +260,29 @@ def style_i_spaced(path):
     band_wide('Borderline:', '', '40-59', 'mg/dL')
     band_wide('High:', '>/=', '60', 'mg/dL')
     row('Non HDL Cholesterol', '175', 'mg/dL', 'Desirable: <130', 'Calculated')
+    y[0] -= 8
+    sec('Physical & Chemical Examination')
+    row('Colour', 'Pale yellow', '', 'Pale Yellow', 'Optical array')
+    row('Appearance', 'Clear', '', 'Clear', 'Optical array')
+    row('Specific gravity', '1.007', '', '1.000-1.030', 'Refractometry')
+    row('Urobilinogen', 'Normal', '', 'Normal', 'Dipstick')
+    row('Odour', 'Aromatic', '', 'Aromatic', 'Observation')
     c.save()
+
+# ---- J: a date printed in a form the page does not recognise, next to a (fake) person's details ----
+def style_j_nodate(path):
+    c = canvas.Canvas(path, pagesize=A4)
+    c.setFont('Helvetica-Bold', 13); c.drawString(40, H - 50, 'Sample Diagnostics - Pathology')
+    c.setFont('Helvetica', 9)
+    c.drawString(40, H - 68, 'Patient: Ravi Kumar Sharma   DOB 12 Mar 1985   Booked for the 4th of Sept 2026 at 08:15')
+    c.drawString(40, H - 80, 'Sample drawn: Fourth September 2026')
+    c.setFont('Helvetica-Bold', 9)
+    for x, t in ((40, 'Test Name'), (230, 'Result'), (285, 'Unit'), (340, 'Bio. Ref. Interval')): c.drawString(x, H - 110, t)
+    c.setFont('Helvetica', 9)
+    for i, (n, v, u, r) in enumerate((('Haemoglobin', '13.4', 'g/dL', '13.0 - 17.0'), ('Glucose - Fasting', '82', 'mg/dL', '70 - 99'))):
+        for x, t in ((40, n), (230, v), (285, u), (340, r)): c.drawString(x, H - 130 - 15 * i, t)
+    c.save()
+
 style_a(os.path.join(OUT, 'style_a_table.pdf'))
 style_a(os.path.join(OUT, 'style_e_summary_first.pdf'), lead=3)
 style_g_method(os.path.join(OUT, 'style_g_method.pdf'))
@@ -270,4 +292,5 @@ style_c(os.path.join(OUT, 'style_c_plain.pdf'))
 style_d(os.path.join(OUT, 'style_d_scan.pdf'))
 style_h_notes(os.path.join(OUT, 'style_h_notes.pdf'))
 style_i_spaced(os.path.join(OUT, 'style_i_spaced.pdf'))
+style_j_nodate(os.path.join(OUT, 'style_j_nodate.pdf'))
 print('made', sorted(os.listdir(OUT)))

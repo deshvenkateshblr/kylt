@@ -764,13 +764,35 @@
   function savable(r) { return r.on && r.name.trim() && String(r.value).trim() && (!cur.walk || cur.walk.ok[r.page]); }
 
   /* ================= reading report: what was read right, what the person had to correct ================= */
-  var TOOL_VERSION = '0.4.0';
+  var TOOL_VERSION = '0.4.1';
   function pick(o) { var x = {}; ['name', 'value', 'unit', 'ref', 'method'].forEach(function (f) { x[f] = String(o[f] == null ? '' : o[f]).replace(/\s+/g, ' ').trim().slice(0, 70); }); return x; }
   function finalMeta() { var d = document.getElementById('lab-date'), l = document.getElementById('lab-lab'); return { date: d ? d.value : (cur.meta.date || ''), lab: l ? l.value.trim() : (cur.meta.lab || '') }; }
+  /* when the date was not found: the lines near the top that look like they carry a date, reduced to their shape
+     (label words kept; months become MMM; every other word, and all digits, become shapes) so the layout can be learned from, not the person */
+  var DL_WORDS = /^(date|dated|collected|collection|reported|report|registered|received|sample|sampled|on|at|time|generated|printed|released|approved|booked|booking|visit|drawn|of|and)$/i;
+  var DL_MONTH = /^(jan|feb|mar|apr|may|jun|jul|aug|sep|sept|oct|nov|dec)[a-z]*$/i;
+  function maskDateLine(line) {
+    return line.split(/(\s+)/).map(function (tok) {
+      if (/^\s*$/.test(tok)) return tok;
+      var w = tok.replace(/[:.,;]+$/, ''), tail = tok.slice(w.length);
+      if (DL_WORDS.test(w)) return tok; if (DL_MONTH.test(w)) return 'MMM' + tail;
+      return shapeOf(tok);
+    }).join('').slice(0, 90);
+  }
+  function dateLines() {
+    var out = [], seen = {}, rx = /date|collected|collection|reported|registered|received|generated|printed|released|\b\d{1,2}[\/\-. ]\d{1,2}[\/\-. ]\d{2,4}\b|\b\d{1,2}(st|nd|rd|th)?\s+[A-Za-z]{3,9},?\s+\d{2,4}\b/i;
+    (cur.pages || []).slice(0, 3).forEach(function (pg) { pg.rows.forEach(function (r) {
+      var line = r.cells.map(function (c) { return c.text; }).join(' ').replace(/\s+/g, ' ').trim();
+      if (!rx.test(line) || line.length > 160) return;
+      var m = maskDateLine(line); if (!seen[m] && out.length < 8) { seen[m] = 1; out.push('page ' + pg.page + ': ' + m); }
+    }); });
+    return out;
+  }
   function makeAudit() {
     if (!cur || !cur.first) return null;
     var f = cur.first, fm = finalMeta(), A = { v: 1, at: new Date().toISOString().slice(0, 10), kind: cur.kind, npages: cur.pages ? cur.pages.length : 0, lab: { g: f.lab || '', f: fm.lab || '' }, date: { g: f.date || '', f: fm.date || '' }, pages: [], cols: [], rows: [], cut: 0 };
     (cur.cls || []).forEach(function (c) { A.pages.push({ p: c.page, g: f.kinds[c.page] || 'text', f: c.kind }); });
+    if (!A.date.g) A.dl = dateLines();
     var c0 = f.cols || {}, c1 = cur.cols || {};
     ['name', 'value', 'unit', 'ref', 'method'].forEach(function (k) { var a = c0[k], b = c1[k]; if ((a == null) !== (b == null) || (a != null && Math.abs(a - b) > 6)) A.cols.push(k); });
     cur.rows.forEach(function (r) {
@@ -813,6 +835,8 @@
     var same = function (x, y) { return String(x || '').trim().toLowerCase() === String(y || '').trim().toLowerCase(); };
     var meta = function (label, g, f) { return label + ': ' + (same(g, f) ? (g ? 'read correctly' : 'not found, and none entered') + (full && g ? ' (' + g + ')' : '') : g ? 'read as ' + (full ? q(g) : 'something else') + ', you changed it' + (full ? ' to ' + q(f) : '') : 'not found, you entered it'); };
     out.push(meta('Lab name', A.lab.g, A.lab.f)); out.push(meta('Report date', A.date.g, A.date.f));
+    if (A.dl && A.dl.length) { out.push('  Lines near the top that look like they carry a date (shape only: digits, months and other words are masked):'); A.dl.forEach(function (x) { out.push('    ' + x); }); }
+    else if (!A.date.g) out.push('  No line near the top looked like it carried a date.');
     var pc = A.pages.filter(function (p) { return p.g !== p.f; }), res = A.pages.filter(function (p) { return p.g === 'results'; }).length;
     out.push('Pages: ' + A.pages.length + ' looked at, ' + res + ' guessed as results pages, ' + pc.length + ' changed by you');
     pc.forEach(function (p) { out.push('  Page ' + p.p + ': guessed ' + (KIND_WORD[p.g] || p.g) + ', you made it ' + (KIND_WORD[p.f] || p.f)); });
