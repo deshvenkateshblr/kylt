@@ -23,4 +23,10 @@ Adding reports: the first block on the page keeps report files with a date (and 
 
 Reading values: every row is judged on the shape of its text (sentence-like name, a "unit" that is a word, a range column that is a sentence, a notes or interpretation heading above it). Rows that look like notes are kept but switched off with the reason shown, and a page holding only such lines is skipped. Range lines printed on their own row (`High: >/= 240`) join the test above. The page reports its own check, and "Copy a reading report (no values)" gives a structure-only description (letters and digits replaced by shapes) that can be sent for troubleshooting without any health data.
 
+Page order: 1. add reports (each with a date; for text PDFs the date, lab and section headings are read from the whole file and can be edited), 2. your reports with filters, a Read values button per file and the .kylt save, 3. read a new report. Pressing Read values on a kept file reads it and updates that entry (it does not add a second one).
+
+Reading report: after reading a report (final review screen, and later from the list) the person can open a plain-text report of what the page read right and what they corrected, per section as printed on the report, plus pages and columns. It shows shapes only by default; an option adds the actual names, values and ranges. The whole text is in an editable box; it is only copied or downloaded, never sent, and is kept in this browser (field `a` of the report) but not written into the .kylt bundle.
+
+Absolute counts (neutrophils, lymphocytes, eosinophils, monocytes, basophils) are tests of their own from 0.4.0, apart from the percentage ones.
+
 Limits: text PDFs only (no OCR); scans and photos show the page and the values are typed in. General information, not a diagnosis.

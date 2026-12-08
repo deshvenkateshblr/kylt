@@ -219,6 +219,48 @@ def style_h_notes(path):
     cells('years. Screening beyond', '2', 'yrs', 'is not recommended')
     c.showPage(); c.save()
 
+
+# ---- I: CBC with units printed with spaces ("f L", "10^3/ µL") and a lipid block whose band lines each have their own cells ----
+def style_i_spaced(path):
+    c = canvas.Canvas(path, pagesize=A4)
+    c.setFont('Helvetica-Bold', 13); c.drawString(40, H - 50, 'Sample Diagnostics - Pathology'); c.setFont('Helvetica', 9); c.drawString(40, H - 68, 'Collection Date : 05/04/2026')
+    c.setFont('Helvetica-Bold', 9)
+    for x, t in ((40, 'Test Name'), (200, 'Result'), (250, 'Unit'), (310, 'Bio. Ref. Interval'), (455, 'Method')): c.drawString(x, H - 100, t)
+    c.line(40, H - 104, 560, H - 104)
+    y = [H - 124]
+    def sec(t): c.setFont('Helvetica-Bold', 10); c.drawString(40, y[0], t); y[0] -= 16
+    def row(n, v, u, r, m=''):
+        c.setFont('Helvetica', 9)
+        for x, t in ((40, n), (200, v), (250, u), (310, r), (455, m)):
+            if t: c.drawString(x, y[0], t)
+        y[0] -= 15
+    def band(label, op, num, unit):
+        c.setFont('Helvetica', 9)
+        c.drawString(310, y[0], label); c.drawString(372, y[0], op); c.drawString(392, y[0], num); c.drawString(420, y[0], unit); y[0] -= 15
+    sec('COMPLETE BLOOD COUNT')
+    row('Platelet Count', '360', '10^3/ \u00b5L', '150 - 410', 'Impedance')
+    row('MPV', '8.5', 'f L', '6.5 - 12', 'Calculated')
+    row('PDW', '13.8', 'f L', '9 - 17', 'Calculated')
+    row('Absolute Basophil Count', '0.05', '10^3/ \u00b5L', '0.02 - 0.1', 'Calculated')
+    y[0] -= 8
+    sec('LIPID PROFILE')
+    row('Cholesterol - Total', '242', 'mg/dL', 'Low (desirable): <200', 'Enzymatic')
+    band('Borderline:', '', '200-239', 'mg/dL')
+    band('High:', '>/=', '240', 'mg/dL')
+    row('Triglycerides', '108', 'mg/dL', 'Normal: <150', 'GPO')
+    row('Cholesterol - LDL', '153', 'mg/dL', 'Desirable: <100', 'Calculated')
+    band('Near optimal:', '', '100-129', 'mg/dL')
+    band('Borderline high:', '', '130-159', 'mg/dL')
+    band('High:', '>/=', '160', 'mg/dL')
+    # a wider layout: the band lines start in the name column and are spaced further apart
+    y[0] -= 10
+    row('Cholesterol - HDL', '67', 'mg/dL', 'Low: <40', 'Accelerator selective')
+    def band_wide(label, op, num, unit):
+        c.setFont('Helvetica', 9); c.drawString(40, y[0], label); c.drawString(110, y[0], op); c.drawString(200, y[0], num); c.drawString(250, y[0], unit); y[0] -= 24
+    band_wide('Borderline:', '', '40-59', 'mg/dL')
+    band_wide('High:', '>/=', '60', 'mg/dL')
+    row('Non HDL Cholesterol', '175', 'mg/dL', 'Desirable: <130', 'Calculated')
+    c.save()
 style_a(os.path.join(OUT, 'style_a_table.pdf'))
 style_a(os.path.join(OUT, 'style_e_summary_first.pdf'), lead=3)
 style_g_method(os.path.join(OUT, 'style_g_method.pdf'))
@@ -227,4 +269,5 @@ style_b(os.path.join(OUT, 'style_b_flags.pdf'))
 style_c(os.path.join(OUT, 'style_c_plain.pdf'))
 style_d(os.path.join(OUT, 'style_d_scan.pdf'))
 style_h_notes(os.path.join(OUT, 'style_h_notes.pdf'))
+style_i_spaced(os.path.join(OUT, 'style_i_spaced.pdf'))
 print('made', sorted(os.listdir(OUT)))

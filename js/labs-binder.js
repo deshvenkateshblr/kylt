@@ -53,12 +53,12 @@
   function indexRows(items, res, names, hashes) {
     return items.map(function (it, i) {
       var r = it.r, n = res.filter(function (x) { return x.r === r.id; }).length;
-      return { date: r.date || '', lab: r.lab || '', topics: r.t || '', file: names[r.id] || '', original_name: it.rec ? it.rec.name || '' : '', size_bytes: it.rec ? it.rec.bytes.byteLength : '', pages: r.pg || '', values: n, sha256: hashes[i] || '' };
+      return { date: r.date || '', lab: r.lab || '', topics: r.t || '', headings: r.h || '', file: names[r.id] || '', original_name: it.rec ? it.rec.name || '' : '', size_bytes: it.rec ? it.rec.bytes.byteLength : '', pages: r.pg || '', values: n, sha256: hashes[i] || '' };
     }).sort(function (a, b) { return a.date.localeCompare(b.date) || a.lab.localeCompare(b.lab); });
   }
   function indexCsv(rows) {
     var q = function (v) { v = String(v == null ? '' : v); return /[",\n]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v; };
-    var cols = ['date', 'lab', 'topics', 'file', 'original_name', 'size_bytes', 'pages', 'values', 'sha256'];
+    var cols = ['date', 'lab', 'topics', 'headings', 'file', 'original_name', 'size_bytes', 'pages', 'values', 'sha256'];
     return [cols.join(',')].concat(rows.map(function (r) { return cols.map(function (c) { return q(r[c]); }).join(','); })).join('\n');
   }
   /* reports: chosen report objects. withData: include labs.json so this page can open it again (.kylt). */
@@ -83,7 +83,7 @@
       files['index.json'] = fflate.strToU8(JSON.stringify(irows, null, 1));
       if (withData) {
         files['manifest.json'] = fflate.strToU8(JSON.stringify({ type: 'kyh-labs', version: 1, created: new Date().toISOString(), files: index }, null, 1));
-        files['labs.json'] = fflate.strToU8(JSON.stringify({ reports: reports, results: res }));
+        files['labs.json'] = fflate.strToU8(JSON.stringify({ reports: reports.map(function (r) { var o = {}; Object.keys(r).forEach(function (k) { if (k !== 'a') o[k] = r[k]; }); return o; }), results: res }));
       }
       var missing = reports.length - Object.keys(index).length;
       return { blob: new Blob([fflate.zipSync(files)], { type: 'application/octet-stream' }), count: Object.keys(index).length, missing: missing };

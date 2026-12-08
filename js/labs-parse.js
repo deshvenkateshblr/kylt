@@ -260,7 +260,8 @@
   var UNIT_BARE = /^(fl|pg|ratio|index|score|inr|titre|titer|cells|cumm|hpf|lpf|seconds?|secs?|gms?|mg|mmol|meq|iu|miu|uiu|µiu|mmhg|mosm|ml|dl|kg)$/i;
   var NOT_UNIT_WORD = /\b(and|or|the|of|in|is|are|to|for|with|seen|than|that|which|not|be|by|as|at|on|an?|it|if)\b/i;
   function isUnitOk(u, a) {
-    u = String(u || '').trim(); if (!u) return true;
+    u = String(u || '').trim().replace(/\s*([\/^])\s*/g, '$1'); if (!u) return true;
+    if (/^[a-z\u00b5\u03bc]( [a-z]{1,2})$/i.test(u)) u = u.replace(' ', '');           // "f L", "p g"
     if (UNIT_CELL.test(u) || UNIT_BARE.test(u)) return true;
     if (a && a.unit && norm(a.unit) === norm(u)) return true;
     if (u.length <= 18 && /[\/%^]/.test(u) && /^[A-Za-zµμ0-9\^\/%\.\-\s*]+$/.test(u) && !NOT_UNIT_WORD.test(u)) return true;
@@ -427,6 +428,16 @@
     });
     var useSex = sex || meta.sex || null;
     tests.forEach(function (t) { var s = statusFor(t.value, t.ref, useSex, t.flag); t.status = s.status; t.band = s.band; });
+    // second safety net: a row whose 'name' is a range label ("High: >/=", "Borderline high:", "<130") is a continuation of the test above it,
+    // however far away it was printed and whichever column it fell in
+    var BANDISH = /^(very high|borderline high|borderline|high|low|desirable|optimal|near optimal|above optimal|normal|male|female|adult|child|children|upto|up to|risk)\b[^A-Za-z0-9]{0,4}[:\-]|^[<>\u2264\u2265]/i, prev = null, merged = [];
+    tests.forEach(function (t) {
+      if (!t.aside && !t.analyte && BANDISH.test(String(t.name).trim()) && prev && prev.page === t.page && (prev.ref || prev.analyte)) {
+        prev.ref = cleanRef([prev.ref, t.name, t.value, t.unit, t.ref].filter(Boolean).join(' ')); return;
+      }
+      merged.push(t); if (!t.aside) prev = t;
+    });
+    tests = merged;
     return { meta: meta, tests: tests, aside: asideN };
   }
 

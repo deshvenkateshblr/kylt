@@ -21,7 +21,7 @@ window.LAB_ANALYTES = [
     what: 'How much your red cells vary in size.', low: 'Rarely meaningful by itself.', high: 'A wide spread can accompany iron, B12 or folate shortage.' },
   { key: 'wbc', name: 'White blood cells (TLC)', group: 'Blood count', test: 'CBC', unit: 'thou/cumm', alias: ['total leucocyte count', 'total leukocyte count', 'tlc', 'wbc', 'wbc count', 'total wbc count', 'white blood cell count', 'leucocyte count', 'leukocyte count'],
     what: 'Your infection-fighting cells.', low: 'Can follow some infections, medicines or conditions of the bone marrow.', high: 'Often rises with infection or inflammation, and can with smoking or stress.' },
-  { key: 'neut', name: 'Neutrophils', group: 'Blood count', test: 'CBC', unit: '%', alias: ['neutrophils', 'neutrophil', 'neutrophils percentage', 'polymorphs', 'segmented neutrophils', 'absolute neutrophil count', 'neutrophils absolute', 'anc'],
+  { key: 'neut', name: 'Neutrophils', group: 'Blood count', test: 'CBC', unit: '%', alias: ['neutrophils', 'neutrophil', 'neutrophils percentage', 'polymorphs', 'segmented neutrophils', 'anc'],
     what: 'The white cells that react first to bacterial infection.', low: 'Can follow viral infections or some medicines.', high: 'Often goes with bacterial infection or stress.' },
   { key: 'lymph', name: 'Lymphocytes', group: 'Blood count', test: 'CBC', unit: '%', alias: ['lymphocytes', 'lymphocyte', 'lymphocytes percentage'],
     what: 'White cells involved in fighting viruses.', low: 'Can follow stress or some illnesses.', high: 'Often seen after viral infections.' },
@@ -117,9 +117,19 @@ window.LAB_ANALYTES = [
 /* ---- more tests (short notes only; the printed range on the report decides the status) ---- */
 (function () {
   function A(key, name, group, test, unit, alias, what) { window.LAB_ANALYTES.push({ key: key, name: name, group: group, test: test, unit: unit, alias: alias, what: what }); }
-  A('eos', 'Eosinophils', 'Blood count', 'CBC', '%', ['eosinophils', 'eosinophil', 'absolute eosinophil count', 'aec', 'eosinophils absolute'], 'A type of white blood cell linked with allergies and some infections.');
-  A('mono', 'Monocytes', 'Blood count', 'CBC', '%', ['monocytes', 'monocyte', 'absolute monocyte count', 'monocytes absolute'], 'A type of white blood cell that helps clear infection.');
-  A('baso', 'Basophils', 'Blood count', 'CBC', '%', ['basophils', 'basophil', 'absolute basophil count', 'basophils absolute'], 'A small share of white cells involved in allergic reactions.');
+  A('eos', 'Eosinophils', 'Blood count', 'CBC', '%', ['eosinophils', 'eosinophil'], 'A type of white blood cell linked with allergies and some infections.');
+  A('mono', 'Monocytes', 'Blood count', 'CBC', '%', ['monocytes', 'monocyte'], 'A type of white blood cell that helps clear infection.');
+  A('baso', 'Basophils', 'Blood count', 'CBC', '%', ['basophils', 'basophil'], 'A small share of white cells involved in allergic reactions.');
+  /* absolute counts are their own tests: same name as the percentage, different unit, and both can be on one report */
+  var ABS = [['neut_abs', 'Neutrophils (absolute)', ['absolute neutrophil count', 'neutrophils absolute', 'abs neutrophil count', 'neutrophil absolute count', 'anc', 'absolute neutrophils'], 'The number of neutrophils in a given amount of blood.'],
+    ['lymph_abs', 'Lymphocytes (absolute)', ['absolute lymphocyte count', 'lymphocytes absolute', 'abs lymphocyte count', 'lymphocyte absolute count', 'alc', 'absolute lymphocytes'], 'The number of lymphocytes in a given amount of blood.'],
+    ['eos_abs', 'Eosinophils (absolute)', ['absolute eosinophil count', 'eosinophils absolute', 'abs eosinophil count', 'eosinophil absolute count', 'aec', 'absolute eosinophils'], 'The number of eosinophils in a given amount of blood.'],
+    ['mono_abs', 'Monocytes (absolute)', ['absolute monocyte count', 'monocytes absolute', 'abs monocyte count', 'monocyte absolute count', 'absolute monocytes'], 'The number of monocytes in a given amount of blood.'],
+    ['baso_abs', 'Basophils (absolute)', ['absolute basophil count', 'basophils absolute', 'abs basophil count', 'basophil absolute count', 'absolute basophils'], 'The number of basophils in a given amount of blood.']];
+  ABS.forEach(function (x) { A(x[0], x[1], 'Blood count', 'CBC', '10^3/uL', x[2], x[3]); });
+  A('pdw', 'Platelet distribution width', 'Blood count', 'CBC', 'fL', ['pdw', 'platelet distribution width', 'platelet distribution wdth'], 'How much the size of your platelets varies.');
+  A('pct', 'Plateletcrit', 'Blood count', 'CBC', '%', ['pct', 'plateletcrit', 'platelet crit'], 'The share of your blood volume taken up by platelets.');
+  A('plcr', 'Platelet large cell ratio', 'Blood count', 'CBC', '%', ['p-lcr', 'plcr', 'p lcr', 'platelet large cell ratio', 'platelet large cell count'], 'The share of your platelets that are large.');
   A('mpv', 'Mean platelet volume', 'Blood count', 'CBC', 'fL', ['mpv', 'mean platelet volume'], 'The average size of your platelets.');
   A('retic', 'Reticulocyte count', 'Blood count', 'CBC', '%', ['reticulocyte count', 'retic count', 'reticulocytes'], 'Young red blood cells; shows how fast the bone marrow is making new red cells.');
   A('eag', 'Estimated average glucose', 'Sugar', 'HbA1c', 'mg/dL', ['estimated average glucose', 'eag', 'average blood glucose'], 'The average blood sugar worked out from your HbA1c.');
