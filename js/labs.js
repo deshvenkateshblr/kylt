@@ -2,6 +2,7 @@
    Stand-alone: needs only data.labs.js, pdf.js, fflate, labs-binder.js, labs-parse.js. The file is read in this browser and is never
    uploaded. The confirmed values and the original files are kept in this browser (IndexedDB) and travel in a .kylt bundle. */
 (function () {
+  var TOOL_VERSION = '0.4.5';
   var state = { labs: { reports: [], results: [] } };
   var main = document.getElementById('main-content');
   var sex = null; // never set: ranges come only from the report itself
@@ -273,8 +274,12 @@
         var rows = toRows(out.tests), r = { rows: rows, meta: out.meta, kind: 'pdf', pdf: pdf, noText: !rows.length, file: keep, pages: pages, sel: pk.sel, scores: pk.scores, cols: g ? g.cols : null, how: g ? g.how : '', cls: pk.cls, replace: replace || null };
         r.first = { date: out.meta.date || '', dline: out.meta.dateFrom ? maskDateLine(out.meta.dateFrom) : '', lab: out.meta.lab || '', sel: pk.sel.slice(), cols: g && g.cols ? JSON.parse(JSON.stringify(g.cols)) : null, kinds: kindsOf(pk.cls) };
         r.first.dsrc = replace ? replace.ds || '' : '';
-        if (replace && replace.ds === 'text' && replace.date) r.first.date = replace.date;
-        if (replace) { r.meta.date = base.date || r.meta.date; r.meta.lab = base.lab || r.meta.lab; }
+        if (replace) {
+          var textDate = out.meta.date || '', stale = replace.ds !== 'typed' && textDate && base.date && textDate !== base.date;
+          r.meta.date = replace.ds === 'typed' ? (base.date || textDate) : (textDate || base.date);
+          r.meta.lab = base.lab || r.meta.lab;
+          if (stale) { r.staleDate = base.date; r.dateNote = 'This report says ' + fmtDate(textDate) + '. The date saved when you added the file was ' + fmtDate(base.date) + '. The date from the report is used; change it here if that is wrong.'; }
+        }
         r.noText = !rows.length && !r.cls.some(function (c) { return c.kind === 'findings'; });
         if (r.noText) openReview(r); else if (r.sel.length) openWalk(r); else openGuess(r);
       });
@@ -766,7 +771,6 @@
   function savable(r) { return r.on && r.name.trim() && String(r.value).trim() && (!cur.walk || cur.walk.ok[r.page]); }
 
   /* ================= reading report: what was read right, what the person had to correct ================= */
-  var TOOL_VERSION = '0.4.4';
   function pick(o) { var x = {}; ['name', 'value', 'unit', 'ref', 'method'].forEach(function (f) { x[f] = String(o[f] == null ? '' : o[f]).replace(/\s+/g, ' ').trim().slice(0, 70); }); return x; }
   function finalMeta() { var d = document.getElementById('lab-date'), l = document.getElementById('lab-lab'); return { date: d ? d.value : (cur.meta.date || ''), lab: l ? l.value.trim() : (cur.meta.lab || '') }; }
   /* when the date was not found: the lines near the top that look like they carry a date, reduced to their shape
@@ -792,7 +796,7 @@
   }
   function makeAudit() {
     if (!cur || !cur.first) return null;
-    var f = cur.first, fm = finalMeta(), A = { v: 1, at: new Date().toISOString().slice(0, 10), kind: cur.kind, npages: cur.pages ? cur.pages.length : 0, lab: { g: f.lab || '', f: fm.lab || '' }, date: { g: f.date || '', f: fm.date || '', src: f.dsrc || '', line: f.dline || '' }, pages: [], cols: [], rows: [], cut: 0 };
+    var f = cur.first, fm = finalMeta(), A = { v: 1, at: new Date().toISOString().slice(0, 10), kind: cur.kind, npages: cur.pages ? cur.pages.length : 0, lab: { g: f.lab || '', f: fm.lab || '' }, date: { g: f.date || '', f: fm.date || '', src: f.dsrc || '', line: f.dline || '', stale: cur.staleDate || '' }, pages: [], cols: [], rows: [], cut: 0 };
     (cur.cls || []).forEach(function (c) { A.pages.push({ p: c.page, g: f.kinds[c.page] || 'text', f: c.kind }); });
     if (!A.date.g) A.dl = dateLines();
     var c0 = f.cols || {}, c1 = cur.cols || {};
@@ -848,6 +852,7 @@
     if (A.date.g && A.date.f && !same(A.date.g, A.date.f)) dl0 = 'Report date: the page read ' + (full ? q(A.date.g) + ' and you changed it to ' + q(A.date.f) : 'a different date (' + dateDiff(A.date.g, A.date.f) + '), you changed it');
     if (!A.date.g && A.date.f) dl0 = 'Report date: not found in the report text; ' + (A.date.src === 'name' ? 'it came from the file name' : 'you typed it');
     out.push(dl0);
+    if (A.date.stale) out.push('  The date saved when the file was added (' + (A.date.src === 'name' ? 'taken from the file name' : A.date.src === 'text' ? 'read by an earlier version' : 'source not recorded') + ') differed from the date in the report, so the report\u2019s date was used.' + (full ? ' Saved earlier: ' + q(A.date.stale) + '.' : ''));
     if (A.date.g && A.date.line) out.push('  The page took its date from a line shaped like: ' + A.date.line);
     if (A.dl && A.dl.length) { out.push('  Lines near the top that look like they carry a date (shape only: digits, months and other words are masked):'); A.dl.forEach(function (x) { out.push('    ' + x); }); }
     else if (!A.date.g) out.push('  No line near the top looked like it carried a date.');
@@ -884,11 +889,11 @@
   }
   function openReadingReport(A, back) {
     if (!A) return;
-    var dirty = false;
+    var dirty = false, fromList = back === renderList || !cur;
     main.innerHTML = '<div class="lab-hero"><h1>Reading report</h1><p class="lede">This shows which parts of the report were read correctly and where you had to correct something. Everything that would be shared is in the box below. Edit it, or delete lines, as you like. Nothing is sent from this page: copy it or download it and send it to us yourself.</p></div>' +
       '<div class="note-block"><label class="lab-rr-opt"><input type="checkbox" id="lab-rr-full"> Include the actual test names, values and ranges of the rows that needed attention (off: only their shapes)</label>' +
       '<textarea id="lab-rr-text" class="lab-rr-text" rows="28" spellcheck="false" aria-label="Reading report, you can edit it"></textarea>' +
-      '<div class="lab-binder-act"><button type="button" class="btn" id="lab-rr-copy">Copy report</button> <button type="button" class="btn secondary" id="lab-rr-dl">Download as .txt</button> <button type="button" class="btn secondary" id="lab-rr-back">Back</button></div><p id="lab-rr-msg" class="lab-msg" role="status"></p></div>';
+      '<div class="lab-binder-act"><button type="button" class="btn" id="lab-rr-copy">Copy report</button> <button type="button" class="btn secondary" id="lab-rr-dl">Download as .txt</button> <button type="button" class="btn secondary" id="lab-rr-back">' + (fromList ? 'Back to my reports' : 'Back to the check') + '</button>' + (fromList ? '' : ' <button type="button" class="btn secondary" id="lab-rr-home">My lab reports</button>') + '</div><p id="lab-rr-msg" class="lab-msg" role="status"></p></div>';
     var ta = document.getElementById('lab-rr-text'), box = document.getElementById('lab-rr-full'), say = function (t) { document.getElementById('lab-rr-msg').textContent = t; };
     ta.value = rrText(A, false);
     ta.addEventListener('input', function () { dirty = true; });
@@ -904,6 +909,7 @@
       var u = URL.createObjectURL(new Blob([ta.value], { type: 'text/plain' })), a = document.createElement('a'); a.href = u; a.download = 'reading-report-' + A.at + '.txt'; document.body.appendChild(a); a.click(); a.remove(); setTimeout(function () { URL.revokeObjectURL(u); }, 4000); say('Downloaded.');
     });
     document.getElementById('lab-rr-back').addEventListener('click', function () { if (back) back(); else renderList(); });
+    var hm = document.getElementById('lab-rr-home'); if (hm) hm.addEventListener('click', goHome);
     window.scrollTo(0, 0);
   }
   function wireRR() {
@@ -931,15 +937,51 @@
       L.results = L.results.filter(function (x) { return !(x.d === date && (key ? x.k === key : x.n === nm)); });
       L.results.push({ r: id, p: String(r.panel || '').trim().slice(0, 40), m: String(r.method || '').trim().slice(0, 60), k: key, n: nm, v: String(r.value).trim().slice(0, 30), u: String(r.unit || '').trim().slice(0, 30), f: String(r.ref || '').trim().slice(0, 120), s: r.status || '', b: r.band || '', d: date });
     });
-    L.reports.push({ id: id, date: date, lab: labName, n: keep.length, t: reportTopics().slice(0, 120), pg: cur && cur.pages ? cur.pages.length : (rep0 && rep0.pg) || 0, h: heads.slice(0, 10).join(' \u00b7 ').slice(0, 200), ds: rep0 && rep0.ds ? rep0.ds : (cur.first && cur.first.date && cur.first.date === date ? 'text' : 'typed'), a: audit || undefined });
+    L.reports.push({ id: id, date: date, lab: labName, n: keep.length, t: reportTopics().slice(0, 120), pg: cur && cur.pages ? cur.pages.length : (rep0 && rep0.pg) || 0, h: heads.slice(0, 10).join(' \u00b7 ').slice(0, 200), ds: cur.first && cur.first.date && cur.first.date === date ? 'text' : (rep0 && rep0.ds === 'name' && rep0.date === date ? 'name' : 'typed'), a: audit || undefined });
     if (cur && cur.file) LabBinder.put(id, cur.file);
     persist();
     renderList();
     msg('Saved ' + keep.length + ' value' + (keep.length > 1 ? 's' : '') + '. Kept in this browser; save a .kylt copy to back them up.');
   }
 
+
+  /* ================= moving around: a way back to the main page from every screen, and which version this is ================= */
+  function goHome() {
+    if (cur && !document.getElementById('lab-keep') && !confirm('Leave without saving? What you have checked on this report has not been saved yet.')) return;
+    renderList(); window.scrollTo(0, 0);
+  }
+  function refreshNow() {
+    if (cur && !confirm('Refresh now? A report you are checking and have not saved will be lost. Reports already saved stay in this browser.')) return;
+    try { location.replace(location.pathname + '?r=' + Date.now()); } catch (e) { location.reload(); }
+  }
+  function initFooter() {
+    var el = document.getElementById('lab-ver'); if (!el) return;
+    el.innerHTML = 'Version <strong>' + TOOL_VERSION + '</strong> <span id="lab-ver-state"></span> &middot; <a href="#" id="lab-refresh">Refresh to the latest version</a>';
+    document.getElementById('lab-refresh').addEventListener('click', function (e) { e.preventDefault(); refreshNow(); });
+    try {
+      fetch('version.txt?t=' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.ok ? r.text() : ''; }).then(function (t) {
+        t = String(t).trim().split(/\s+/)[0]; var st = document.getElementById('lab-ver-state'); if (!t || !st) return;
+        st.textContent = t === TOOL_VERSION ? '(this is the latest)' : '(a newer version, ' + t + ', is available: press Refresh)'; st.className = t === TOOL_VERSION ? 'lb-ok' : 'lb-new';
+      }).catch(function () {});
+    } catch (e) {}
+    var ti = document.querySelector('.lb-title');
+    if (ti) { ti.style.cursor = 'pointer'; ti.setAttribute('role', 'link'); ti.setAttribute('tabindex', '0'); ti.setAttribute('title', 'Back to my lab reports'); ti.addEventListener('click', goHome); ti.addEventListener('keydown', function (e) { if (e.key === 'Enter') goHome(); }); }
+  }
+  /* every screen except the main one gets a way back at the top; a note about the date sits under the date field */
+  new MutationObserver(function () {
+    if (main.querySelector('.lab-hero') && !document.getElementById('lab-keep') && !main.querySelector('.lab-crumb')) {
+      var nav = document.createElement('nav'); nav.className = 'lab-crumb'; nav.setAttribute('aria-label', 'Navigation');
+      nav.innerHTML = '<button type="button" class="lab-crumb-btn" id="lab-home">&lsaquo; My lab reports</button>';
+      main.insertBefore(nav, main.firstChild); document.getElementById('lab-home').addEventListener('click', goHome);
+    }
+    var di = document.getElementById('lab-date');
+    if (cur && cur.dateNote && di && di.parentNode && !document.getElementById('lab-datenote')) {
+      var p = document.createElement('p'); p.id = 'lab-datenote'; p.className = 'lab-when lab-datenote'; p.textContent = cur.dateNote; di.parentNode.appendChild(p);
+    }
+  }).observe(main, { childList: true, subtree: true });
+
   LabBinder.loadMeta().then(function (m) {
     if (m && m.labs) state.labs = m.labs;
-    renderList();
+    renderList(); initFooter();
   });
 })();
