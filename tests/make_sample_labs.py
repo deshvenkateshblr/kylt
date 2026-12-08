@@ -312,6 +312,21 @@ def style_l_stacked_date(path):
         for x, t in ((40, n), (230, v), (285, u), (340, r)): c.drawString(x, H - 100 - 15 * i, t)
     c.showPage(); c.save()
 
+
+# ---- M: a report-generated date comes first on the page, and one line holds both dates; the collection date is the one wanted ----
+def style_m_two_dates(path):
+    c = canvas.Canvas(path, pagesize=A4)
+    c.setFont('Helvetica', 10)
+    c.drawString(40, H - 50, 'Report generated on : 25/07/2026')
+    c.drawString(40, H - 70, 'Reported On : 24/07/2026     Collected On : 22/07/2026')
+    c.drawString(40, H - 90, 'Registered On : 21/07/2026')
+    c.setFont('Helvetica-Bold', 9)
+    for x, t in ((40, 'Test Name'), (230, 'Result'), (285, 'Unit'), (340, 'Bio. Ref. Interval')): c.drawString(x, H - 130, t)
+    c.setFont('Helvetica', 9)
+    for i, (n, v, u, r) in enumerate((('Haemoglobin', '13.4', 'g/dL', '13.0 - 17.0'), ('Glucose - Fasting', '82', 'mg/dL', '70 - 99'), ('Triglycerides', '108', 'mg/dL', '0 - 150'))):
+        for x, t in ((40, n), (230, v), (285, u), (340, r)): c.drawString(x, H - 150 - 15 * i, t)
+    c.save()
+
 style_a(os.path.join(OUT, 'style_a_table.pdf'))
 style_a(os.path.join(OUT, 'style_e_summary_first.pdf'), lead=3)
 style_g_method(os.path.join(OUT, 'style_g_method.pdf'))
@@ -324,4 +339,5 @@ style_i_spaced(os.path.join(OUT, 'style_i_spaced.pdf'))
 style_j_nodate(os.path.join(OUT, 'style_j_nodate.pdf'))
 style_k_cover_date(os.path.join(OUT, 'style_k_cover_date.pdf'))
 style_l_stacked_date(os.path.join(OUT, 'style_l_stacked_date.pdf'))
+style_m_two_dates(os.path.join(OUT, 'style_m_two_dates.pdf'))
 print('made', sorted(os.listdir(OUT)))

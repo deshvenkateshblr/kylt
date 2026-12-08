@@ -271,7 +271,7 @@
       return p.then(function () {
         var pk = LabParse.pickPages(pages), g = LabParse.guessCols(pages, pk.sel), out = LabParse.extract(pages, sex, pk.sel, g && g.cols);
         var rows = toRows(out.tests), r = { rows: rows, meta: out.meta, kind: 'pdf', pdf: pdf, noText: !rows.length, file: keep, pages: pages, sel: pk.sel, scores: pk.scores, cols: g ? g.cols : null, how: g ? g.how : '', cls: pk.cls, replace: replace || null };
-        r.first = { date: out.meta.date || '', lab: out.meta.lab || '', sel: pk.sel.slice(), cols: g && g.cols ? JSON.parse(JSON.stringify(g.cols)) : null, kinds: kindsOf(pk.cls) };
+        r.first = { date: out.meta.date || '', dline: out.meta.dateFrom ? maskDateLine(out.meta.dateFrom) : '', lab: out.meta.lab || '', sel: pk.sel.slice(), cols: g && g.cols ? JSON.parse(JSON.stringify(g.cols)) : null, kinds: kindsOf(pk.cls) };
         r.first.dsrc = replace ? replace.ds || '' : '';
         if (replace && replace.ds === 'text' && replace.date) r.first.date = replace.date;
         if (replace) { r.meta.date = base.date || r.meta.date; r.meta.lab = base.lab || r.meta.lab; }
@@ -766,7 +766,7 @@
   function savable(r) { return r.on && r.name.trim() && String(r.value).trim() && (!cur.walk || cur.walk.ok[r.page]); }
 
   /* ================= reading report: what was read right, what the person had to correct ================= */
-  var TOOL_VERSION = '0.4.3';
+  var TOOL_VERSION = '0.4.4';
   function pick(o) { var x = {}; ['name', 'value', 'unit', 'ref', 'method'].forEach(function (f) { x[f] = String(o[f] == null ? '' : o[f]).replace(/\s+/g, ' ').trim().slice(0, 70); }); return x; }
   function finalMeta() { var d = document.getElementById('lab-date'), l = document.getElementById('lab-lab'); return { date: d ? d.value : (cur.meta.date || ''), lab: l ? l.value.trim() : (cur.meta.lab || '') }; }
   /* when the date was not found: the lines near the top that look like they carry a date, reduced to their shape
@@ -792,7 +792,7 @@
   }
   function makeAudit() {
     if (!cur || !cur.first) return null;
-    var f = cur.first, fm = finalMeta(), A = { v: 1, at: new Date().toISOString().slice(0, 10), kind: cur.kind, npages: cur.pages ? cur.pages.length : 0, lab: { g: f.lab || '', f: fm.lab || '' }, date: { g: f.date || '', f: fm.date || '', src: f.dsrc || '' }, pages: [], cols: [], rows: [], cut: 0 };
+    var f = cur.first, fm = finalMeta(), A = { v: 1, at: new Date().toISOString().slice(0, 10), kind: cur.kind, npages: cur.pages ? cur.pages.length : 0, lab: { g: f.lab || '', f: fm.lab || '' }, date: { g: f.date || '', f: fm.date || '', src: f.dsrc || '', line: f.dline || '' }, pages: [], cols: [], rows: [], cut: 0 };
     (cur.cls || []).forEach(function (c) { A.pages.push({ p: c.page, g: f.kinds[c.page] || 'text', f: c.kind }); });
     if (!A.date.g) A.dl = dateLines();
     var c0 = f.cols || {}, c1 = cur.cols || {};
@@ -810,6 +810,13 @@
     return A;
   }
   var KIND_WORD = { results: 'a results page', text: 'not results (skipped)', findings: 'a written report' };
+  function dateDiff(g, f) {
+    var a = String(g).split('-').map(Number), b = String(f).split('-').map(Number); if (a.length !== 3 || b.length !== 3 || a.some(isNaN) || b.some(isNaN)) return 'could not compare';
+    if (a[0] === b[0] && a[1] === b[2] && a[2] === b[1]) return 'day and month swapped';
+    if (a[0] !== b[0]) return a[1] === b[1] && a[2] === b[2] ? 'different year' : 'different year and day or month';
+    var days = Math.round(Math.abs(Date.UTC(a[0], a[1] - 1, a[2]) - Date.UTC(b[0], b[1] - 1, b[2])) / 86400000);
+    return a[1] !== b[1] ? 'different month, ' + days + ' days apart' : 'same month, ' + days + ' day' + (days === 1 ? '' : 's') + ' apart';
+  }
   function rrText(A, full) {
     var out = [], q = function (v) { return '“' + v + '”'; };
     var an = function (k) { var a = k ? analyteByKey(k) : null; return a ? a.name : ''; };
@@ -838,8 +845,10 @@
     var meta = function (label, g, f) { return label + ': ' + (same(g, f) ? (g ? 'read correctly' : 'not found, and none entered') + (full && g ? ' (' + g + ')' : '') : g ? 'read as ' + (full ? q(g) : 'something else') + ', you changed it' + (full ? ' to ' + q(f) : '') : 'not found, you entered it'); };
     out.push(meta('Lab name', A.lab.g, A.lab.f));
     var dl0 = meta('Report date', A.date.g, A.date.f);
+    if (A.date.g && A.date.f && !same(A.date.g, A.date.f)) dl0 = 'Report date: the page read ' + (full ? q(A.date.g) + ' and you changed it to ' + q(A.date.f) : 'a different date (' + dateDiff(A.date.g, A.date.f) + '), you changed it');
     if (!A.date.g && A.date.f) dl0 = 'Report date: not found in the report text; ' + (A.date.src === 'name' ? 'it came from the file name' : 'you typed it');
     out.push(dl0);
+    if (A.date.g && A.date.line) out.push('  The page took its date from a line shaped like: ' + A.date.line);
     if (A.dl && A.dl.length) { out.push('  Lines near the top that look like they carry a date (shape only: digits, months and other words are masked):'); A.dl.forEach(function (x) { out.push('    ' + x); }); }
     else if (!A.date.g) out.push('  No line near the top looked like it carried a date.');
     var pc = A.pages.filter(function (p) { return p.g !== p.f; }), res = A.pages.filter(function (p) { return p.g === 'results'; }).length;

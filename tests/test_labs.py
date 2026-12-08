@@ -240,6 +240,13 @@ with sync_playwright() as p:
     pf.click('#lab-keep-go'); pf.wait_for_selector('.lab-reports li')
     pf.locator('.lab-reports li', has_text='22 Jul 2026').locator('[data-read]').click(); pf.wait_for_selector('#lab-walk-ok', timeout=15000); confirm_all(pf); pf.wait_for_selector('#lab-rr'); pf.click('#lab-rr'); pf.wait_for_selector('#lab-rr-text')
     check('Report date: read correctly' in pf.input_value('#lab-rr-text'), 'the reading report agrees: date read correctly')
+    pf.click('#lab-rr-back'); pf.wait_for_selector('#lab-save'); pf.click('#lab-cancel'); pf.wait_for_selector('.lab-reports li')
+    pf.set_input_files('#lab-keep-file', os.path.join(FX, 'style_m_two_dates.pdf')); pf.wait_for_selector('.lab-staged li'); pf.wait_for_timeout(400)
+    check(pf.input_value('[data-sd="0"]') == '2026-07-22', 'the collection date wins over a report-generated, reported or registered date, even when printed first or on the same line', pf.input_value('[data-sd="0"]'))
+    pf.fill('[data-sd="0"]', '2026-07-23'); pf.click('#lab-keep-go'); pf.wait_for_selector('.lab-reports li')
+    pf.locator('.lab-reports li', has_text='23 Jul 2026').locator('[data-read]').click(); pf.wait_for_selector('#lab-walk-ok', timeout=15000); confirm_all(pf); pf.wait_for_selector('#lab-rr'); pf.click('#lab-rr'); pf.wait_for_selector('#lab-rr-text')
+    rt = pf.input_value('#lab-rr-text')
+    check('different date (same month, 1 day apart)' in rt and 'took its date from a line shaped like' in rt and '22' not in rt.split('Report date')[1][:200] and '2026' not in rt.split('Report date')[1][:200], 'when the person changed the date the report says how it differed, and which line it came from, without showing either date', rt[rt.find('Report date'):rt.find('Report date') + 260])
     check(not pf.errs, 'no script errors on the date source checks', str(pf.errs[:2]))
 
     print('Add reports with a date')
