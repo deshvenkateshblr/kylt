@@ -234,6 +234,12 @@ with sync_playwright() as p:
     pf.click('#lab-rr-back'); pf.wait_for_selector('#lab-save'); pf.click('#lab-cancel'); pf.wait_for_selector('.lab-reports li')
     pf.locator('.lab-reports li', has_text='2 Sep 2026').locator('[data-read]').click(); pf.wait_for_selector('#lab-walk-ok', timeout=15000); confirm_all(pf); pf.wait_for_selector('#lab-rr'); pf.click('#lab-rr'); pf.wait_for_selector('#lab-rr-text')
     check('Report date: read correctly' in pf.input_value('#lab-rr-text'), 'a date read from the report text is reported as read correctly')
+    pf.click('#lab-rr-back'); pf.wait_for_selector('#lab-save'); pf.click('#lab-cancel'); pf.wait_for_selector('.lab-reports li')
+    pf.set_input_files('#lab-keep-file', os.path.join(FX, 'style_l_stacked_date.pdf')); pf.wait_for_selector('.lab-staged li'); pf.wait_for_timeout(400)
+    check(pf.input_value('[data-sd="0"]') == '2026-07-22' and 'read from the report' in pf.inner_text('.lab-staged'), 'a date printed on the line below its label ("Sample collection date") is found in the report text', pf.input_value('[data-sd="0"]'))
+    pf.click('#lab-keep-go'); pf.wait_for_selector('.lab-reports li')
+    pf.locator('.lab-reports li', has_text='22 Jul 2026').locator('[data-read]').click(); pf.wait_for_selector('#lab-walk-ok', timeout=15000); confirm_all(pf); pf.wait_for_selector('#lab-rr'); pf.click('#lab-rr'); pf.wait_for_selector('#lab-rr-text')
+    check('Report date: read correctly' in pf.input_value('#lab-rr-text'), 'the reading report agrees: date read correctly')
     check(not pf.errs, 'no script errors on the date source checks', str(pf.errs[:2]))
 
     print('Add reports with a date')

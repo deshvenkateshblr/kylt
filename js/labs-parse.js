@@ -379,12 +379,18 @@
   }
   function extract(pages, sex, only, fixed) {
     var meta = { date: '', lab: '', sex: '' }, tests = [], cols = fixed || null, cat = '', last = null, asideN = 0;
+    var dateWait = 0;
     pages.forEach(function (pg) {
-      var rows = pg.rows;
+      var rows = pg.rows; dateWait = 0;
       rows.forEach(function (r) {
         var line = r.cells.map(function (c) { return c.text; }).join(' ');
         if (!meta.sex) { var sm = line.match(/\b(?:sex|gender)\s*[:\-]?\s*(male|female|m|f)\b/i) || line.match(/\b\d{1,3}\s*(?:years?|yrs?|y)\b\s*[\/,|]\s*(male|female|m|f)\b/i) || line.match(/\b(male|female)\s*[\/,|]\s*\d{1,3}\s*(?:years?|yrs?|y)\b/i); if (sm) meta.sex = /^f/i.test(sm[1]) ? 'Female' : 'Male'; }
-        if (!meta.date && /(collect|sample|drawn|registered|reported|received|date)/i.test(line)) { var d = isoDate(line); if (d) meta.date = d; }
+        if (!meta.date) {
+          if (/(collect|sample|drawn|registered|reported|received|date)/i.test(line)) {
+            var d = isoDate(line); if (d) meta.date = d;
+            else if (/(collect|sample|drawn)/i.test(line)) dateWait = 2;          // label on one line, the date on the next ("Sample collection date" / "22/07/2026")
+          } else if (dateWait > 0) { dateWait--; var d2 = line.length < 40 ? isoDate(line) : ''; if (d2) meta.date = d2; }
+        }
         if (!meta.lab) LABS.forEach(function (n) { if (!meta.lab && line.toLowerCase().indexOf(n.toLowerCase()) >= 0) meta.lab = n.replace('Dr. ', 'Dr '); });
       });
       if (only && only.indexOf(pg.page) < 0) return;

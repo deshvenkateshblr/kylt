@@ -766,7 +766,7 @@
   function savable(r) { return r.on && r.name.trim() && String(r.value).trim() && (!cur.walk || cur.walk.ok[r.page]); }
 
   /* ================= reading report: what was read right, what the person had to correct ================= */
-  var TOOL_VERSION = '0.4.2';
+  var TOOL_VERSION = '0.4.3';
   function pick(o) { var x = {}; ['name', 'value', 'unit', 'ref', 'method'].forEach(function (f) { x[f] = String(o[f] == null ? '' : o[f]).replace(/\s+/g, ' ').trim().slice(0, 70); }); return x; }
   function finalMeta() { var d = document.getElementById('lab-date'), l = document.getElementById('lab-lab'); return { date: d ? d.value : (cur.meta.date || ''), lab: l ? l.value.trim() : (cur.meta.lab || '') }; }
   /* when the date was not found: the lines near the top that look like they carry a date, reduced to their shape
