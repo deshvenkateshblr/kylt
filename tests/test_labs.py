@@ -220,6 +220,22 @@ with sync_playwright() as p:
     check(all(w not in x for x in (dt, dt2) for w in ('Ravi', 'Sharma', '1985', 'Fourth', 'September')), 'those lines carry no names, years or words from the report, even with the actual-text option on')
     check(not pd.errs, 'no script errors when the date is not found', str(pd.errs[:2]))
 
+    print('Where the date came from')
+    pf = newpage(b); pf.goto(BASE + 'index.html'); pf.wait_for_selector('#lab-keep-file', state='attached')
+    buf = open(os.path.join(FX, 'style_j_nodate.pdf'), 'rb').read()
+    pf.set_input_files('#lab-keep-file', [{'name': 'report_2026-05-06.pdf', 'mimeType': 'application/pdf', 'buffer': buf}, {'name': 'plain.pdf', 'mimeType': 'application/pdf', 'buffer': open(os.path.join(FX, 'style_k_cover_date.pdf'), 'rb').read()}])
+    pf.wait_for_selector('.lab-staged li'); pf.wait_for_timeout(400)
+    dd = pf.evaluate("() => [...document.querySelectorAll('[data-sd]')].map(i => i.value)"); st = pf.inner_text('.lab-staged')
+    check(dd == ['2026-05-06', '2026-09-02'], 'a date in the file name is used when the report has none; a date on a cover page is found in the text', str(dd))
+    check('taken from the file name' in st and 'read from the report' in st, 'the form says where each date came from', st[:300])
+    pf.click('#lab-keep-go'); pf.wait_for_selector('.lab-reports li')
+    pf.locator('.lab-reports li', has_text='6 May 2026').locator('[data-read]').click(); pf.wait_for_selector('#lab-walk-ok', timeout=15000); confirm_all(pf); pf.wait_for_selector('#lab-rr'); pf.click('#lab-rr'); pf.wait_for_selector('#lab-rr-text')
+    check('came from the file name' in pf.input_value('#lab-rr-text'), 'the reading report says the date came from the file name, not the report', pf.input_value('#lab-rr-text')[300:700])
+    pf.click('#lab-rr-back'); pf.wait_for_selector('#lab-save'); pf.click('#lab-cancel'); pf.wait_for_selector('.lab-reports li')
+    pf.locator('.lab-reports li', has_text='2 Sep 2026').locator('[data-read]').click(); pf.wait_for_selector('#lab-walk-ok', timeout=15000); confirm_all(pf); pf.wait_for_selector('#lab-rr'); pf.click('#lab-rr'); pf.wait_for_selector('#lab-rr-text')
+    check('Report date: read correctly' in pf.input_value('#lab-rr-text'), 'a date read from the report text is reported as read correctly')
+    check(not pf.errs, 'no script errors on the date source checks', str(pf.errs[:2]))
+
     print('Add reports with a date')
     ck = b.new_context(viewport={'width': 1200, 'height': 900}, accept_downloads=True); pk = ck.new_page(); pk.errs = []; pk.reqs = []
     pk.on('pageerror', lambda e: pk.errs.append(str(e))); pk.on('request', lambda r: pk.reqs.append(r.url))

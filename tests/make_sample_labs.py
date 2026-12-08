@@ -283,6 +283,20 @@ def style_j_nodate(path):
         for x, t in ((40, n), (230, v), (285, u), (340, r)): c.drawString(x, H - 130 - 15 * i, t)
     c.save()
 
+
+# ---- K: the date is only on a cover page that holds no results; the results page has none ----
+def style_k_cover_date(path):
+    c = canvas.Canvas(path, pagesize=A4)
+    c.setFont('Helvetica-Bold', 14); c.drawString(40, H - 60, 'Sample Diagnostics - Health Report')
+    c.setFont('Helvetica', 10); c.drawString(40, H - 90, 'Collected On : 02 Sep 2026   Reported On : 03 Sep 2026')
+    c.drawString(40, H - 110, 'Your health summary is on the following pages.'); c.showPage()
+    c.setFont('Helvetica-Bold', 9)
+    for x, t in ((40, 'Test Name'), (230, 'Result'), (285, 'Unit'), (340, 'Bio. Ref. Interval')): c.drawString(x, H - 80, t)
+    c.setFont('Helvetica', 9)
+    for i, (n, v, u, r) in enumerate((('Haemoglobin', '13.4', 'g/dL', '13.0 - 17.0'), ('Glucose - Fasting', '82', 'mg/dL', '70 - 99'), ('Triglycerides', '108', 'mg/dL', '0 - 150'))):
+        for x, t in ((40, n), (230, v), (285, u), (340, r)): c.drawString(x, H - 100 - 15 * i, t)
+    c.showPage(); c.save()
+
 style_a(os.path.join(OUT, 'style_a_table.pdf'))
 style_a(os.path.join(OUT, 'style_e_summary_first.pdf'), lead=3)
 style_g_method(os.path.join(OUT, 'style_g_method.pdf'))
@@ -293,4 +307,5 @@ style_d(os.path.join(OUT, 'style_d_scan.pdf'))
 style_h_notes(os.path.join(OUT, 'style_h_notes.pdf'))
 style_i_spaced(os.path.join(OUT, 'style_i_spaced.pdf'))
 style_j_nodate(os.path.join(OUT, 'style_j_nodate.pdf'))
+style_k_cover_date(os.path.join(OUT, 'style_k_cover_date.pdf'))
 print('made', sorted(os.listdir(OUT)))

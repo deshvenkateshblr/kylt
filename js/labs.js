@@ -199,7 +199,7 @@
     var km = document.getElementById('lab-keep-msg'); if (km) km.textContent = 'Looking for the date and section headings in each file…';
     Promise.all(fs.map(function (f) { return scanPdf(f).then(function (m) {
       var dn = dateFromName(f.name), d = m.date || dn || '';
-      return { file: f, name: f.name, date: d, lab: m.lab || '', pg: m.pages || 0, heads: (m.heads || []).join(' · '), noText: !!m.noText, guessed: !!d };
+      return { file: f, name: f.name, date: d, src: m.date ? 'text' : dn ? 'name' : '', lab: m.lab || '', pg: m.pages || 0, heads: (m.heads || []).join(' · '), noText: !!m.noText, guessed: !!d };
     }); })).then(function (items) {
       staged = staged.concat(items); if (km) km.textContent = ''; paintKeep();
     });
@@ -212,9 +212,9 @@
         '<label>Lab (optional) <input type="text" data-sl="' + i + '" value="' + esc(s.lab) + '" maxlength="60"></label>' +
         '<button type="button" class="refine-back" data-sx="' + i + '">Remove</button>' +
         '<label class="lab-sh">Sections found <input type="text" data-sh="' + i + '" value="' + esc(s.heads) + '" maxlength="200" placeholder="' + (s.noText ? 'none: a scan or photo has no text to read' : 'none found') + '"></label>' +
-        (s.noText ? '<span class="lab-when">No readable text (scan or photo): please type the date.</span>' : s.guessed && s.date ? '<span class="lab-when">date read from the file, please check</span>' : '') + '</li>';
+        (s.noText && !s.date ? '<span class="lab-when">No readable text (scan or photo): please type the date.</span>' : s.guessed && s.date ? '<span class="lab-when">' + (s.src === 'name' ? 'date taken from the file name, not from the report text, please check' : 'date read from the report, please check') + '</span>' : '') + '</li>';
     }).join('') + '</ul><button type="button" class="btn" id="lab-keep-go">Add ' + staged.length + ' report' + (staged.length === 1 ? '' : 's') + ' to my binder</button>' : '';
-    host.querySelectorAll('[data-sd]').forEach(function (inp) { inp.addEventListener('change', function () { var s = staged[+inp.getAttribute('data-sd')]; s.date = inp.value; s.guessed = false; }); });
+    host.querySelectorAll('[data-sd]').forEach(function (inp) { inp.addEventListener('change', function () { var s = staged[+inp.getAttribute('data-sd')]; s.date = inp.value; s.guessed = false; s.src = 'typed'; }); });
     host.querySelectorAll('[data-sl]').forEach(function (inp) { inp.addEventListener('change', function () { staged[+inp.getAttribute('data-sl')].lab = inp.value.trim().slice(0, 60); }); });
     host.querySelectorAll('[data-sh]').forEach(function (inp) { inp.addEventListener('change', function () { staged[+inp.getAttribute('data-sh')].heads = inp.value.trim().slice(0, 200); }); });
     host.querySelectorAll('[data-sx]').forEach(function (b) { b.addEventListener('click', function () { staged.splice(+b.getAttribute('data-sx'), 1); paintKeep(); }); });
@@ -228,7 +228,7 @@
     var items = staged.slice(); staged = [];
     Promise.all(items.map(function (s) {
       return s.file.arrayBuffer().then(function (bytes) {
-        var id = uid(); L.reports.push({ id: id, date: s.date, lab: s.lab, n: 0, t: '', pg: s.pg || 0, h: String(s.heads || '').slice(0, 200) });
+        var id = uid(); L.reports.push({ id: id, date: s.date, lab: s.lab, n: 0, t: '', pg: s.pg || 0, h: String(s.heads || '').slice(0, 200), ds: s.src || 'typed' });
         return LabBinder.put(id, { name: s.name, type: s.file.type || 'application/pdf', bytes: bytes });
       });
     })).then(function () { persist(); renderList(); (function (t) { var m = document.getElementById('lab-keep-msg'); if (m) m.textContent = t; })('Added ' + items.length + ' report' + (items.length === 1 ? '' : 's') + ' to your binder. Save it as a .kylt file below to keep a copy, or press Read values on a report to list its results.'); });
@@ -241,7 +241,7 @@
       var add = (k.labs.reports || []).filter(function (r) { return r && r.id && !have[r.id]; }), ids = {}; add.forEach(function (r) { ids[r.id] = 1; });
       var res = (k.labs.results || []).filter(function (x) { return ids[x.r]; });
       if (L.results.length + res.length > MAX_RESULTS) { msg('That bundle has more values than can be kept in one list.'); return; }
-      add.forEach(function (r) { L.reports.push({ id: String(r.id).slice(0, 30), date: String(r.date || '').slice(0, 10), lab: String(r.lab || '').slice(0, 60), n: +r.n || 0, t: String(r.t || '').slice(0, 120), pg: Math.min(+r.pg || 0, 999), h: String(r.h || '').slice(0, 200) }); });
+      add.forEach(function (r) { L.reports.push({ id: String(r.id).slice(0, 30), date: String(r.date || '').slice(0, 10), lab: String(r.lab || '').slice(0, 60), n: +r.n || 0, t: String(r.t || '').slice(0, 120), pg: Math.min(+r.pg || 0, 999), h: String(r.h || '').slice(0, 200), ds: /^(text|name|typed)$/.test(r.ds) ? r.ds : '' }); });
       res.forEach(function (x) { L.results.push({ r: x.r, p: String(x.p || '').slice(0, 40), m: String(x.m || '').slice(0, 60), k: String(x.k || '').slice(0, 40), n: String(x.n || '').slice(0, 80), v: String(x.v || '').slice(0, 30), u: String(x.u || '').slice(0, 30), f: String(x.f || '').slice(0, 120), s: String(x.s || '').slice(0, 12), b: String(x.b || '').slice(0, 40), d: String(x.d || '').slice(0, 10) }); });
       return Promise.all(Object.keys(k.files).filter(function (id) { return ids[id]; }).map(function (id) { return LabBinder.put(id, k.files[id]); })).then(function () {
         persist(); renderList();
@@ -258,7 +258,7 @@
     var isImg = /^image\//.test(type || ''), keep = { name: name, type: isImg ? type : 'application/pdf', bytes: buf.slice(0) };
     var base = { date: replace ? replace.date || '' : '', lab: replace ? replace.lab || '' : '' };
     if (isImg) {
-      openReview({ rows: [], meta: base, kind: 'image', imgUrl: URL.createObjectURL(new Blob([buf], { type: type })), file: keep, replace: replace || null, first: { date: '', lab: '', sel: [], cols: null, kinds: {} } });
+      openReview({ rows: [], meta: base, kind: 'image', imgUrl: URL.createObjectURL(new Blob([buf], { type: type })), file: keep, replace: replace || null, first: { date: '', lab: '', sel: [], cols: null, kinds: {}, dsrc: replace ? replace.ds || '' : '' } });
       return;
     }
     msg('Reading the report in your browser…');
@@ -272,6 +272,8 @@
         var pk = LabParse.pickPages(pages), g = LabParse.guessCols(pages, pk.sel), out = LabParse.extract(pages, sex, pk.sel, g && g.cols);
         var rows = toRows(out.tests), r = { rows: rows, meta: out.meta, kind: 'pdf', pdf: pdf, noText: !rows.length, file: keep, pages: pages, sel: pk.sel, scores: pk.scores, cols: g ? g.cols : null, how: g ? g.how : '', cls: pk.cls, replace: replace || null };
         r.first = { date: out.meta.date || '', lab: out.meta.lab || '', sel: pk.sel.slice(), cols: g && g.cols ? JSON.parse(JSON.stringify(g.cols)) : null, kinds: kindsOf(pk.cls) };
+        r.first.dsrc = replace ? replace.ds || '' : '';
+        if (replace && replace.ds === 'text' && replace.date) r.first.date = replace.date;
         if (replace) { r.meta.date = base.date || r.meta.date; r.meta.lab = base.lab || r.meta.lab; }
         r.noText = !rows.length && !r.cls.some(function (c) { return c.kind === 'findings'; });
         if (r.noText) openReview(r); else if (r.sel.length) openWalk(r); else openGuess(r);
@@ -764,7 +766,7 @@
   function savable(r) { return r.on && r.name.trim() && String(r.value).trim() && (!cur.walk || cur.walk.ok[r.page]); }
 
   /* ================= reading report: what was read right, what the person had to correct ================= */
-  var TOOL_VERSION = '0.4.1';
+  var TOOL_VERSION = '0.4.2';
   function pick(o) { var x = {}; ['name', 'value', 'unit', 'ref', 'method'].forEach(function (f) { x[f] = String(o[f] == null ? '' : o[f]).replace(/\s+/g, ' ').trim().slice(0, 70); }); return x; }
   function finalMeta() { var d = document.getElementById('lab-date'), l = document.getElementById('lab-lab'); return { date: d ? d.value : (cur.meta.date || ''), lab: l ? l.value.trim() : (cur.meta.lab || '') }; }
   /* when the date was not found: the lines near the top that look like they carry a date, reduced to their shape
@@ -790,7 +792,7 @@
   }
   function makeAudit() {
     if (!cur || !cur.first) return null;
-    var f = cur.first, fm = finalMeta(), A = { v: 1, at: new Date().toISOString().slice(0, 10), kind: cur.kind, npages: cur.pages ? cur.pages.length : 0, lab: { g: f.lab || '', f: fm.lab || '' }, date: { g: f.date || '', f: fm.date || '' }, pages: [], cols: [], rows: [], cut: 0 };
+    var f = cur.first, fm = finalMeta(), A = { v: 1, at: new Date().toISOString().slice(0, 10), kind: cur.kind, npages: cur.pages ? cur.pages.length : 0, lab: { g: f.lab || '', f: fm.lab || '' }, date: { g: f.date || '', f: fm.date || '', src: f.dsrc || '' }, pages: [], cols: [], rows: [], cut: 0 };
     (cur.cls || []).forEach(function (c) { A.pages.push({ p: c.page, g: f.kinds[c.page] || 'text', f: c.kind }); });
     if (!A.date.g) A.dl = dateLines();
     var c0 = f.cols || {}, c1 = cur.cols || {};
@@ -834,7 +836,10 @@
     out.push('File: ' + (A.kind === 'pdf' ? 'PDF, ' + A.npages + ' page' + (A.npages === 1 ? '' : 's') : A.kind === 'image' ? 'photo (no text to read)' : 'typed by hand'));
     var same = function (x, y) { return String(x || '').trim().toLowerCase() === String(y || '').trim().toLowerCase(); };
     var meta = function (label, g, f) { return label + ': ' + (same(g, f) ? (g ? 'read correctly' : 'not found, and none entered') + (full && g ? ' (' + g + ')' : '') : g ? 'read as ' + (full ? q(g) : 'something else') + ', you changed it' + (full ? ' to ' + q(f) : '') : 'not found, you entered it'); };
-    out.push(meta('Lab name', A.lab.g, A.lab.f)); out.push(meta('Report date', A.date.g, A.date.f));
+    out.push(meta('Lab name', A.lab.g, A.lab.f));
+    var dl0 = meta('Report date', A.date.g, A.date.f);
+    if (!A.date.g && A.date.f) dl0 = 'Report date: not found in the report text; ' + (A.date.src === 'name' ? 'it came from the file name' : 'you typed it');
+    out.push(dl0);
     if (A.dl && A.dl.length) { out.push('  Lines near the top that look like they carry a date (shape only: digits, months and other words are masked):'); A.dl.forEach(function (x) { out.push('    ' + x); }); }
     else if (!A.date.g) out.push('  No line near the top looked like it carried a date.');
     var pc = A.pages.filter(function (p) { return p.g !== p.f; }), res = A.pages.filter(function (p) { return p.g === 'results'; }).length;
@@ -917,7 +922,7 @@
       L.results = L.results.filter(function (x) { return !(x.d === date && (key ? x.k === key : x.n === nm)); });
       L.results.push({ r: id, p: String(r.panel || '').trim().slice(0, 40), m: String(r.method || '').trim().slice(0, 60), k: key, n: nm, v: String(r.value).trim().slice(0, 30), u: String(r.unit || '').trim().slice(0, 30), f: String(r.ref || '').trim().slice(0, 120), s: r.status || '', b: r.band || '', d: date });
     });
-    L.reports.push({ id: id, date: date, lab: labName, n: keep.length, t: reportTopics().slice(0, 120), pg: cur && cur.pages ? cur.pages.length : (rep0 && rep0.pg) || 0, h: heads.slice(0, 10).join(' \u00b7 ').slice(0, 200), a: audit || undefined });
+    L.reports.push({ id: id, date: date, lab: labName, n: keep.length, t: reportTopics().slice(0, 120), pg: cur && cur.pages ? cur.pages.length : (rep0 && rep0.pg) || 0, h: heads.slice(0, 10).join(' \u00b7 ').slice(0, 200), ds: rep0 && rep0.ds ? rep0.ds : (cur.first && cur.first.date && cur.first.date === date ? 'text' : 'typed'), a: audit || undefined });
     if (cur && cur.file) LabBinder.put(id, cur.file);
     persist();
     renderList();
