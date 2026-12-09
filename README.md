@@ -19,7 +19,7 @@ labs/
 Run the test: `python3 labs/tests/test_labs.py` (needs `playwright`; it serves `labs/` on its own).
 Regenerate sample PDFs: `python3 labs/tests/make_sample_labs.py` (needs `reportlab`).
 
-Adding reports: the first block on the page keeps report files with a date (and optional lab), no reading needed; the date and lab are prefilled from the file when a text PDF shows them. "Save all as .kylt" packs every file with `index.csv` (date-ordered).
+Adding reports: the first block on the page keeps report files with a date (and optional lab), no reading needed; the date and lab are prefilled from the report text when a text PDF shows them (never from the file name; a report with no readable date asks for it to be typed). "Save all as .kylt" packs every file with `index.csv` (date-ordered).
 
 Reading values: every row is judged on the shape of its text (sentence-like name, a "unit" that is a word, a range column that is a sentence, a notes or interpretation heading above it). Rows that look like notes are kept but switched off with the reason shown, and a page holding only such lines is skipped. Range lines printed on their own row (`High: >/= 240`) join the test above. The page reports its own check, and "Copy a reading report (no values)" gives a structure-only description (letters and digits replaced by shapes) that can be sent for troubleshooting without any health data.
 

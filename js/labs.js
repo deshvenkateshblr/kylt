@@ -2,7 +2,7 @@
    Stand-alone: needs only data.labs.js, pdf.js, fflate, labs-binder.js, labs-parse.js. The file is read in this browser and is never
    uploaded. The confirmed values and the original files are kept in this browser (IndexedDB) and travel in a .kylt bundle. */
 (function () {
-  var TOOL_VERSION = '0.4.5';
+  var TOOL_VERSION = '0.4.6';
   var state = { labs: { reports: [], results: [] } };
   var main = document.getElementById('main-content');
   var sex = null; // never set: ranges come only from the report itself
@@ -116,7 +116,7 @@
           var mk = (r.date || '').slice(0, 7), head = '';
           if (mk !== lastMonth) { lastMonth = mk; head = '<li class="lab-month" role="presentation">' + esc(monthLabel(mk)) + '</li>'; }
           var names = testNames(r.id), more = names.length > 4 ? ' +' + (names.length - 4) + ' more' : '';
-          return head + '<li><label class="lab-pick"><input type="checkbox" data-pick="' + esc(r.id) + '"' + (picked[r.id] ? ' checked' : '') + '> <span><strong>' + esc(fmtDate(r.date)) + '</strong>' + (r.lab ? ' &middot; ' + esc(r.lab) : '') + ' &middot; ' + (r.n ? r.n + ' values' : r.t ? 'written report, no values' : 'file only, values not read') + (r.pg ? ' &middot; ' + r.pg + ' page' + (r.pg === 1 ? '' : 's') : '') +
+          return head + '<li><label class="lab-pick"><input type="checkbox" data-pick="' + esc(r.id) + '"' + (picked[r.id] ? ' checked' : '') + '> <span><strong>' + esc(fmtDate(r.date)) + '</strong>' + (r.ds === 'name' ? ' <span class="lab-when">date from the file name, please check</span>' : '') + '' + (r.lab ? ' &middot; ' + esc(r.lab) : '') + ' &middot; ' + (r.n ? r.n + ' values' : r.t ? 'written report, no values' : 'file only, values not read') + (r.pg ? ' &middot; ' + r.pg + ' page' + (r.pg === 1 ? '' : 's') : '') +
             '<span class="lab-tests">' + esc(r.t ? r.t + (names.length ? ': ' : '') : '') + esc(names.slice(0, 4).join(', ')) + more + '</span>' + (r.h && !r.n ? '<span class="lab-tests">Sections: ' + esc(r.h) + '</span>' : '') + '</span></label>' +
             '<span class="lab-li-act">' + (haveFile[r.id] ? '<button type="button" class="btn secondary lab-readbtn" data-read="' + esc(r.id) + '">' + (r.n ? 'Read again' : 'Read values') + '</button> ' : '') + (r.a ? '<button type="button" class="refine-back" data-rr="' + esc(r.id) + '">Reading report</button> ' : '') + (haveFile[r.id] ? '<button type="button" class="refine-back" data-view="' + esc(r.id) + '">View file</button>' : '<span class="lab-when">no file kept</span>') +
             ' <button type="button" class="refine-back" data-del="' + esc(r.id) + '">Remove</button></span></li>';
@@ -167,10 +167,6 @@
 
   /* ================= simplest path: keep report files with a date, no reading ================= */
   var staged = [];
-  function dateFromName(n) {
-    var m = String(n || '').match(/(20\d{2})[-_.](\d{2})[-_.](\d{2})/); if (m && +m[2] >= 1 && +m[2] <= 12 && +m[3] >= 1 && +m[3] <= 31) return m[1] + '-' + m[2] + '-' + m[3];
-    return LabParse.isoDate(String(n || '').replace(/\.[A-Za-z0-9]+$/, '').replace(/_/g, '-')) || '';
-  }
   /* what a text PDF says about itself: its date, lab and the headings of its sections. A scan or photo has no text, so it gives nothing. */
   function headingsOf(tests, cls, sel) {
     var seen = {}, out = [];
@@ -199,8 +195,8 @@
     var fs = Array.prototype.slice.call(e.target.files || []); e.target.value = ''; if (!fs.length) return;
     var km = document.getElementById('lab-keep-msg'); if (km) km.textContent = 'Looking for the date and section headings in each file…';
     Promise.all(fs.map(function (f) { return scanPdf(f).then(function (m) {
-      var dn = dateFromName(f.name), d = m.date || dn || '';
-      return { file: f, name: f.name, date: d, src: m.date ? 'text' : dn ? 'name' : '', lab: m.lab || '', pg: m.pages || 0, heads: (m.heads || []).join(' · '), noText: !!m.noText, guessed: !!d };
+      var d = m.date || '';
+      return { file: f, name: f.name, date: d, src: m.date ? 'text' : '', lab: m.lab || '', pg: m.pages || 0, heads: (m.heads || []).join(' · '), noText: !!m.noText, guessed: !!d };
     }); })).then(function (items) {
       staged = staged.concat(items); if (km) km.textContent = ''; paintKeep();
     });
@@ -213,7 +209,7 @@
         '<label>Lab (optional) <input type="text" data-sl="' + i + '" value="' + esc(s.lab) + '" maxlength="60"></label>' +
         '<button type="button" class="refine-back" data-sx="' + i + '">Remove</button>' +
         '<label class="lab-sh">Sections found <input type="text" data-sh="' + i + '" value="' + esc(s.heads) + '" maxlength="200" placeholder="' + (s.noText ? 'none: a scan or photo has no text to read' : 'none found') + '"></label>' +
-        (s.noText && !s.date ? '<span class="lab-when">No readable text (scan or photo): please type the date.</span>' : s.guessed && s.date ? '<span class="lab-when">' + (s.src === 'name' ? 'date taken from the file name, not from the report text, please check' : 'date read from the report, please check') + '</span>' : '') + '</li>';
+        (!s.date ? '<span class="lab-when">' + (s.noText ? 'No readable text (scan or photo): please type the date.' : 'No date found in the report: please type it.') + '</span>' : s.guessed && s.date ? '<span class="lab-when">' + 'date read from the report text, please check' + '</span>' : '') + '</li>';
     }).join('') + '</ul><button type="button" class="btn" id="lab-keep-go">Add ' + staged.length + ' report' + (staged.length === 1 ? '' : 's') + ' to my binder</button>' : '';
     host.querySelectorAll('[data-sd]').forEach(function (inp) { inp.addEventListener('change', function () { var s = staged[+inp.getAttribute('data-sd')]; s.date = inp.value; s.guessed = false; s.src = 'typed'; }); });
     host.querySelectorAll('[data-sl]').forEach(function (inp) { inp.addEventListener('change', function () { staged[+inp.getAttribute('data-sl')].lab = inp.value.trim().slice(0, 60); }); });
@@ -850,9 +846,9 @@
     out.push(meta('Lab name', A.lab.g, A.lab.f));
     var dl0 = meta('Report date', A.date.g, A.date.f);
     if (A.date.g && A.date.f && !same(A.date.g, A.date.f)) dl0 = 'Report date: the page read ' + (full ? q(A.date.g) + ' and you changed it to ' + q(A.date.f) : 'a different date (' + dateDiff(A.date.g, A.date.f) + '), you changed it');
-    if (!A.date.g && A.date.f) dl0 = 'Report date: not found in the report text; ' + (A.date.src === 'name' ? 'it came from the file name' : 'you typed it');
+    if (!A.date.g && A.date.f) dl0 = 'Report date: not found in the report text; ' + (A.date.src === 'name' ? 'it came from the file name, saved by an earlier version' : 'you typed it');
     out.push(dl0);
-    if (A.date.stale) out.push('  The date saved when the file was added (' + (A.date.src === 'name' ? 'taken from the file name' : A.date.src === 'text' ? 'read by an earlier version' : 'source not recorded') + ') differed from the date in the report, so the report\u2019s date was used.' + (full ? ' Saved earlier: ' + q(A.date.stale) + '.' : ''));
+    if (A.date.stale) out.push('  The date saved when the file was added (' + (A.date.src === 'name' ? 'taken from the file name by an earlier version' : A.date.src === 'text' ? 'read by an earlier version' : 'source not recorded') + ') differed from the date in the report, so the report\u2019s date was used.' + (full ? ' Saved earlier: ' + q(A.date.stale) + '.' : ''));
     if (A.date.g && A.date.line) out.push('  The page took its date from a line shaped like: ' + A.date.line);
     if (A.dl && A.dl.length) { out.push('  Lines near the top that look like they carry a date (shape only: digits, months and other words are masked):'); A.dl.forEach(function (x) { out.push('    ' + x); }); }
     else if (!A.date.g) out.push('  No line near the top looked like it carried a date.');
