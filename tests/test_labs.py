@@ -1,5 +1,5 @@
-"""Browser test for the stand-alone lab binder. Serves labs/ on its own, so it also proves nothing outside this folder is needed.
-Run: python3 labs/tests/test_labs.py   (needs playwright and chromium)"""
+"""Browser test for the stand-alone lab binder. Serves the repo root on its own, so it also proves nothing outside this folder is needed.
+Run: python3 tests/test_labs.py   (needs playwright and chromium)"""
 import os, sys, threading, http.server, functools, zipfile, tempfile
 from playwright.sync_api import sync_playwright
 
