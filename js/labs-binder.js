@@ -105,5 +105,10 @@
       return { labs: labs, files: out };
     });
   }
-  root.LabBinder = { saveMeta: saveMeta, loadMeta: loadMeta, put: put, get: get, del: del, keys: keys, buildZip: buildZip, indexRows: indexRows, readKylt: readKylt, fileName: fileName };
+  /* remove every kept file and every saved value from this browser */
+  function clearAll() {
+    mem = {}; memMeta = null;
+    return tx('readwrite', function (st) { return st.clear(); }).then(function () { return tx('readwrite', function (st) { return st.clear(); }, META); }).catch(function () {});
+  }
+  root.LabBinder = { clearAll: clearAll, saveMeta: saveMeta, loadMeta: loadMeta, put: put, get: get, del: del, keys: keys, buildZip: buildZip, indexRows: indexRows, readKylt: readKylt, fileName: fileName };
 })(window);

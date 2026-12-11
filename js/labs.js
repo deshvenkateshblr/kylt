@@ -2,7 +2,7 @@
    Stand-alone: needs only data.labs.js, pdf.js, fflate, labs-binder.js, labs-parse.js. The file is read in this browser and is never
    uploaded. The confirmed values and the original files are kept in this browser (IndexedDB) and travel in a .kylt bundle. */
 (function () {
-  var TOOL_VERSION = '0.5.1';
+  var TOOL_VERSION = '0.5.2';
   var state = { labs: { reports: [], results: [] } };
   var main = document.getElementById('main-content');
   var sex = null; // never set: ranges come only from the report itself
@@ -13,6 +13,9 @@
   var cur = null;   // report being reviewed: { rows, meta, pdf, page, scale, kind, imgUrl }
 
   function labs() { state.labs = state.labs || { reports: [], results: [] }; state.labs.reports = state.labs.reports || []; state.labs.results = state.labs.results || []; return state.labs; }
+  /* what the person has saved to a .kylt file during this visit: used to warn before Reset data */
+  var savedSig = '';
+  function sigAll() { var L = labs(); return L.reports.map(function (r) { return r.id + ':' + (r.date || '') + ':' + (r.n || 0); }).sort().join(',') + '#' + L.results.length; }
   function persist() { LabBinder.saveMeta({ labs: state.labs }); }
   function analyteByKey(k) { return (window.LAB_ANALYTES || []).filter(function (a) { return a.key === k; })[0] || null; }
   function fmtDate(iso) { if (!iso) return 'undated'; var p = iso.split('-'); var m = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'][(+p[1] || 1) - 1]; return (+p[2]) + ' ' + m + ' ' + p[0]; }
@@ -122,7 +125,8 @@
             ' <button type="button" class="refine-back" data-del="' + esc(r.id) + '">Remove</button></span></li>';
         }).join('') : '<li><span class="lab-when">No report matches these filters.</span></li>') + '</ul>' +
         '<div class="lab-binder-act"><button type="button" class="btn" id="lab-kylt-save"' + (nSel ? '' : ' disabled') + '>Save ' + nSel + ' as .kylt (values + files)</button> ' +
-        '<button type="button" class="btn secondary" id="lab-zip-save"' + (nSel ? '' : ' disabled') + '>Files only (.zip)</button></div>' +
+        '<button type="button" class="btn secondary" id="lab-zip-save"' + (nSel ? '' : ' disabled') + '>Files only (.zip)</button> ' +
+        '<button type="button" class="btn danger" id="lab-reset">Reset data</button></div>' +
         '<p class="lab-fine">A .kylt bundle contains your report files, which show your name and ID. Share it only with people you trust. To share just the numbers, use the values.csv inside the file. The index.csv inside lists every report by date with its file name, size and a fingerprint. Reports added on another device appear here when you open the .kylt.</p>' +
         '<p id="lab-bmsg" class="lab-msg" role="status"></p>';
       var again = function () { paintBinder(); };
@@ -151,6 +155,20 @@
       var out = function (withData) { saveBundle(chosen(), withData, bm); };
       document.getElementById('lab-kylt-save').addEventListener('click', function () { out(true); });
       document.getElementById('lab-zip-save').addEventListener('click', function () { out(false); });
+      document.getElementById('lab-reset').addEventListener('click', resetData);
+    });
+  }
+
+  /* Reset data: clear everything this page keeps in the browser, after a clear warning */
+  function resetData() {
+    var L = labs(), n = L.reports.length, saved = savedSig && savedSig === sigAll();
+    var t = 'Remove all ' + n + ' report' + (n === 1 ? '' : 's') + ', their files and every saved value from this browser?\n\n' +
+      (saved ? 'You saved all of them to a .kylt file in this visit, so you can open it again later.' : 'You have NOT saved all of them to a .kylt file in this visit. Press Cancel, save a .kylt file first, then come back to reset.') +
+      '\n\nThis cannot be undone.';
+    if (!window.confirm(t)) return;
+    LabBinder.clearAll().then(function () {
+      state.labs = { reports: [], results: [] }; picked = {}; haveFile = {}; fFrom = ''; fTo = ''; fText = ''; savedSig = ''; staged = []; cur = null;
+      renderList(); msg('All reports, files and values were removed from this browser.');
     });
   }
 
@@ -161,6 +179,7 @@
       var ds = sel.map(function (r) { return r.date || ''; }).filter(Boolean).sort();
       var nm = (withData ? 'lab-binder-' : 'lab-files-') + (ds.length ? ds[0] + (ds.length > 1 && ds[ds.length - 1] !== ds[0] ? '_to_' + ds[ds.length - 1] : '') : 'undated') + (withData ? '.kylt' : '.zip');
       var u = URL.createObjectURL(z.blob), a = document.createElement('a'); a.href = u; a.download = nm; document.body.appendChild(a); a.click(); a.remove(); setTimeout(function () { URL.revokeObjectURL(u); }, 4000);
+      if (withData && sel.length === labs().reports.length) savedSig = sigAll();
       bm('Saved ' + nm + ' with ' + z.count + ' file' + (z.count === 1 ? '' : 's') + (z.missing ? '. ' + z.missing + ' report' + (z.missing === 1 ? ' has' : 's have') + ' no file kept on this device, so only its values are in the list.' : '.'));
     }).catch(function () { bm('Could not build the file. Try fewer reports.'); });
   }

@@ -215,3 +215,5 @@ input, select, textarea, button { font-family: inherit; }
 .lab-hstep + .lab-hstep { margin-top: 12px; }
 .lab-num { display: inline-block; min-width: 20px; height: 20px; line-height: 20px; margin-right: 6px; border-radius: 50%; background: var(--accent, #1d6f5f); color: #fff; text-align: center; font-size: 12px; font-weight: 700; letter-spacing: 0; }
 .btn.link { background: none; border: 0; padding: 8px 4px; color: var(--accent, #1d6f5f); text-decoration: underline; font-weight: 500; }
+.btn.danger { background: #fff; color: #a32121; border: 1px solid #a32121; }
+.btn.danger:hover { background: #a32121; color: #fff; }

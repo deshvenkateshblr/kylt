@@ -356,6 +356,26 @@ with sync_playwright() as p:
     check(not p2.errs, 'no script errors', str(p2.errs[:2]))
     ctx.close(); ctx2.close()
 
+    # ---- Reset data ----
+    print('Reset data')
+    cr = b.new_context(viewport={'width': 1200, 'height': 900}, accept_downloads=True); pz = cr.new_page(); msgs = []; answer = {'ok': False}
+    pz.on('dialog', lambda d: (msgs.append(d.message), d.accept() if answer['ok'] else d.dismiss()))
+    pz.goto(BASE + 'index.html'); pz.wait_for_selector('#lab-keep-file', state='attached')
+    pz.set_input_files('#lab-keep-file', os.path.join(FX, 'style_a_table.pdf')); pz.wait_for_selector('.lab-staged li'); pz.click('#lab-keep-go'); pz.wait_for_selector('.lab-reports li')
+    check(pz.locator('#lab-reset').count() == 1, 'a Reset data button is offered with the reports')
+    pz.click('#lab-reset'); pz.wait_for_timeout(300)
+    check(msgs and 'NOT saved' in msgs[-1], 'before anything is saved, Reset warns that nothing has been saved to a .kylt', msgs[-1][:120] if msgs else '')
+    check(pz.locator('.lab-reports li:not(.lab-month)').count() == 1, 'cancelling the warning keeps everything')
+    with pz.expect_download() as dz: pz.click('#lab-kylt-save')
+    pz.wait_for_timeout(500); answer['ok'] = True; pz.click('#lab-reset'); pz.wait_for_timeout(800)
+    check('saved all of them' in msgs[-1], 'after saving every report to a .kylt, Reset says so', msgs[-1][:160])
+    check(pz.locator('.lab-reports li').count() == 0 and pz.locator('#lab-binder').count() == 0, 'Reset data empties the page')
+    n = pz.evaluate("() => new Promise(res => { const q = indexedDB.open('labbinder_v1'); q.onsuccess = () => { const d = q.result, t = d.transaction(['files','meta'], 'readonly'); const a = t.objectStore('files').count(), m = t.objectStore('meta').count(); t.oncomplete = () => { d.close(); res([a.result, m.result]); }; }; })")
+    check(n == [0, 0], 'the files and values are gone from the browser storage', str(n))
+    pz.reload(); pz.wait_for_selector('#lab-keep-file', state='attached'); pz.wait_for_timeout(500)
+    check(pz.locator('.lab-reports li').count() == 0, 'they stay gone after reloading')
+    cr.close()
+
     # ---- pictures and scans are read by OCR, in the browser, from files inside this folder ----
     print('OCR (pictures and scans)')
     EXPECT = [('Haemoglobin', '12.1'), ('Total Leucocyte', '7.2'), ('Platelet', '145'), ('MCV', '78.4'), ('Cholesterol - Total', '214'), ('HDL', '38'), ('LDL', '142'), ('Triglycerides', '180'), ('HbA1c', '5.9')]
