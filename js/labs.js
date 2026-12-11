@@ -2,7 +2,7 @@
    Stand-alone: needs only data.labs.js, pdf.js, fflate, labs-binder.js, labs-parse.js. The file is read in this browser and is never
    uploaded. The confirmed values and the original files are kept in this browser (IndexedDB) and travel in a .kylt bundle. */
 (function () {
-  var TOOL_VERSION = '0.5.0';
+  var TOOL_VERSION = '0.5.1';
   var state = { labs: { reports: [], results: [] } };
   var main = document.getElementById('main-content');
   var sex = null; // never set: ranges come only from the report itself
@@ -36,24 +36,24 @@
       (groups[g] = groups[g] || []).push({ a: a, list: list });
       if (list[0].s && list[0].s !== 'normal') flagged.push({ a: a, r: list[0] });
     });
+    var have = labs().reports.length;
     var html = '<div class="lab-hero"><h1>My lab reports</h1>' +
-      '<p class="lede">Keep all your lab reports in one place: add the files with their dates, then save everything as one .kylt file. You can also have a report read so its values are listed and compared with the range printed on it. Reports are handled here in your browser and are never uploaded. ' +
-      'The values you confirm and the original file stay in this browser only. To keep a copy or move them to another device, save a <strong>.kylt</strong> bundle (values and files together) below.</p></div>' +
-      '<div class="note-block lab-keep" id="lab-keep"><span class="k">1. Add your reports</span>' +
-      '<p style="margin:6px 0 12px;font-size:14px;">Pick one or more report files (PDF or photo) and give each a date. They are kept together in this browser, no values are read.</p>' +
-      '<label class="btn" for="lab-keep-file" id="lab-keep-btn">Choose report files</label>' +
-      '<input type="file" id="lab-keep-file" multiple accept="application/pdf,image/*" style="position:absolute;left:-9999px;" aria-label="Choose report files to keep">' +
+      '<p class="lede">Keep your lab reports in one file and see your values over time. Everything is handled in this browser and never uploaded.</p></div>' +
+      '<div class="note-block lab-hstep" id="lab-open"><span class="k"><span class="lab-num">1</span> Open your .kylt file</span>' +
+      '<p>' + (have ? 'Opening another .kylt file adds its reports to the ones below.' : 'Saved a .kylt file before? Open it to bring back your reports and values. Starting fresh? Go to step 2.') + '</p>' +
+      '<button type="button" class="btn" id="lab-open-kylt">Open .kylt file</button>' +
+      '<input type="file" id="lab-kylt-file" accept=".kylt" style="position:absolute;left:-9999px;" aria-label="Open a .kylt file">' +
+      '</div>' +
+      '<div class="note-block lab-hstep lab-keep" id="lab-keep"><span class="k"><span class="lab-num">2</span> Load a lab report or image</span>' +
+      '<p>A PDF, photo or scan of a report. Check its date, then use <strong>Read values</strong> on the report to list the results.</p>' +
+      '<label class="btn" for="lab-keep-file" id="lab-keep-btn">Load lab report or image</label>' +
+      '<input type="file" id="lab-keep-file" multiple accept="application/pdf,image/*" style="position:absolute;left:-9999px;" aria-label="Load lab reports or images">' +
+      ' <button type="button" class="btn link" id="lab-manual">Type values by hand instead</button>' +
+      '<input type="file" id="lab-file" accept="application/pdf,image/*" style="position:absolute;left:-9999px;" aria-label="Read one report now" tabindex="-1">' +
       '<div id="lab-keep-list"></div><p id="lab-keep-msg" class="lab-msg" role="status"></p>' +
       '</div>' +
-      (labs().reports.length ? '<h2 class="lab-group lab-step2">2. Your reports and your .kylt file</h2><div id="lab-binder"></div>' : '') +
-      '<div class="note-block lab-add" id="lab-add"><span class="k">3. Read the values from a new report</span>' +
-      '<p style="margin:6px 0 12px;font-size:14px;">A PDF from your lab works best. For a photo or scan, you can see the page and type the values in.</p>' +
-      '<label class="btn" for="lab-file" id="lab-file-btn">Choose a PDF or photo</label>' +
-      '<input type="file" id="lab-file" accept="application/pdf,image/*" style="position:absolute;left:-9999px;" aria-label="Choose a lab report PDF or photo">' +
-      ' <button type="button" class="btn secondary" id="lab-manual">Type values by hand</button>' +
-      ' <button type="button" class="btn secondary" id="lab-open-kylt">Open a .kylt bundle</button>' +
-      '<input type="file" id="lab-kylt-file" style="position:absolute;left:-9999px;" aria-label="Open a .kylt bundle">' +
-      '<p id="lab-msg" class="lab-msg" role="status"></p></div>';
+      '<p id="lab-msg" class="lab-msg" role="status"></p>' +
+      (have ? '<h2 class="lab-group lab-step2"><span class="lab-num">3</span> Your reports</h2><div id="lab-binder"></div>' : '');
     if (!res.length && !labs().reports.length) {
       html += '<p class="lede" style="color:var(--muted);">No lab results saved yet.</p>';
     } else {
