@@ -2,7 +2,7 @@
    Stand-alone: needs only data.labs.js, pdf.js, fflate, labs-binder.js, labs-parse.js. The file is read in this browser and is never
    uploaded. The confirmed values and the original files are kept in this browser (IndexedDB) and travel in a .kylt bundle. */
 (function () {
-  var TOOL_VERSION = '0.4.6';
+  var TOOL_VERSION = '0.5.0';
   var state = { labs: { reports: [], results: [] } };
   var main = document.getElementById('main-content');
   var sex = null; // never set: ranges come only from the report itself
@@ -175,28 +175,51 @@
     (cls || []).forEach(function (c) { if (c.kind === 'findings' || (sel || []).indexOf(c.page) >= 0) (c.topics || []).forEach(add); });
     return out.slice(0, 10);
   }
-  function scanPdf(file) {
-    if (!/pdf/i.test(file.type || file.name) || !window.pdfjsLib) return Promise.resolve({ noText: true });
-    return file.arrayBuffer().then(function (buf) {
-      pdfjsLib.GlobalWorkerOptions.workerSrc = 'vendor/pdf.worker.min.js?v=3.11.174';
-      return pdfjsLib.getDocument({ data: new Uint8Array(buf) }).promise;
-    }).then(function (pdf) {
-      var pages = [], p = Promise.resolve(), cap = Math.min(pdf.numPages, 60);
-      for (var i = 1; i <= cap; i++) (function (n) { p = p.then(function () { return pdf.getPage(n); }).then(function (pg) { return pg.getTextContent(); }).then(function (tc) { pages.push({ page: n, rows: LabParse.rowsFromItems(tc.items) }); }); })(i);
-      return p.then(function () {
-        if (pages.every(function (q) { return !q.rows.length; })) return { pages: pdf.numPages, noText: true };
+  /* text rows for each page; a page with (almost) no text is read by OCR when it is a scan or photo */
+  function openDoc(buf, type) {
+    if (/^image\//.test(type || '')) return window.LabOcr ? LabOcr.imageDoc(buf, type) : Promise.reject(new Error('no OCR'));
+    pdfjsLib.GlobalWorkerOptions.workerSrc = 'vendor/pdf.worker.min.js?v=3.11.174';
+    return pdfjsLib.getDocument({ data: new Uint8Array(buf) }).promise;
+  }
+  function readPages(pdf, cap, ocrMax, note) {
+    var pages = [], p = Promise.resolve(), done = 0, st = { ocr: 0, failed: false };
+    var top = Math.min(pdf.numPages, cap || pdf.numPages);
+    for (var i = 1; i <= top; i++) (function (n) {
+      p = p.then(function () { return pdf.getPage(n); }).then(function (pg) {
+        return pg.getTextContent().then(function (tc) {
+          var rows = LabParse.rowsFromItems(tc.items);
+          if (rows.length >= 4 || !window.LabOcr || st.failed || st.ocr >= ocrMax) { pages.push({ page: n, rows: rows }); return; }
+          st.ocr++;
+          if (note) note('Reading page ' + n + ' of ' + top + ' from the picture (OCR). This can take a minute…');
+          return LabOcr.pageItems(pg, function (f) { if (note) note('Reading page ' + n + ' of ' + top + ' from the picture (OCR): ' + Math.round(f * 100) + '%'); }).then(function (res) {
+            var orows = LabParse.rowsFromItems(res.items);
+            if (orows.length > rows.length) pages.push({ page: n, rows: orows, ocr: { conf: res.conf, low: res.low, words: res.n } }); else pages.push({ page: n, rows: rows });
+          }, function (err) { st.failed = true; if (window.console) console.error(err); pages.push({ page: n, rows: rows }); });
+        });
+      });
+    })(i);
+    return p.then(function () { return { pages: pages, ocr: pages.some(function (q) { return q.ocr; }), ocrFailed: st.failed }; });
+  }
+  function scanPdf(file, note) {
+    var isImg = /^image\//.test(file.type || '');
+    if (!isImg && !/pdf/i.test(file.type || file.name)) return Promise.resolve({ noText: true });
+    if (!window.pdfjsLib) return Promise.resolve({ noText: true });
+    return file.arrayBuffer().then(function (buf) { return openDoc(buf, file.type); }).then(function (pdf) {
+      return readPages(pdf, 60, 3, note).then(function (rp) {
+        var pages = rp.pages;
+        if (pages.every(function (q) { return !q.rows.length; })) return { pages: pdf.numPages, noText: true, ocrFailed: rp.ocrFailed };
         var pk = LabParse.pickPages(pages), g = LabParse.guessCols(pages, pk.sel), out = LabParse.extract(pages, null, pk.sel, g && g.cols), m = out.meta;
         if (!m.date) m = LabParse.extract(pages.slice(0, 2), null, [], null).meta;
-        return { date: m.date || '', lab: out.meta.lab || m.lab || '', pages: pdf.numPages, heads: headingsOf(out.tests, pk.cls, pk.sel), noText: false };
+        return { date: m.date || '', lab: out.meta.lab || m.lab || '', pages: pdf.numPages, heads: headingsOf(out.tests, pk.cls, pk.sel), noText: false, ocr: rp.ocr };
       });
     }).catch(function () { return {}; });
   }
   function onKeepFiles(e) {
     var fs = Array.prototype.slice.call(e.target.files || []); e.target.value = ''; if (!fs.length) return;
     var km = document.getElementById('lab-keep-msg'); if (km) km.textContent = 'Looking for the date and section headings in each file…';
-    Promise.all(fs.map(function (f) { return scanPdf(f).then(function (m) {
+    Promise.all(fs.map(function (f) { return scanPdf(f, function (t) { if (km) km.textContent = t; }).then(function (m) {
       var d = m.date || '';
-      return { file: f, name: f.name, date: d, src: m.date ? 'text' : '', lab: m.lab || '', pg: m.pages || 0, heads: (m.heads || []).join(' · '), noText: !!m.noText, guessed: !!d };
+      return { file: f, name: f.name, date: d, src: m.date ? 'text' : '', lab: m.lab || '', pg: m.pages || 0, heads: (m.heads || []).join(' · '), noText: !!m.noText, guessed: !!d, ocr: !!m.ocr };
     }); })).then(function (items) {
       staged = staged.concat(items); if (km) km.textContent = ''; paintKeep();
     });
@@ -209,7 +232,7 @@
         '<label>Lab (optional) <input type="text" data-sl="' + i + '" value="' + esc(s.lab) + '" maxlength="60"></label>' +
         '<button type="button" class="refine-back" data-sx="' + i + '">Remove</button>' +
         '<label class="lab-sh">Sections found <input type="text" data-sh="' + i + '" value="' + esc(s.heads) + '" maxlength="200" placeholder="' + (s.noText ? 'none: a scan or photo has no text to read' : 'none found') + '"></label>' +
-        (!s.date ? '<span class="lab-when">' + (s.noText ? 'No readable text (scan or photo): please type the date.' : 'No date found in the report: please type it.') + '</span>' : s.guessed && s.date ? '<span class="lab-when">' + 'date read from the report text, please check' + '</span>' : '') + '</li>';
+        (!s.date ? '<span class="lab-when">' + (s.noText ? 'The picture could not be read: please type the date.' : 'No date found in the report: please type it.') + '</span>' : s.guessed && s.date ? '<span class="lab-when">' + (s.ocr ? 'date read from the picture (OCR), please check it carefully' : 'date read from the report text, please check') + '</span>' : '') + '</li>';
     }).join('') + '</ul><button type="button" class="btn" id="lab-keep-go">Add ' + staged.length + ' report' + (staged.length === 1 ? '' : 's') + ' to my binder</button>' : '';
     host.querySelectorAll('[data-sd]').forEach(function (inp) { inp.addEventListener('change', function () { var s = staged[+inp.getAttribute('data-sd')]; s.date = inp.value; s.guessed = false; s.src = 'typed'; }); });
     host.querySelectorAll('[data-sl]').forEach(function (inp) { inp.addEventListener('change', function () { staged[+inp.getAttribute('data-sl')].lab = inp.value.trim().slice(0, 60); }); });
@@ -254,20 +277,16 @@
   function startReading(name, type, buf, replace) {
     var isImg = /^image\//.test(type || ''), keep = { name: name, type: isImg ? type : 'application/pdf', bytes: buf.slice(0) };
     var base = { date: replace ? replace.date || '' : '', lab: replace ? replace.lab || '' : '' };
-    if (isImg) {
+    if (isImg && !window.LabOcr) {
       openReview({ rows: [], meta: base, kind: 'image', imgUrl: URL.createObjectURL(new Blob([buf], { type: type })), file: keep, replace: replace || null, first: { date: '', lab: '', sel: [], cols: null, kinds: {}, dsrc: replace ? replace.ds || '' : '' } });
       return;
     }
     msg('Reading the report in your browser…');
-    pdfjsLib.GlobalWorkerOptions.workerSrc = 'vendor/pdf.worker.min.js?v=3.11.174';
-    Promise.resolve().then(function () { return pdfjsLib.getDocument({ data: new Uint8Array(buf) }).promise; }).then(function (pdf) {
-      var pages = [], p = Promise.resolve();
-      for (var i = 1; i <= pdf.numPages; i++) (function (n) {
-        p = p.then(function () { return pdf.getPage(n); }).then(function (pg) { return pg.getTextContent(); }).then(function (tc) { pages.push({ page: n, rows: LabParse.rowsFromItems(tc.items) }); });
-      })(i);
-      return p.then(function () {
+    Promise.resolve().then(function () { return openDoc(buf, type); }).then(function (pdf) {
+      return readPages(pdf, 0, 40, msg).then(function (rp) {
+        var pages = rp.pages;
         var pk = LabParse.pickPages(pages), g = LabParse.guessCols(pages, pk.sel), out = LabParse.extract(pages, sex, pk.sel, g && g.cols);
-        var rows = toRows(out.tests), r = { rows: rows, meta: out.meta, kind: 'pdf', pdf: pdf, noText: !rows.length, file: keep, pages: pages, sel: pk.sel, scores: pk.scores, cols: g ? g.cols : null, how: g ? g.how : '', cls: pk.cls, replace: replace || null };
+        var rows = toRows(out.tests), r = { rows: rows, meta: out.meta, kind: 'pdf', pdf: pdf, noText: !rows.length, file: keep, pages: pages, sel: pk.sel, scores: pk.scores, cols: g ? g.cols : null, how: g ? g.how : '', cls: pk.cls, replace: replace || null, ocr: rp.ocr, ocrFailed: rp.ocrFailed, fromImage: !!pdf.isImage };
         r.first = { date: out.meta.date || '', dline: out.meta.dateFrom ? maskDateLine(out.meta.dateFrom) : '', lab: out.meta.lab || '', sel: pk.sel.slice(), cols: g && g.cols ? JSON.parse(JSON.stringify(g.cols)) : null, kinds: kindsOf(pk.cls) };
         r.first.dsrc = replace ? replace.ds || '' : '';
         if (replace) {
@@ -312,7 +331,7 @@
     var dom = {};
     tests.forEach(function (t) { if (!t.category && t.analyte) { var tp = LabParse.topicOfAnalyte(t.analyte); if (tp) { (dom[t.page] = dom[t.page] || {})[tp] = ((dom[t.page] || {})[tp] || 0) + 1; } } });
     var main = {}; Object.keys(dom).forEach(function (pg) { var best = '', bn = 0; Object.keys(dom[pg]).forEach(function (k) { if (dom[pg][k] > bn) { bn = dom[pg][k]; best = k; } }); main[pg] = best; });
-    return tests.map(function (t) { return { panel: t.category ? pretty(t.category) : (main[t.page] || ''), method: t.method || '', page: t.page, box: t.box, name: t.name, analyte: t.analyte, value: t.value, unit: t.unit, ref: t.ref, flag: t.flag, status: t.status, band: t.band, on: !t.aside, why: t.aside || '' }; }); }
+    return tests.map(function (t) { return { panel: t.category ? pretty(t.category) : (main[t.page] || ''), method: t.method || '', page: t.page, box: t.box, name: t.name, analyte: t.analyte, value: t.value, unit: t.unit, ref: t.ref, flag: t.flag, status: t.status, band: t.band, on: !t.aside, why: t.aside || '', decFix: t.decFix || '' }; }); }
 
   /* ================= first: what we think this report is ================= */
   var ROLES = [['name', 'Test name'], ['value', 'Result'], ['unit', 'Unit'], ['ref', 'Range']];
@@ -445,7 +464,7 @@
     cur = r; cur.page = 1; cur.scale = 1; cur.active = -1; cur.mode = 'review';
     var d = r.meta.date || '';
     main.innerHTML = '<div class="lab-hero"><h1>Check the values</h1>' +
-      '<p class="lede">' + (r.kind === 'pdf' ? (r.noText ? 'This PDF has no readable text (it is probably a scan). You can still see each page here and type the values in.' : 'Here is what we found. Tap a row to see it on the page, fix anything that is wrong, and untick what you do not want to keep.') : r.kind === 'image' ? 'Type the values from the photo. Nothing is read automatically from pictures.' : 'Type the values from your report.') + '</p></div>' +
+      '<p class="lede">' + (r.kind === 'pdf' ? (r.noText ? (r.fromImage || r.ocr || r.ocrFailed ? 'The text in this picture could not be read automatically' + (r.ocrFailed ? ' (the reading tool did not start)' : '') + '. You can still see it here and type the values in.' : 'This PDF has no readable text (it is probably a scan). You can still see each page here and type the values in.') : r.ocr ? 'This report was read from a picture, so mistakes are more likely: check every value against the page, especially digits and decimal points.' : 'Here is what we found. Tap a row to see it on the page, fix anything that is wrong, and untick what you do not want to keep.') : r.kind === 'image' ? 'Type the values from the photo. Nothing is read automatically from pictures.' : 'Type the values from your report.') + '</p></div>' +
       '<div class="lab-meta"><label class="intake-label" for="lab-date">Report date (when the sample was taken)</label><input type="date" id="lab-date" value="' + esc(d) + '" max="' + new Date().toISOString().slice(0, 10) + '">' +
       '<label class="intake-label" for="lab-lab" style="margin-left:14px;">Lab (optional)</label><input type="text" id="lab-lab" maxlength="60" value="' + esc(r.meta.lab || '') + '" placeholder="e.g. your lab’s name"></div>' +
       '<div class="lab-split">' +
@@ -471,6 +490,7 @@
     if (!String(r.name).trim()) out.push('No test name.');
     else if (!a) out.push('Not a test we know. Check the spelling; you can keep it as printed.');
     if (!String(r.value).trim()) out.push('No result.');
+    if (r.decFix && String(r.value) === String(r.decFix).slice(0, -1) + '.' + String(r.decFix).slice(-1)) out.push('The picture showed “' + r.decFix + '”; the decimal point was probably lost in reading, so it was put back. Check the page.');
     if (a && a.unit && r.unit && normUnit(r.unit) !== normUnit(a.unit)) out.push('The unit differs from the usual one (' + a.unit + ').');
     if (!String(r.ref).trim()) out.push('No printed range, so no status is given.');
     return out;
@@ -795,6 +815,10 @@
     var f = cur.first, fm = finalMeta(), A = { v: 1, at: new Date().toISOString().slice(0, 10), kind: cur.kind, npages: cur.pages ? cur.pages.length : 0, lab: { g: f.lab || '', f: fm.lab || '' }, date: { g: f.date || '', f: fm.date || '', src: f.dsrc || '', line: f.dline || '', stale: cur.staleDate || '' }, pages: [], cols: [], rows: [], cut: 0 };
     (cur.cls || []).forEach(function (c) { A.pages.push({ p: c.page, g: f.kinds[c.page] || 'text', f: c.kind }); });
     if (!A.date.g) A.dl = dateLines();
+    var oc = (cur.pages || []).filter(function (q) { return q.ocr; });
+    if (oc.length) { var ow = 0, os = 0, ol = 0; oc.forEach(function (q) { ow += q.ocr.words; os += q.ocr.conf * q.ocr.words; ol += q.ocr.low; }); A.ocr = { n: oc.length, conf: ow ? Math.round(os / ow) : 0, low: ol, words: ow }; }
+    if (cur.fromImage) A.img = true;
+    if (cur.ocrFailed) A.ocrFail = true;
     var c0 = f.cols || {}, c1 = cur.cols || {};
     ['name', 'value', 'unit', 'ref', 'method'].forEach(function (k) { var a = c0[k], b = c1[k]; if ((a == null) !== (b == null) || (a != null && Math.abs(a - b) > 6)) A.cols.push(k); });
     cur.rows.forEach(function (r) {
@@ -840,7 +864,9 @@
     out.push('');
     out.push('');
     out.push('SUMMARY');
-    out.push('File: ' + (A.kind === 'pdf' ? 'PDF, ' + A.npages + ' page' + (A.npages === 1 ? '' : 's') : A.kind === 'image' ? 'photo (no text to read)' : 'typed by hand'));
+    out.push('File: ' + (A.kind === 'pdf' ? (A.img ? 'picture' : 'PDF, ' + A.npages + ' page' + (A.npages === 1 ? '' : 's')) : A.kind === 'image' ? 'photo (no text to read)' : 'typed by hand'));
+    if (A.ocr) out.push('Text came from a picture (OCR) on ' + A.ocr.n + ' page' + (A.ocr.n === 1 ? '' : 's') + ': average confidence ' + A.ocr.conf + '%, ' + A.ocr.low + ' of ' + A.ocr.words + ' words under 60%.');
+    if (A.ocrFail) out.push('The OCR tool did not start on this device, so a picture could not be read.');
     var same = function (x, y) { return String(x || '').trim().toLowerCase() === String(y || '').trim().toLowerCase(); };
     var meta = function (label, g, f) { return label + ': ' + (same(g, f) ? (g ? 'read correctly' : 'not found, and none entered') + (full && g ? ' (' + g + ')' : '') : g ? 'read as ' + (full ? q(g) : 'something else') + ', you changed it' + (full ? ' to ' + q(f) : '') : 'not found, you entered it'); };
     out.push(meta('Lab name', A.lab.g, A.lab.f));

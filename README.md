@@ -12,11 +12,16 @@ kylt/
   js/labs-parse.js    text rows, page classification, column guess, status from the printed range
   js/labs-binder.js   file + value storage, .kylt zip save/open
   js/labs.js          screens
+  js/labs-ocr.js      reads pictures and scanned pages (OCR) into the same text rows a PDF gives
   vendor/             pdf.js 3.11.174, fflate 0.8.2 (licenses included)
+  vendor/ocr/         Tesseract.js 5.1.1 (worker, WebAssembly core, English data); loaded only when a picture or scan is read
   tests/              fake sample reports, generator, browser test
 ```
 
+Pictures and scans: JPG/PNG files and PDFs with no text are read by OCR in the browser (nothing leaves it; about 10 MB of files in `vendor/ocr/`, fetched only when needed). A tilted photo is straightened first, rows are rebuilt from word positions, a lost decimal point is put back only when the printed range makes the whole number impossible (and the row says so), and the reading report states that OCR was used with its confidence. Expect more rows to need checking than with a text PDF.
+
 Run the test: `python3 tests/test_labs.py` (needs `playwright`; it serves the repo root on its own).
+Regenerate the OCR pictures: `python3 tests/make_ocr_images.py` (needs `pdftoppm`, Pillow, numpy).
 Regenerate sample PDFs: `python3 tests/make_sample_labs.py` (needs `reportlab`).
 
 Adding reports: the first block on the page keeps report files with a date (and optional lab), no reading needed; the date and lab are prefilled from the report text when a text PDF shows them (never from the file name; a report with no readable date asks for it to be typed). "Save all as .kylt" packs every file with `index.csv` (date-ordered).

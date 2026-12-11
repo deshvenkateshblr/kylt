@@ -448,6 +448,18 @@
         tests.push(t); last = t;
       });
     });
+    // OCR often drops a small decimal point ("12.1" read as "121"). Only on pages read by OCR, and only when the printed range
+    // is written with decimals and the whole number is far outside it while the number with a point is not, the point is put back
+    // and the row says so, so the person checks it.
+    var ocrPg = {}; pages.forEach(function (pg) { if (pg.ocr) ocrPg[pg.page] = 1; });
+    tests.forEach(function (t) {
+      if (!ocrPg[t.page] || t.aside || !/^\d{2,4}$/.test(t.value) || !/\d\.\d/.test(t.ref || '')) return;
+      var nums = (t.ref.match(/\d+(?:\.\d+)?/g) || []).map(Number).filter(function (n) { return isFinite(n); });
+      if (!nums.length) return;
+      var lo = Math.min.apply(null, nums), hi = Math.max.apply(null, nums), v = Number(t.value), c = v / 10;
+      var far = v > hi * 3 && v > 10, near = c >= lo * 0.3 && c <= hi * 3;
+      if (far && near) { t.decFix = t.value; t.value = t.value.slice(0, -1) + '.' + t.value.slice(-1); }
+    });
     var useSex = sex || meta.sex || null;
     tests.forEach(function (t) { var s = statusFor(t.value, t.ref, useSex, t.flag); t.status = s.status; t.band = s.band; });
     // second safety net: a row whose 'name' is a range label ("High: >/=", "Borderline high:", "<130") is a continuation of the test above it,

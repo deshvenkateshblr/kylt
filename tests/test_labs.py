@@ -295,7 +295,7 @@ with sync_playwright() as p:
     check(len(dates) == 3 and dates[0] == '2026-03-12' and dates[1] == '2026-03-14', 'files are listed with the date found on each report', str(dates))
     heads = pk.evaluate("() => [...document.querySelectorAll('[data-sh]')].map(i => i.value)")
     check(len(heads) == 3 and heads[0] and heads[2] == '', 'section headings are found in text PDFs and left blank for a scan', str(heads))
-    check('no readable text' in pk.inner_text('.lab-staged').lower(), 'a scan says it has no text to read, so the date must be typed')
+    check('please type' in pk.inner_text('.lab-staged').lower() and dates[2] == '', 'a scan with no readable date asks for the date to be typed')
     pk.fill('[data-sd="2"]', ''); pk.click('#lab-keep-go'); pk.wait_for_timeout(300)
     check('date' in pk.inner_text('#lab-keep-msg').lower() and pk.locator('.lab-reports li').count() == 0, 'a report without a date is not added')
     pk.fill('[data-sd="2"]', '2026-01-05'); pk.fill('[data-sl="2"]', 'Home scan'); pk.click('#lab-keep-go'); pk.wait_for_timeout(900)
@@ -354,6 +354,31 @@ with sync_playwright() as p:
     outside = [u for u in p2.reqs + p3.reqs if not u.startswith(BASE) and not u.startswith('blob:') and not u.startswith('data:')]
     check(not outside, 'nothing is requested from outside this folder', str(outside[:3]))
     check(not p2.errs, 'no script errors', str(p2.errs[:2]))
-    ctx.close(); ctx2.close(); b.close()
+    ctx.close(); ctx2.close()
+
+    # ---- pictures and scans are read by OCR, in the browser, from files inside this folder ----
+    print('OCR (pictures and scans)')
+    EXPECT = [('Haemoglobin', '12.1'), ('Total Leucocyte', '7.2'), ('Platelet', '145'), ('MCV', '78.4'), ('Cholesterol - Total', '214'), ('HDL', '38'), ('LDL', '142'), ('Triglycerides', '180'), ('HbA1c', '5.9')]
+    for fname, mime, label in [('ocr_clean.png', 'image/png', 'a clean picture'), ('ocr_photo.jpg', 'image/jpeg', 'a tilted, unevenly lit photo'), ('ocr_scan.pdf', 'application/pdf', 'an image-only PDF')]:
+        co = b.new_context(viewport={'width': 1200, 'height': 900}); po = co.new_page(); po.errs = []; po.reqs = []
+        po.on('pageerror', lambda e, q=po: q.errs.append(str(e))); po.on('request', lambda r, q=po: q.reqs.append(r.url)); po.on('dialog', lambda d: d.accept())
+        po.goto(BASE + 'index.html'); po.wait_for_selector('#lab-keep-file', state='attached')
+        po.set_input_files('#lab-keep-file', [{'name': fname, 'mimeType': mime, 'buffer': open(os.path.join(FX, fname), 'rb').read()}])
+        po.wait_for_selector('.lab-staged li', timeout=120000)
+        dd = po.evaluate("() => [...document.querySelectorAll('[data-sd]')].map(i => i.value)")
+        check(dd == ['2026-03-12'], label + ': the collection date is read from the picture', str(dd))
+        check('OCR' in po.inner_text('.lab-staged'), label + ': the form says the date came from the picture and should be checked')
+        po.click('#lab-keep-go'); po.wait_for_selector('.lab-reports li')
+        po.locator('.lab-reports li', has_text='12 Mar 2026').locator('[data-read]').click(); po.wait_for_selector('#lab-walk-ok', timeout=120000); po.wait_for_timeout(500)
+        got = confirm_all(po); txt = '\n'.join(got).lower()
+        miss = [n + ' ' + v for n, v in EXPECT if not any(n.lower() in g.lower() and ('|' + v + '|') in g for g in got)]
+        check(len(miss) <= (0 if fname == 'ocr_clean.png' else 1), label + ': the tests and values are read', 'missing: ' + str(miss))
+        po.click('#lab-rr'); po.wait_for_selector('#lab-rr-text'); rt = po.input_value('#lab-rr-text')
+        check('Text came from a picture (OCR)' in rt and 'average confidence' in rt, label + ': the reading report says OCR was used, with confidence', rt[200:600])
+        outside = [u for u in po.reqs if not u.startswith(BASE) and not u.startswith('blob:') and not u.startswith('data:')]
+        check(not outside, label + ': OCR requests nothing from outside this folder', str(outside[:3]))
+        check(not po.errs, label + ': no script errors', str(po.errs[:2]))
+        co.close()
+    b.close()
 
 print('\n%d passed, %d failed' % (passed, failed)); sys.exit(1 if failed else 0)
