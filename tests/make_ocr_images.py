@@ -25,3 +25,16 @@ bg.save(os.path.join(FX, 'ocr_photo.jpg'), quality=70)
 y = int((234.82 - 8) * 130 / 72)
 clean.crop((0, 0, clean.width, y)).save(os.path.join(FX, 'ocr_part1.png'))
 clean.crop((0, y, clean.width, clean.height)).save(os.path.join(FX, 'ocr_part2.png'))
+
+# a CRP-style row: red value with a # flag, a range that starts at 0.00, a method column (the case that was misread as 2584)
+from PIL import ImageDraw, ImageFont
+F = '/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf'
+def font(n): return ImageFont.truetype(F, n)
+crp = Image.new('RGB', (1240, 420), 'white'); d = ImageDraw.Draw(crp)
+d.rectangle((20, 20, 1220, 60), fill=(10, 30, 70)); d.text((30, 28), 'CRP- Quantitative', font=font(20), fill='white')
+d.text((20, 90), 'Specimen No: 2606964793-2; Collection Date & Time: 09/12/2026 17:37; Receive Date & Time: 09/12/2026 17:43', font=font(14), fill='black')
+for x, t in [(20, 'Test'), (620, 'Result'), (800, 'Units'), (930, 'Ref. Range'), (1090, 'Method')]: d.text((x, 150), t, font=font(15), fill='black')
+d.line((20, 175, 1220, 175), fill='black')
+d.text((20, 195), 'C-Reactive Protein (quantitative)', font=font(15), fill='black'); d.text((620, 195), '25.84 #', font=font(15), fill=(200, 40, 20))
+d.text((800, 195), 'mg/dL', font=font(15), fill='black'); d.text((930, 195), '0.00-0.50', font=font(15), fill='black'); d.text((1090, 195), 'Immunoturbidimetry', font=font(15), fill='black')
+crp.save(os.path.join(FX, 'ocr_crp.png'))

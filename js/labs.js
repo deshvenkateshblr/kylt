@@ -2,7 +2,7 @@
    Stand-alone: needs only data.labs.js, pdf.js, fflate, labs-binder.js, labs-parse.js. The file is read in this browser and is never
    uploaded. The confirmed values and the original files are kept in this browser (IndexedDB) and travel in a .kylt bundle. */
 (function () {
-  var TOOL_VERSION = '0.6.0';
+  var TOOL_VERSION = '0.6.1';
   var state = { labs: { reports: [], results: [] } };
   var main = document.getElementById('main-content');
   var sex = null; // never set: ranges come only from the report itself
@@ -517,7 +517,7 @@
     if (!String(r.name).trim()) out.push('No test name.');
     else if (!a) out.push('Not a test we know. Check the spelling; you can keep it as printed.');
     if (!String(r.value).trim()) out.push('No result.');
-    if (r.doubt && String(r.value) === String(r.doubt)) { var v = String(r.doubt), c1 = v.slice(0, -1) + '.' + v.slice(-1), c2 = v.slice(0, 1) + '.' + v.slice(1); out.push('The picture reads “' + v + '” but the printed range is ' + (r.ref || 'shown') + ', so a decimal point may have been lost in reading (' + c2 + ' or ' + c1 + '?). Check the page and correct the value. No status is shown until you do.'); }
+    if (r.doubt && String(r.value) === String(r.doubt)) { var v = String(r.doubt).replace(/\s*[#*]+\s*$/, ''), cs = []; for (var k = 1; k < v.length; k++) cs.push(v.slice(0, k) + '.' + v.slice(k)); out.push('The picture reads “' + v + '” but the printed range is ' + (r.ref || 'shown') + ', so a decimal point may have been lost in reading (' + cs.join(', ') + '?). Check the page and correct the value. No status is shown until you do.'); }
     if (a && a.unit && r.unit && normUnit(r.unit) !== normUnit(a.unit)) out.push('The unit differs from the usual one (' + a.unit + ').');
     if (!String(r.ref).trim()) out.push('No printed range, so no status is given.');
     return out;

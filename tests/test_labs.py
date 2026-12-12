@@ -368,6 +368,23 @@ with sync_playwright() as p:
     o1 = [t for t in dv['ocr'] if 'RBC' in t['n']]; o2 = [t for t in dv['text'] if 'RBC' in t['n']]
     check(o1 and o1[0]['v'] == '457' and o1[0]['d'] == '457' and o1[0]['s'] == '', 'OCR: 457 against 3.80-4.80 is kept as read, marked doubtful, with no status', str(o1))
     check(o2 and o2[0]['d'] == '' and o2[0]['s'] == 'high', 'a text PDF with the same numbers is taken as printed (High)', str(o2))
+    dc = pd.evaluate("""() => {
+      const it = (s, x, y) => ({ str: s, transform: [1, 0, 0, 1, x, y], width: s.length * 5, height: 9 });
+      const rows = LabParse.rowsFromItems([it('Test', 20, 700), it('Result', 220, 700), it('Units', 300, 700), it('Ref. Range', 380, 700), it('Method', 460, 700), it('C-Reactive Protein (quantitative)', 20, 680), it('2584', 220, 680), it('#', 250, 680), it('mg/dL', 300, 680), it('0.00-0.50', 380, 680), it('Immuno', 460, 680)]);
+      const o = LabParse.extract([{ page: 1, rows: rows, ocr: { conf: 90, low: 0, words: 9 } }], null, [1], null);
+      return o.tests.map(t => ({ v: t.value, s: t.status, d: t.doubt || '' }));
+    }""")
+    sg = pd.evaluate("() => ['Mbbs Md (Pathology)', 'Dr. Satish Chandra, MD', 'Consultant Pathologist', 'Clinical Biochemistry', 'LIPID PROFILE'].map(l => LabParse.isPanelHeading ? LabParse.isPanelHeading(l) : null)")
+    check(sg[0] is False and sg[1] is False and sg[2] is False and sg[4] is True, 'a doctor qualification or signature line is not taken as a section heading', str(sg))
+    check(dc and dc[0]['d'] == '2584 #' and dc[0]['s'] == '', 'OCR: "2584 #" against a range of 0.00-0.50 (value with a flag mark, range with no lower bound) is doubtful, with no status', str(dc))
+    import base64
+    b64 = base64.b64encode(open(os.path.join(FX, 'ocr_crp.png'), 'rb').read()).decode()
+    cr_rows = pd.evaluate("""async (b64) => {
+      const bin = atob(b64), u = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i);
+      const doc = await LabOcr.imageDoc(u.buffer, 'image/png'), pg = await doc.getPage(1), res = await LabOcr.pageItems(pg, () => {});
+      return LabParse.rowsFromItems(res.items).map(r => r.cells.map(c => c.text).join('|'));
+    }""", b64)
+    check(any('25.84' in r and 'Reactive' in r for r in cr_rows), 'a CRP row with a red value and a # mark is read as 25.84 from a picture', str(cr_rows))
     pd.close()
 
     # ---- several pictures of one report ----

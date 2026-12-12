@@ -68,9 +68,12 @@
      The new reading is used only if it has the same digits plus the point; nothing is guessed from the range. */
   function recheck(ws, prep) {
     var todo = ws.filter(function (x) {
-      var t = (x.text || '').trim(); if (!/^\d{2,4}$/.test(t)) return false;
+      var t = (x.text || '').trim().replace(/[#*]+$/, ''); if (!/^\d{2,4}$/.test(t)) return false;
       var h = x.bbox.y1 - x.bbox.y0, bl = x.baseline && x.baseline.has_baseline ? x.baseline.y1 : x.bbox.y1, hi = 0;
-      ws.forEach(function (o) { if (o === x || !/^\d+\.\d+$/.test((o.text || '').replace(/[^\d.]/g, '')) ) return; var ob = o.baseline && o.baseline.has_baseline ? o.baseline.y1 : o.bbox.y1; if (Math.abs(ob - bl) < h * 0.6) hi = Math.max(hi, parseFloat((o.text || '').replace(/[^\d.]/g, ''))); });
+      ws.forEach(function (o) {
+        if (o === x) return; var ob = o.baseline && o.baseline.has_baseline ? o.baseline.y1 : o.bbox.y1; if (Math.abs(ob - bl) >= h * 0.6) return;
+        (String(o.text || '').match(/\d+\.\d+/g) || []).forEach(function (m) { hi = Math.max(hi, parseFloat(m)); });
+      });
       return hi > 0 && Number(t) > hi * 3;
     });
     if (!todo.length) return Promise.resolve();
@@ -81,8 +84,8 @@
         cv.width = cw + 80; cv.height = ch + 80; var cx = cv.getContext('2d'); cx.fillStyle = '#fff'; cx.fillRect(0, 0, cv.width, cv.height);
         cx.imageSmoothingQuality = 'high'; cx.drawImage(prep, b.x0 - pad, b.y0 - pad, b.x1 - b.x0 + pad * 2, b.y1 - b.y0 + pad * 2, 40, 40, cw, ch);
         return w.recognize(cv).then(function (r) {
-          var t = String(r.data.text || '').replace(/\s+/g, ''), o = (x.text || '').trim();
-          if (/^\d+\.\d+$/.test(t) && t.replace('.', '') === o) { x.text = t; x.rechecked = true; }
+          var t = String(r.data.text || '').replace(/\s+/g, ''), o = (x.text || '').trim(), suf = (o.match(/[#*]+$/) || [''])[0], core = o.slice(0, o.length - suf.length);
+          if (/^\d+\.\d+$/.test(t) && t.replace('.', '') === core) { x.text = t + suf; x.rechecked = true; }
         }).then(function () { return w; });
       });
     });

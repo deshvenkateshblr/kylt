@@ -10,7 +10,9 @@
   /* a panel heading is a short line naming a kind of test; names of labs, cities and addresses are not */
   var PANEL_WORD = /(profile|panel|count|function|studies|examination|routine|screen|haemogram|hemogram|\bcbc\b|\blft\b|\bkft\b|\brft\b|\btft\b|hba1c|electrolytes|vitamin|\biron\b|lipid|thyroid|liver|kidney|renal|urine|stool|hormone|serology|coagulation|biochemistry|haematology|hematology|immunology|microbiology|pathology|diabet|cardiac|markers?|differential|sugar|glucose|cholesterol|minerals|enzymes)/i;
   var NOT_HEADING = /(\blabs?\b|laborator|diagnostics?|hospital|clinic|centre|center|\bpvt\b|\bltd\b|limited|\broad\b|street|nagar|bangalore|bengaluru|mumbai|delhi|chennai|hyderabad|kolkata|pune|gurgaon|gurugram|noida|ahmedabad|patient|barcode|\bpage\b|signature|pathologist|accredited|nabl|\bwww\b|\.com|\btata\b|\b1mg\b|thyrocare|\blal\b|\bsrl\b|metropolis|apollo|healthians|redcliffe|agilus|neuberg|customer|phone|e-?mail|report|summary|interpretation|note|comment|reference|disclaimer)/i;
-  function isPanelHeading(line) { return line.length >= 4 && line.length < 60 && !/\b(is|are|was|were|done|should|may|can|will|that|this|which|from|by|at)\b/i.test(line) && !/\d{3,}/.test(line) && /[A-Za-z]{4,}/.test(line) && PANEL_WORD.test(line) && !NOT_HEADING.test(line); }
+  /* a doctor's name line or qualifications ("MBBS MD (Pathology)") is a signature, not a section */
+  var SIGNATURE = /\b(mbbs|m\.?\s?d\.?|dnb|dm|ms|frcpath|consultant|pathologist|biochemist|microbiologist|authori[sz]ed|signatory|reg\.?\s?no|dr\.?)\b/i;
+  function isPanelHeading(line) { return line.length >= 4 && line.length < 60 && !SIGNATURE.test(line) && !/\b(is|are|was|were|done|should|may|can|will|that|this|which|from|by|at)\b/i.test(line) && !/\d{3,}/.test(line) && /[A-Za-z]{4,}/.test(line) && PANEL_WORD.test(line) && !NOT_HEADING.test(line); }
   var LABS = ['Tata 1mg', 'Thyrocare', 'Dr Lal PathLabs', 'Dr. Lal PathLabs', 'SRL Diagnostics', 'Agilus', 'Metropolis', 'Apollo Diagnostics', 'Redcliffe', 'Healthians', 'Orange Health', 'Neuberg', 'Vijaya Diagnostic', 'Lucid', 'PharmEasy', 'Medall', 'Suburban Diagnostics', 'Pathkind', 'Aarthi Scans', 'Krsnaa', 'Max Lab', 'Fortis', 'Manipal'];
 
   function norm(s) { return String(s || '').toLowerCase().replace(/[()\[\]:,.*]/g, ' ').replace(/[^a-z0-9%+ ]/g, ' ').replace(/\s+/g, ' ').trim(); }
@@ -452,11 +454,12 @@
     // Nothing is changed and no status is given from it: the row is marked so the person checks the page.
     var ocrPg = {}; pages.forEach(function (pg) { if (pg.ocr) ocrPg[pg.page] = 1; });
     tests.forEach(function (t) {
-      if (!ocrPg[t.page] || t.aside || !/^\d{2,4}$/.test(t.value) || !/\d\.\d/.test(t.ref || '')) return;
+      var raw = String(t.value || ''), core = raw.replace(/\s*[#*]+\s*$/, '');
+      if (!ocrPg[t.page] || t.aside || !/^\d{2,4}$/.test(core) || !/\d\.\d/.test(t.ref || '')) return;
       var nums = (t.ref.match(/\d+(?:\.\d+)?/g) || []).map(Number).filter(function (n) { return isFinite(n); });
       if (!nums.length) return;
-      var lo = Math.min.apply(null, nums), hi = Math.max.apply(null, nums), v = Number(t.value);
-      if (v > hi * 3 && v > 10 && [v / 10, v / 100].some(function (c) { return c >= lo * 0.5 && c <= hi * 2; })) t.doubt = t.value;
+      var hi = Math.max.apply(null, nums), v = Number(core);
+      if (v > hi * 3 && v > 10) t.doubt = raw;
     });
     var useSex = sex || meta.sex || null;
     tests.forEach(function (t) { var s = statusFor(t.value, t.ref, useSex, t.flag); t.status = t.doubt ? '' : s.status; t.band = t.doubt ? '' : s.band; });
@@ -473,6 +476,6 @@
     return { meta: meta, tests: tests, aside: asideN };
   }
 
-  root.LabParse = { judge: judge, proseRef: proseRef, isUnitOk: isUnitOk, nameFragment: nameFragment, classifyPages: classifyPages, topicOfAnalyte: topicOfAnalyte, guessCols: guessCols, pageScore: pageScore, pickPages: pickPages, rowsFromItems: rowsFromItems, extract: extract, statusFor: statusFor, matchAnalyte: matchAnalyte, norm: norm, isoDate: isoDate };
+  root.LabParse = { isPanelHeading: isPanelHeading, judge: judge, proseRef: proseRef, isUnitOk: isUnitOk, nameFragment: nameFragment, classifyPages: classifyPages, topicOfAnalyte: topicOfAnalyte, guessCols: guessCols, pageScore: pageScore, pickPages: pickPages, rowsFromItems: rowsFromItems, extract: extract, statusFor: statusFor, matchAnalyte: matchAnalyte, norm: norm, isoDate: isoDate };
   if (typeof module !== 'undefined' && module.exports) module.exports = root.LabParse;
 })(typeof window !== 'undefined' ? window : globalThis);
