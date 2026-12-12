@@ -20,3 +20,8 @@ a = a * (0.78 + 0.22 * (xx / w) * (1 - 0.4 * yy / h))[..., None] + np.random.nor
 bg = Image.fromarray(np.clip(a, 0, 255).astype('uint8'))
 bg = ImageEnhance.Contrast(bg).enhance(0.9).filter(ImageFilter.GaussianBlur(0.7))
 bg.save(os.path.join(FX, 'ocr_photo.jpg'), quality=70)
+
+# two pictures that are the two halves of one report (split just above the LIPID PROFILE heading), for the several-pictures test
+y = int((234.82 - 8) * 130 / 72)
+clean.crop((0, 0, clean.width, y)).save(os.path.join(FX, 'ocr_part1.png'))
+clean.crop((0, y, clean.width, clean.height)).save(os.path.join(FX, 'ocr_part2.png'))

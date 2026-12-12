@@ -2,7 +2,7 @@
    Stand-alone: needs only data.labs.js, pdf.js, fflate, labs-binder.js, labs-parse.js. The file is read in this browser and is never
    uploaded. The confirmed values and the original files are kept in this browser (IndexedDB) and travel in a .kylt bundle. */
 (function () {
-  var TOOL_VERSION = '0.5.2';
+  var TOOL_VERSION = '0.6.0';
   var state = { labs: { reports: [], results: [] } };
   var main = document.getElementById('main-content');
   var sex = null; // never set: ranges come only from the report itself
@@ -13,6 +13,8 @@
   var cur = null;   // report being reviewed: { rows, meta, pdf, page, scale, kind, imgUrl }
 
   function labs() { state.labs = state.labs || { reports: [], results: [] }; state.labs.reports = state.labs.reports || []; state.labs.results = state.labs.results || []; return state.labs; }
+  /* a value the reader doubts gets no status until the person changes it: nothing is judged from a number that may be misread */
+  function stat(r) { if (r.doubt && String(r.value) === String(r.doubt)) return { status: '', band: '' }; return LabParse.statusFor(r.value, r.ref, rsex(), r.flag); }
   /* what the person has saved to a .kylt file during this visit: used to warn before Reset data */
   var savedSig = '';
   function sigAll() { var L = labs(); return L.reports.map(function (r) { return r.id + ':' + (r.date || '') + ':' + (r.n || 0); }).sort().join(',') + '#' + L.results.length; }
@@ -47,12 +49,13 @@
       '<button type="button" class="btn" id="lab-open-kylt">Open .kylt file</button>' +
       '<input type="file" id="lab-kylt-file" accept=".kylt" style="position:absolute;left:-9999px;" aria-label="Open a .kylt file">' +
       '</div>' +
-      '<div class="note-block lab-hstep lab-keep" id="lab-keep"><span class="k"><span class="lab-num">2</span> Load a lab report or image</span>' +
-      '<p>A PDF, photo or scan of a report. Check its date, then use <strong>Read values</strong> on the report to list the results.</p>' +
-      '<label class="btn" for="lab-keep-file" id="lab-keep-btn">Load lab report or image</label>' +
-      '<input type="file" id="lab-keep-file" multiple accept="application/pdf,image/*" style="position:absolute;left:-9999px;" aria-label="Load lab reports or images">' +
+      '<div class="note-block lab-hstep lab-keep" id="lab-keep"><span class="k"><span class="lab-num">2</span> Read a lab report</span>' +
+      '<p>Choose one PDF, or one or more pictures of the same report (all its pages together). The values are read and shown for you to check, and when you save, the report is added to your reports.</p>' +
+      '<label class="btn" for="lab-file" id="lab-file-btn">Read lab report or images</label>' +
+      '<input type="file" id="lab-file" multiple accept="application/pdf,image/*" style="position:absolute;left:-9999px;" aria-label="Read a lab report: one PDF or several pictures">' +
       ' <button type="button" class="btn link" id="lab-manual">Type values by hand instead</button>' +
-      '<input type="file" id="lab-file" accept="application/pdf,image/*" style="position:absolute;left:-9999px;" aria-label="Read one report now" tabindex="-1">' +
+      '<p class="lab-fine" style="margin-top:14px">Only filing reports away for now, without reading them? <label for="lab-keep-file" id="lab-keep-btn" class="lab-linklabel">Add several reports with dates</label></p>' +
+      '<input type="file" id="lab-keep-file" multiple accept="application/pdf,image/*" style="position:absolute;left:-9999px;" aria-label="Add reports with dates">' +
       '<div id="lab-keep-list"></div><p id="lab-keep-msg" class="lab-msg" role="status"></p>' +
       '</div>' +
       '<p id="lab-msg" class="lab-msg" role="status"></p>' +
@@ -322,9 +325,14 @@
       if (window.console) console.error(err);
     });
   }
+  /* Read values starts here: one PDF, or one or more pictures that are pages of the same report */
   function onFile(e) {
-    var f = e.target.files && e.target.files[0]; if (!f) return;
-    f.arrayBuffer().then(function (b) { startReading(f.name, f.type, b, null); });
+    var fs = Array.prototype.slice.call(e.target.files || []); e.target.value = ''; if (!fs.length) return;
+    if (fs.length === 1) { fs[0].arrayBuffer().then(function (b) { startReading(fs[0].name, fs[0].type, b, null); }); return; }
+    if (!fs.every(function (f) { return /^image\//.test(f.type || ''); }) || !window.LabOcr) { msg('Choose one PDF, or several pictures of the same report (one picture per page).'); return; }
+    fs.sort(function (a, b) { return a.name.localeCompare(b.name, undefined, { numeric: true }); });
+    msg('Putting ' + fs.length + ' pictures together as one report…');
+    LabOcr.imagesToPdf(fs).then(function (buf) { startReading(fs[0].name.replace(/\.[^.]*$/, '') + ' (' + fs.length + ' pictures).pdf', 'application/pdf', buf, null); }, function () { msg('One of the pictures could not be opened.'); });
   }
 
   function reportTopics() {
@@ -350,7 +358,7 @@
     var dom = {};
     tests.forEach(function (t) { if (!t.category && t.analyte) { var tp = LabParse.topicOfAnalyte(t.analyte); if (tp) { (dom[t.page] = dom[t.page] || {})[tp] = ((dom[t.page] || {})[tp] || 0) + 1; } } });
     var main = {}; Object.keys(dom).forEach(function (pg) { var best = '', bn = 0; Object.keys(dom[pg]).forEach(function (k) { if (dom[pg][k] > bn) { bn = dom[pg][k]; best = k; } }); main[pg] = best; });
-    return tests.map(function (t) { return { panel: t.category ? pretty(t.category) : (main[t.page] || ''), method: t.method || '', page: t.page, box: t.box, name: t.name, analyte: t.analyte, value: t.value, unit: t.unit, ref: t.ref, flag: t.flag, status: t.status, band: t.band, on: !t.aside, why: t.aside || '', decFix: t.decFix || '' }; }); }
+    return tests.map(function (t) { return { panel: t.category ? pretty(t.category) : (main[t.page] || ''), method: t.method || '', page: t.page, box: t.box, name: t.name, analyte: t.analyte, value: t.value, unit: t.unit, ref: t.ref, flag: t.flag, status: t.status, band: t.band, on: !t.aside, why: t.aside || '', doubt: t.doubt || '' }; }); }
 
   /* ================= first: what we think this report is ================= */
   var ROLES = [['name', 'Test name'], ['value', 'Result'], ['unit', 'Unit'], ['ref', 'Range']];
@@ -509,7 +517,7 @@
     if (!String(r.name).trim()) out.push('No test name.');
     else if (!a) out.push('Not a test we know. Check the spelling; you can keep it as printed.');
     if (!String(r.value).trim()) out.push('No result.');
-    if (r.decFix && String(r.value) === String(r.decFix).slice(0, -1) + '.' + String(r.decFix).slice(-1)) out.push('The picture showed “' + r.decFix + '”; the decimal point was probably lost in reading, so it was put back. Check the page.');
+    if (r.doubt && String(r.value) === String(r.doubt)) { var v = String(r.doubt), c1 = v.slice(0, -1) + '.' + v.slice(-1), c2 = v.slice(0, 1) + '.' + v.slice(1); out.push('The picture reads “' + v + '” but the printed range is ' + (r.ref || 'shown') + ', so a decimal point may have been lost in reading (' + c2 + ' or ' + c1 + '?). Check the page and correct the value. No status is shown until you do.'); }
     if (a && a.unit && r.unit && normUnit(r.unit) !== normUnit(a.unit)) out.push('The unit differs from the usual one (' + a.unit + ').');
     if (!String(r.ref).trim()) out.push('No printed range, so no status is given.');
     return out;
@@ -608,7 +616,7 @@
         if (f === 'ok') { r.ok = e.target.checked; row.classList.toggle('ok', r.ok); row.classList.toggle('warn', !r.ok && rowIssues(r).length > 0); recount(); if (r.ok) stepNext(i); return; }
         r[f] = e.target.value; r.ok = true; delete cur.walk.ok[n];
         if (f === 'name') { var a = LabParse.matchAnalyte(r.name); r.analyte = a ? a.key : ''; if (a && !r.unit) r.unit = a.unit; if (a && !r.panel) r.panel = LabParse.topicOfAnalyte(a.key); }
-        var st = LabParse.statusFor(r.value, r.ref, rsex(), r.flag); r.status = st.status; r.band = st.band;
+        var st = stat(r); r.status = st.status; r.band = st.band;
         var iss = rowIssues(r); row.querySelector('[data-st]').innerHTML = tbadge(r); var wn = row.querySelector('[data-warn]'); wn.innerHTML = iss.length ? '&#9888;' : ''; wn.title = iss.join(' ');
         row.querySelector('[data-f=ok]').checked = true; row.classList.add('ok'); row.classList.remove('warn'); recount();
       });
@@ -746,7 +754,7 @@
         if (f === 'on') { r.on = e.target.checked; row.classList.toggle('off', !r.on); return; }
         r[f] = e.target.value;
         if (f === 'name') { var a = LabParse.matchAnalyte(r.name); r.analyte = a ? a.key : ''; if (a && !r.unit) r.unit = a.unit; }
-        var s = LabParse.statusFor(r.value, r.ref, rsex(), r.flag); r.status = s.status; r.band = s.band;
+        var s = stat(r); r.status = s.status; r.band = s.band;
         row.querySelector('[data-st]').innerHTML = tbadge(r);
       });
       row.addEventListener('click', function (e) { if (e.target.tagName === 'INPUT') { if (e.target.getAttribute('data-f') !== 'on') focusRow(i, false); return; } focusRow(i, true); });

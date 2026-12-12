@@ -217,3 +217,4 @@ input, select, textarea, button { font-family: inherit; }
 .btn.link { background: none; border: 0; padding: 8px 4px; color: var(--accent, #1d6f5f); text-decoration: underline; font-weight: 500; }
 .btn.danger { background: #fff; color: #a32121; border: 1px solid #a32121; }
 .btn.danger:hover { background: #a32121; color: #fff; }
+.lab-linklabel { color: var(--teal); text-decoration: underline; cursor: pointer; font-weight: 600; }

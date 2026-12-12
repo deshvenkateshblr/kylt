@@ -3,7 +3,7 @@
    It turns recognised words into the same "items" pdf.js gives for a text PDF, so the parser does not change. */
 (function (root) {
   'use strict';
-  var TARGET_W = 2000, worker = null, loading = null, chain = Promise.resolve(), onLog = null;
+  var TARGET_W = 2000, worker = null, loading = null, digitW = null, chain = Promise.resolve(), onLog = null;
 
   function abs(p) { return new URL(p, document.baseURI).href; }
   function loadScript(src) {
@@ -12,6 +12,19 @@
       var s = document.createElement('script'); s.src = src; s.onload = function () { ok(); }; s.onerror = function () { bad(new Error('OCR files could not be loaded')); };
       document.head.appendChild(s);
     });
+  }
+  function makeWorker() {
+    return loadScript('vendor/ocr/tesseract.min.js?v=5.1.1').then(function () {
+      return root.Tesseract.createWorker('eng', 1, {
+        workerPath: abs('vendor/ocr/worker.min.js'), corePath: abs('vendor/ocr'), langPath: abs('vendor/ocr/lang'),
+        gzip: true, workerBlobURL: false, cacheMethod: 'none', logger: function (m) { if (onLog) onLog(m); }
+      });
+    });
+  }
+  /* a second reader that only knows digits and the point, for the one-cell second look; the main reader's settings are never changed */
+  function getDigitWorker() {
+    if (!digitW) digitW = makeWorker().then(function (w) { return w.setParameters({ tessedit_char_whitelist: '0123456789.', tessedit_pageseg_mode: '7' }).then(function () { return w; }); }).catch(function (e) { digitW = null; throw e; });
+    return digitW;
   }
   function getWorker() {
     if (worker) return Promise.resolve(worker);
@@ -50,6 +63,32 @@
     return out;
   }
 
+  /* A small decimal point is the first thing OCR loses ("4.57" comes out "457"). When a whole number sits on a row whose printed
+     range has decimals and is far above that range, that one cell is read again from the picture, enlarged, digits and point only.
+     The new reading is used only if it has the same digits plus the point; nothing is guessed from the range. */
+  function recheck(ws, prep) {
+    var todo = ws.filter(function (x) {
+      var t = (x.text || '').trim(); if (!/^\d{2,4}$/.test(t)) return false;
+      var h = x.bbox.y1 - x.bbox.y0, bl = x.baseline && x.baseline.has_baseline ? x.baseline.y1 : x.bbox.y1, hi = 0;
+      ws.forEach(function (o) { if (o === x || !/^\d+\.\d+$/.test((o.text || '').replace(/[^\d.]/g, '')) ) return; var ob = o.baseline && o.baseline.has_baseline ? o.baseline.y1 : o.bbox.y1; if (Math.abs(ob - bl) < h * 0.6) hi = Math.max(hi, parseFloat((o.text || '').replace(/[^\d.]/g, ''))); });
+      return hi > 0 && Number(t) > hi * 3;
+    });
+    if (!todo.length) return Promise.resolve();
+    var p = getDigitWorker();
+    todo.forEach(function (x) {
+      p = p.then(function (w) {
+        var b = x.bbox, k = 4, pad = 14, cw = (b.x1 - b.x0 + pad * 2) * k, ch = (b.y1 - b.y0 + pad * 2) * k, cv = document.createElement('canvas');
+        cv.width = cw + 80; cv.height = ch + 80; var cx = cv.getContext('2d'); cx.fillStyle = '#fff'; cx.fillRect(0, 0, cv.width, cv.height);
+        cx.imageSmoothingQuality = 'high'; cx.drawImage(prep, b.x0 - pad, b.y0 - pad, b.x1 - b.x0 + pad * 2, b.y1 - b.y0 + pad * 2, 40, 40, cw, ch);
+        return w.recognize(cv).then(function (r) {
+          var t = String(r.data.text || '').replace(/\s+/g, ''), o = (x.text || '').trim();
+          if (/^\d+\.\d+$/.test(t) && t.replace('.', '') === o) { x.text = t; x.rechecked = true; }
+        }).then(function () { return w; });
+      });
+    });
+    return p.then(function () {}, function () {});
+  }
+
   /* the tilt of the text, from the baselines Tesseract found: the middle of many slopes, so a few odd words do not matter */
   function slopeOf(ws) {
     var v = [];
@@ -70,7 +109,7 @@
         return getWorker().then(function (w) {
           onLog = function (m) { if (onProgress && m && m.status === 'recognizing text') onProgress(m.progress || 0); };
           return w.recognize(prep, {}, { blocks: true });
-        }).then(function (res) { return { ws: wordsOf(res.data), prep: prep, pw: pw, ph: ph }; });
+        }).then(function (res) { var ws = wordsOf(res.data); return recheck(ws, prep).then(function () { return { ws: ws, prep: prep, pw: pw, ph: ph }; }); });
       });
     }
     var run = chain.then(pass).then(function (r) {
@@ -125,5 +164,42 @@
     });
   }
 
-  root.LabOcr = { pageItems: pageItems, imageDoc: imageDoc, prepare: prepare, worker: getWorker };
+  /* several pictures of one report become one PDF (one picture per page), so the report is a single file everywhere else */
+  function imagesToPdf(files) {
+    function load(f) {
+      return f.arrayBuffer().then(function (buf) {
+        return new Promise(function (ok, bad) {
+          var url = URL.createObjectURL(new Blob([buf], { type: f.type || 'image/jpeg' })), im = new Image();
+          im.onload = function () {
+            var k = Math.min(1, 2400 / Math.max(im.naturalWidth, im.naturalHeight)), w = Math.round(im.naturalWidth * k), h = Math.round(im.naturalHeight * k);
+            var cv = document.createElement('canvas'); cv.width = w; cv.height = h; var cx = cv.getContext('2d'); cx.fillStyle = '#fff'; cx.fillRect(0, 0, w, h); cx.drawImage(im, 0, 0, w, h);
+            URL.revokeObjectURL(url);
+            cv.toBlob(function (bl) { bl.arrayBuffer().then(function (ab) { ok({ w: w, h: h, bytes: new Uint8Array(ab) }); }); }, 'image/jpeg', 0.85);
+          };
+          im.onerror = function () { bad(new Error('A picture could not be opened')); };
+          im.src = url;
+        });
+      });
+    }
+    return Promise.all(files.map(load)).then(function (pics) {
+      var enc = new TextEncoder(), parts = [], off = 0, offs = [], N = 2 + pics.length * 3;
+      function push(x) { var b = typeof x === 'string' ? enc.encode(x) : x; parts.push(b); off += b.length; }
+      push('%PDF-1.4\n');
+      offs[1] = off; push('1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n');
+      offs[2] = off; push('2 0 obj\n<< /Type /Pages /Count ' + pics.length + ' /Kids [' + pics.map(function (_, i) { return (3 + i * 3) + ' 0 R'; }).join(' ') + '] >>\nendobj\n');
+      pics.forEach(function (p, i) {
+        var pg = 3 + i * 3, ct = pg + 1, im = pg + 2, wp = 595, hp = Math.round(595 * p.h / p.w * 100) / 100, cs = 'q ' + wp + ' 0 0 ' + hp + ' 0 0 cm /Im0 Do Q';
+        offs[pg] = off; push(pg + ' 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ' + wp + ' ' + hp + '] /Resources << /XObject << /Im0 ' + im + ' 0 R >> >> /Contents ' + ct + ' 0 R >>\nendobj\n');
+        offs[ct] = off; push(ct + ' 0 obj\n<< /Length ' + cs.length + ' >>\nstream\n' + cs + '\nendstream\nendobj\n');
+        offs[im] = off; push(im + ' 0 obj\n<< /Type /XObject /Subtype /Image /Width ' + p.w + ' /Height ' + p.h + ' /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ' + p.bytes.length + ' >>\nstream\n'); push(p.bytes); push('\nendstream\nendobj\n');
+      });
+      var xr = off; push('xref\n0 ' + (N + 1) + '\n0000000000 65535 f \n');
+      for (var n = 1; n <= N; n++) push(('0000000000' + offs[n]).slice(-10) + ' 00000 n \n');
+      push('trailer\n<< /Size ' + (N + 1) + ' /Root 1 0 R >>\nstartxref\n' + xr + '\n%%EOF\n');
+      var out = new Uint8Array(off), at = 0; parts.forEach(function (b) { out.set(b, at); at += b.length; });
+      return out.buffer;
+    });
+  }
+
+  root.LabOcr = { imagesToPdf: imagesToPdf, pageItems: pageItems, imageDoc: imageDoc, prepare: prepare, worker: getWorker };
 })(window);

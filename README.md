@@ -18,7 +18,7 @@ kylt/
   tests/              fake sample reports, generator, browser test
 ```
 
-Pictures and scans: JPG/PNG files and PDFs with no text are read by OCR in the browser (nothing leaves it; about 10 MB of files in `vendor/ocr/`, fetched only when needed). A tilted photo is straightened first, rows are rebuilt from word positions, a lost decimal point is put back only when the printed range makes the whole number impossible (and the row says so), and the reading report states that OCR was used with its confidence. Expect more rows to need checking than with a text PDF.
+Pictures and scans: JPG/PNG files and PDFs with no text are read by OCR in the browser (nothing leaves it; about 10 MB of files in `vendor/ocr/`, fetched only when needed). A tilted photo is straightened first and rows are rebuilt from word positions. A whole number far above a range printed with decimals is read again from the picture, enlarged, digits only; it is accepted only if it is the same digits plus the point. If it is still doubtful it is kept exactly as read, gets no status, and the row asks you to check the page (nothing is guessed). Several pictures chosen together become the pages of one report (one PDF is stored), and the reading report states that OCR was used with its confidence. Expect more rows to need checking than with a text PDF.
 
 Run the test: `python3 tests/test_labs.py` (needs `playwright`; it serves the repo root on its own).
 Regenerate the OCR pictures: `python3 tests/make_ocr_images.py` (needs `pdftoppm`, Pillow, numpy).

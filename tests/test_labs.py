@@ -1,6 +1,6 @@
 """Browser test for the stand-alone lab binder. Serves the repo root on its own, so it also proves nothing outside this folder is needed.
 Run: python3 tests/test_labs.py   (needs playwright and chromium)"""
-import os, sys, threading, http.server, functools, zipfile, tempfile
+import os, re, sys, threading, http.server, functools, zipfile, tempfile
 from playwright.sync_api import sync_playwright
 
 HERE = os.path.dirname(os.path.abspath(__file__)); ROOT = os.path.dirname(HERE); FX = os.path.join(HERE, 'fixtures')
@@ -289,7 +289,7 @@ with sync_playwright() as p:
     ck = b.new_context(viewport={'width': 1200, 'height': 900}, accept_downloads=True); pk = ck.new_page(); pk.errs = []; pk.reqs = []
     pk.on('pageerror', lambda e: pk.errs.append(str(e))); pk.on('request', lambda r: pk.reqs.append(r.url))
     pk.goto(BASE + 'index.html'); pk.wait_for_selector('#lab-keep-file', state='attached')
-    check(pk.locator('#lab-open').count() == 1 and 'open your .kylt file' in pk.inner_text('#lab-open').lower() and pk.get_attribute('#lab-kylt-file', 'accept') == '.kylt' and 'load a lab report or image' in pk.inner_text('#lab-keep').lower(), 'the home page starts with opening a .kylt file (filtered to .kylt), then loading a report or image')
+    check(pk.locator('#lab-open').count() == 1 and 'open your .kylt file' in pk.inner_text('#lab-open').lower() and pk.get_attribute('#lab-kylt-file', 'accept') == '.kylt' and 'read a lab report' in pk.inner_text('#lab-keep').lower() and pk.get_attribute('#lab-file', 'multiple') is not None, 'the home page starts with opening a .kylt file (filtered to .kylt), then reading a report (one PDF or several pictures)')
     pk.set_input_files('#lab-keep-file', [os.path.join(FX, 'style_a_table.pdf'), os.path.join(FX, 'style_f_echo.pdf'), os.path.join(FX, 'style_d_scan.pdf')]); pk.wait_for_selector('.lab-staged li'); pk.wait_for_timeout(300)
     dates = pk.evaluate("() => [...document.querySelectorAll('[data-sd]')].map(i => i.value)")
     check(len(dates) == 3 and dates[0] == '2026-03-12' and dates[1] == '2026-03-14', 'files are listed with the date found on each report', str(dates))
@@ -356,6 +356,34 @@ with sync_playwright() as p:
     check(not p2.errs, 'no script errors', str(p2.errs[:2]))
     ctx.close(); ctx2.close()
 
+    # ---- a doubtful OCR number gets no status; the same number from a text PDF is read as printed ----
+    print('Doubtful OCR numbers')
+    pd = b.new_page(); pd.goto(BASE + 'index.html'); pd.wait_for_selector('#lab-keep-file', state='attached')
+    dv = pd.evaluate("""() => {
+      const it = (s, x, y) => ({ str: s, transform: [1, 0, 0, 1, x, y], width: s.length * 5, height: 9 });
+      const rows = LabParse.rowsFromItems([it('Test Name', 20, 700), it('Result', 220, 700), it('Unit', 300, 700), it('Bio. Ref. Interval', 380, 700), it('RBC Count', 20, 680), it('457', 220, 680), it('million/cu.mm', 300, 680), it('3.80 - 4.80', 380, 680)]);
+      const run = (ocr) => { const pg = { page: 1, rows: rows }; if (ocr) pg.ocr = { conf: 90, low: 0, words: 8 }; const o = LabParse.extract([pg], null, [1], null); return o.tests.map(t => ({ n: t.name, v: t.value, s: t.status, d: t.doubt || '' })); };
+      return { ocr: run(true), text: run(false) };
+    }""")
+    o1 = [t for t in dv['ocr'] if 'RBC' in t['n']]; o2 = [t for t in dv['text'] if 'RBC' in t['n']]
+    check(o1 and o1[0]['v'] == '457' and o1[0]['d'] == '457' and o1[0]['s'] == '', 'OCR: 457 against 3.80-4.80 is kept as read, marked doubtful, with no status', str(o1))
+    check(o2 and o2[0]['d'] == '' and o2[0]['s'] == 'high', 'a text PDF with the same numbers is taken as printed (High)', str(o2))
+    pd.close()
+
+    # ---- several pictures of one report ----
+    print('Several pictures, one report')
+    cm = b.new_context(viewport={'width': 1200, 'height': 900}); pm = cm.new_page(); merrs = []; pm.on('pageerror', lambda e: merrs.append(str(e))); pm.on('dialog', lambda d: d.accept())
+    pm.goto(BASE + 'index.html'); pm.wait_for_selector('#lab-file', state='attached')
+    pm.set_input_files('#lab-file', [{'name': 'part2.png', 'mimeType': 'image/png', 'buffer': open(os.path.join(FX, 'ocr_part2.png'), 'rb').read()}, {'name': 'part1.png', 'mimeType': 'image/png', 'buffer': open(os.path.join(FX, 'ocr_part1.png'), 'rb').read()}])
+    pm.wait_for_selector('#lab-walk-ok', timeout=180000); pm.wait_for_timeout(500)
+    got = confirm_all(pm); gt = '\n'.join(got)
+    check(('Haemoglobin' in gt) and ('Cholesterol' in gt) and ('Triglycerides' in gt), 'two pictures are read as the two pages of one report (tests from both halves, in page order)', gt[:300])
+    pm.click('#lab-save'); pm.wait_for_selector('.lab-reports li', timeout=15000)
+    check(pm.locator('.lab-reports li:not(.lab-month)').count() == 1, 'saving adds ONE report to the reports list')
+    check('2 pages' in pm.inner_text('.lab-reports') or 'values' in pm.inner_text('.lab-reports'), 'the saved report is listed with its values')
+    check(not merrs, 'no script errors', str(merrs[:2]))
+    cm.close()
+
     # ---- Reset data ----
     print('Reset data')
     cr = b.new_context(viewport={'width': 1200, 'height': 900}, accept_downloads=True); pz = cr.new_page(); msgs = []; answer = {'ok': False}
@@ -392,6 +420,8 @@ with sync_playwright() as p:
         po.locator('.lab-reports li', has_text='12 Mar 2026').locator('[data-read]').click(); po.wait_for_selector('#lab-walk-ok', timeout=120000); po.wait_for_timeout(500)
         got = confirm_all(po); txt = '\n'.join(got).lower()
         miss = [n + ' ' + v for n, v in EXPECT if not any(n.lower() in g.lower() and ('|' + v + '|') in g for g in got)]
+        wrong = [g for g in got if any(n.lower() in g.lower() for n, v in EXPECT) and not any(n.lower() in g.lower() and ('|' + v + '|') in g for n, v in EXPECT) and re.search(r'\\|\\d{3,4}\\|', g) and re.search(r'high', g, re.I)]
+        check(not wrong, label + ': a number the reader doubts is never given a High or Low status', str(wrong[:2]))
         check(len(miss) <= (0 if fname == 'ocr_clean.png' else 1), label + ': the tests and values are read', 'missing: ' + str(miss))
         po.click('#lab-rr'); po.wait_for_selector('#lab-rr-text'); rt = po.input_value('#lab-rr-text')
         check('Text came from a picture (OCR)' in rt and 'average confidence' in rt, label + ': the reading report says OCR was used, with confidence', rt[200:600])
