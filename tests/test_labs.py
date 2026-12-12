@@ -409,6 +409,38 @@ with sync_playwright() as p:
     check('RBC Count=4.57' in vals and pq.locator('.lab-doubtrow').count() == 0, 'one click puts the chosen reading in the Result box and clears the hint', str(vals))
     cd.close()
 
+    # ---- what a real scanned report taught us: marks on numbers, date formats, OCR spelling, wrapped names, word results ----
+    print('OCR spelling, wrapped names, word results, marks')
+    pw = b.new_page(); pw.goto(BASE + 'index.html'); pw.wait_for_selector('#lab-keep-file', state='attached')
+    R = pw.evaluate("""() => {
+      const it = (s, x, y, w) => ({ str: s, transform: [1, 0, 0, 1, x, y], width: w || s.length * 5, height: 9 });
+      const page = (lines, ocr) => { const items = []; lines.forEach((l, k) => l.forEach(([s, x, w]) => items.push(it(s, x, 700 - k * 20, w))));
+        const rows = LabParse.rowsFromItems(items), pg = { page: 1, rows: rows }; if (ocr) pg.ocr = { conf: 80, low: 0, words: 9 };
+        const pk = LabParse.pickPages([pg]), o = LabParse.extract([pg], null, pk.sel, null);
+        return { sel: pk.sel, meta: o.meta, tests: o.tests.map(t => ({ n: t.name, a: t.analyte, v: t.value, u: t.unit, r: t.ref, f: t.flag, aside: t.aside || '' })) }; };
+      const hdr = [['Test Name', 20, 50], ['Result', 220, 30], ['Unit', 300, 30], ['Bio. Ref. Interval', 380, 80]];
+      const row = (n, v, u, r) => [[n, 20, n.length * 5], [v, 220, v.length * 5], [u, 300, u.length * 5], [r, 380, r.length * 5]];
+      return {
+        mark: page([hdr, row('C-Reactive Protein (quantitative)', '25.84', 'mg/dL', '0.00-0.50').map(c => c), [['#', 253, 5]]].map((l, i) => l)),
+        crp: page([hdr, [['C-Reactive Protein (quantitative)', 20, 150], ['25.84', 220, 25], ['#', 247, 5], ['mg/dL', 300, 25], ['0.00-0.50', 380, 45]]]),
+        date: page([[['Collection Date : 09/Dec/2026 17:37', 20, 150]], hdr, row('Haemoglobin', '13.5', 'g/dL', '13.0 - 17.0')]),
+        ocrname: page([hdr, row('IOIAL WBC COUNT', '7.2', 'thou/cumm', '4.0-10.0'), row('TYMPHOCYTES', '30', '%', '20-40'), row('Haemoglobin', '13.5', 'g/dL', '13.0 - 17.0')], true),
+        plainname: page([hdr, row('TYMPHOCYTES', '30', '%', '20-40'), row('Haemoglobin', '13.5', 'g/dL', '13.0 - 17.0')], false),
+        wrap: page([hdr, [['HEMOGLOBIN (COLORIMETRIC', 20, 120]], [['METHOD)', 20, 40], ['11.7', 220, 20], ['g/dL', 300, 20], ['13.0 - 17.0', 380, 55]], row('Platelet Count', '250', 'thou/cumm', '150 - 410')]),
+        words: page([hdr, row('Haemoglobin', '13.5', 'g/dL', '13.0 - 17.0'), [['BACTERIA', 20, 40], ['ABSENT', 220, 30], ['ABSENT', 300, 30], ['ABSENT', 380, 30]], [['PROTEIN', 20, 35], ['ABSENT', 220, 30], ['ABSENT', 300, 30], ['Tetrabromophenol', 380, 80]], [['SUGAR', 20, 30], ['ABSENI', 220, 30], ['ABSENT', 300, 30], ['Strip/Benedict', 380, 70]]], true)
+      };
+    }""")
+    cr = R['crp']; check(cr['sel'] == [1] and cr['tests'] and cr['tests'][0]['v'] == '25.84' and cr['tests'][0]['f'] == '#', 'a number with a # mark stuck to it still makes a results page and a row (the CRP page that was skipped)', str(cr))
+    check(R['date']['meta']['date'] == '2026-12-09', 'a date written 09/Dec/2026 is read', str(R['date']['meta']))
+    on = {t['n']: t['a'] for t in R['ocrname']['tests']}; pn = {t['n']: t['a'] for t in R['plainname']['tests']}
+    check(on.get('IOIAL WBC COUNT') and on.get('TYMPHOCYTES'), 'on a page read by OCR, T/I/L confusions still match a known test (IOIAL WBC COUNT, TYMPHOCYTES)', str(on))
+    check(not pn.get('TYMPHOCYTES'), 'a text PDF is not matched loosely: the same misspelling gets no test', str(pn))
+    wr = [t for t in R['wrap']['tests'] if t['v'] == '11.7']
+    check(wr and wr[0]['n'] == 'HEMOGLOBIN (COLORIMETRIC METHOD)', 'a name wrapped over two lines is joined', str(R['wrap']['tests']))
+    wd = {t['n']: t for t in R['words']['tests']}
+    check(all(k in wd and not wd[k]['aside'] for k in ('BACTERIA', 'PROTEIN', 'SUGAR')) and wd['PROTEIN']['u'] == '' and wd['PROTEIN']['r'] == 'ABSENT', 'word results (ABSENT, ABSENI) for tests we do not list are kept as results, with the expected word as the range', str(R['words']['tests']))
+    pw.close()
+
     # ---- several pictures of one report ----
     print('Several pictures, one report')
     cm = b.new_context(viewport={'width': 1200, 'height': 900}); pm = cm.new_page(); merrs = []; pm.on('pageerror', lambda e: merrs.append(str(e))); pm.on('dialog', lambda d: d.accept())

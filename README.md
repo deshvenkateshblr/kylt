@@ -40,3 +40,7 @@ Limits: text PDFs only (no OCR); scans and photos show the page and the values a
 ## Status rule
 
 Nothing is interpreted beyond what the report says. A value gets a status only when the report marks it: H, L, HH, LL, High, Low, an arrow, or a # or * mark (shown as Flagged, since the report does not say which side). Numbers are never compared with the printed range, and word results (Positive, Normal...) get no status of their own. No mark on the report means no status. Values read by OCR that look like a lost decimal point are kept as read and flagged for checking. Results saved by earlier versions keep the status they were saved with until Read again.
+
+## Scans and pictures: spelling and layout
+
+On pages read by OCR a test name is also matched with T, I, L and 1 treated alike (and O/0, S/5, B/8), so `IOIAL`, `TYMPHOCYTES` and `VOTUME` still find their tests; the printed name is left as read. A name wrapped over two lines (open bracket, then the closing line) is joined. A short plain name with a result printed as a word (ABSENT, PRESENT, TRACE, Pale Yellow...) is kept as a result even for tests that are not on the known list; the expected word goes in the range column. A number with a mark stuck to it (`25.84 #`) is still a number, so such a page is not skipped. The reading report lists every page that was not read as results, with the reason and how many lines had a number and a unit or range.

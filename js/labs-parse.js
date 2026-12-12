@@ -4,6 +4,7 @@
 (function (root) {
   var ANALYTES = (root.LAB_ANALYTES || []);
   var QUAL = /^(negative|positive|nil|absent|present|trace|clear|reactive|non[- ]?reactive|normal|abnormal|detected|not detected|pale yellow|yellow|straw|hazy|turbid|adequate|nill|\+{1,4}|\d\+)$/i;
+  function isQual(t) { return QUAL.test(t) || (FUZZY && qualWord(t)); }
   var QUAL_BAD = /^(positive|present|reactive|detected|abnormal|turbid|\+{1,4}|\d\+)$/i;
   var HEADER_WORDS = /(test|investigation|parameter|analyte|result|value|observed|unit|reference|range|interval|normal|method|flag|biological|bio\.?)/i;
   var SKIP_NAME = /^(page|patient|name|age|sex|gender|doctor|dr\b|ref\.? by|referred|sample|specimen|collected|collection|received|reported|report|date|time|lab|registered|barcode|sid|uhid|mobile|phone|address|email|test name|investigation|method|comments?|note|interpretation|disclaimer|end of report|printed|authori[sz]ed|pathologist|technician|signature|verified|booking)/i;
@@ -29,6 +30,35 @@
     IDX.multi.sort(function (x, y) { return y.t.length - x.t.length; });
     return IDX;
   }
+  /* Pictures: T, I, L and 1 are confused (TOTAL read as IOIAL, LYMPHOCYTES as TYMPHOCYTES), as are O/0, S/5 and B/8. On pages read by
+     OCR a name that matches a known test once those letters are treated alike is matched to it (the printed name is left as read). */
+  var FUZZY = false;
+  function fold(s) { return String(s || '').toLowerCase().replace(/[tl1|!]/g, 'i').replace(/0/g, 'o').replace(/5/g, 's').replace(/8/g, 'b').replace(/\s+/g, ' ').trim(); }
+  function lev1(a, b) {
+    if (a === b) return true; if (Math.abs(a.length - b.length) > 1) return false;
+    var i = 0; while (i < a.length && i < b.length && a[i] === b[i]) i++;
+    if (a.length === b.length) return a.slice(i + 1) === b.slice(i + 1);
+    var l = a.length > b.length ? a : b, sh = a.length > b.length ? b : a; return l.slice(i + 1) === sh.slice(i);
+  }
+  var FIDX = null;
+  function findex() {
+    var ix = index(); if (FIDX && FIDX.n === ix.n) return FIDX;
+    FIDX = { n: ix.n, exact: {}, keys: [], multi: [] };
+    Object.keys(ix.exact).forEach(function (k) { var f = fold(k); if (!FIDX.exact[f]) { FIDX.exact[f] = ix.exact[k]; FIDX.keys.push(f); } });
+    ix.multi.forEach(function (m) { FIDX.multi.push({ a: m.a, t: m.t.map(fold) }); });
+    return FIDX;
+  }
+  function fuzzyAnalyte(raw) {
+    var fx = findex(), full = fold(norm(raw)), base = fold(norm(String(raw).replace(/\([^)]*\)/g, ' '))), tries = [full, base];
+    (String(raw).match(/\(([^)]*)\)/g) || []).forEach(function (p) { tries.push(fold(norm(p))); });
+    tries.slice().forEach(function (t) { var u = t.replace(/\s+(serum|plasma|blood|method|calculated|enzymatic)$/, '').replace(/^(s|sr|serum|plasma|blood|whole blood|calculated|method|total count)\s+/, ''); if (u !== t) tries.push(u); });
+    var i, j;
+    for (i = 0; i < tries.length; i++) if (tries[i] && fx.exact[tries[i]]) return fx.exact[tries[i]];
+    var toks = full.split(' ');
+    if (toks.length <= 7) for (j = 0; j < fx.multi.length; j++) { var m = fx.multi[j]; if (toks.length > m.t.length + 3) continue; if (m.t.every(function (w) { return toks.indexOf(w) >= 0; })) return m.a; }
+    for (i = 0; i < tries.length; i++) if (tries[i] && tries[i].length >= 8) for (j = 0; j < fx.keys.length; j++) if (fx.keys[j].length >= 8 && lev1(tries[i], fx.keys[j])) return fx.exact[fx.keys[j]];
+    return null;
+  }
   var PREFIX = /^(s|sr|serum|plasma|blood|whole blood|calculated|method|total count)\s+/;
   function matchAnalyte(name) {
     var raw = String(name || ''), ix = index();
@@ -38,14 +68,14 @@
     for (var i = 0; i < tries.length; i++) if (tries[i] && ix.exact[tries[i]]) return ix.exact[tries[i]];
     // all the words of a known name appear in this name (e.g. "Cholesterol - Total" has the words of "total cholesterol")
     var toks = full.split(' '), ratio = /ratio/.test(full);
-    if (toks.length > 7) return null;
+    if (toks.length > 7) return FUZZY ? fuzzyAnalyte(raw) : null;
     for (var k = 0; k < ix.multi.length; k++) {
       var m = ix.multi[k];
       if (toks.length > m.t.length + 3) continue;
       if (ratio !== (m.t.indexOf('ratio') >= 0)) continue;
       if (m.t.every(function (w) { return toks.indexOf(w) >= 0; })) return m.a;
     }
-    return null;
+    return FUZZY ? fuzzyAnalyte(raw) : null;
   }
 
   /* ---- what is on each page ---- */
@@ -101,6 +131,22 @@
     if (!a) return '';
     var t = topics().filter(function (x) { return x.kind === 'values' && (x.keys.indexOf(key) >= 0 || (!x.keys.length && x.tests.indexOf(a.test) >= 0)); })[0];
     return t ? t.name : '';
+  }
+
+  /* A test name that wraps onto a second line ("HEMOGLOBIN (COLORIMETRIC" / "METHOD)  11.7 g/dL"): the first line has an open bracket and no
+     result, the next line closes it, so the two are one name. Works on copies; the page rows are not changed. */
+  function joinWrapped(rows) {
+    var out = [], i, open = function (t) { return (t.match(/\(/g) || []).length > (t.match(/\)/g) || []).length; };
+    for (i = 0; i < rows.length; i++) {
+      var r = rows[i], nx = rows[i + 1], line = r.cells.map(function (c) { return c.text; }).join(' ').trim();
+      if (nx && open(line) && r.cells.length <= 2 && !r.cells.some(function (c) { return NUM.test(c.text.trim()); }) && nx.cells.length && (nx.cells[0].text.match(/\)/g) || []).length > (nx.cells[0].text.match(/\(/g) || []).length && Math.abs(r.y - nx.y) < Math.max(r.h, nx.h) * 3.2) {
+        var c0 = nx.cells[0], merged = {}; Object.keys(c0).forEach(function (k) { merged[k] = c0[k]; });
+        merged.text = r.cells.map(function (c) { return c.text; }).join(' ').trim() + ' ' + c0.text; merged.x = Math.min(c0.x, r.cells[0].x);
+        var nr = {}; Object.keys(nx).forEach(function (k) { nr[k] = nx[k]; }); nr.cells = [merged].concat(nx.cells.slice(1)); out.push(nr); i++; continue;
+      }
+      out.push(r);
+    }
+    return out;
   }
 
   /* ---- text items -> rows of cells ---- */
@@ -162,12 +208,12 @@
   }
 
   /* ---- fallback: one line of text -> parts ---- */
-  var NUM = /^[<>]?\s*[+-]?\d[\d,]*\.?\d*$/;
+  var NUM = /^[<>]?\s*[+-]?\d[\d,]*\.?\d*(?:\s*(?:[#*\u2191\u2193]+|HH|LL|H|L))?$/;
   var UNIT = /^(%|[a-zA-Z\u00b5\u03bc][a-zA-Z0-9\u00b5\u03bc\/\^\.%\-]*|x?10\^?\d+\/?[a-zA-Z]*|[a-zA-Z]+\/[a-zA-Z0-9\.\^]+)$/;
   function splitLine(cells) {
     var toks = cells.map(function (c) { return c.text; }).join(' ').split(/\s+/);
     var vi = -1;
-    for (var i = 1; i < toks.length; i++) if (NUM.test(toks[i]) || QUAL.test(toks[i])) { vi = i; break; }
+    for (var i = 1; i < toks.length; i++) if (NUM.test(toks[i]) || isQual(toks[i])) { vi = i; break; }
     if (vi < 1) return null;
     var out = { name: toks.slice(0, vi).join(' '), value: toks[vi], unit: '', ref: '', flag: '' };
     var k = vi + 1;
@@ -235,7 +281,7 @@
   function isoDate(s) {
     var m;
     if ((m = s.match(/(\d{1,2})[\/\-.](\d{1,2})[\/\-.](\d{2,4})/))) { var y = +m[3]; if (y < 100) y += 2000; return fmt(y, +m[2], +m[1]); }
-    if ((m = s.match(/(\d{1,2})[\s\-]([A-Za-z]{3})[a-z]*[\s\-,]+(\d{2,4})/))) { var mo = MONTHS[m[2].toLowerCase()]; if (mo) { var yy = +m[3]; if (yy < 100) yy += 2000; return fmt(yy, mo, +m[1]); } }
+    if ((m = s.match(/(\d{1,2})[\s\-\/.]([A-Za-z]{3})[a-z]*[\s\-,\/.]+(\d{2,4})/))) { var mo = MONTHS[m[2].toLowerCase()]; if (mo) { var yy = +m[3]; if (yy < 100) yy += 2000; return fmt(yy, mo, +m[1]); } }
     return '';
   }
   function fmt(y, mo, d) { if (mo < 1 || mo > 12 || d < 1 || d > 31 || y < 1990 || y > 2100) return ''; return y + '-' + ('0' + mo).slice(-2) + '-' + ('0' + d).slice(-2); }
@@ -280,10 +326,21 @@
   }
   var NOTE_START = /^(notes?|comments?|interpretation|clinical (significance|notes?|utility|correlation|use)|remarks?|guidelines?|risk (stratification|categor\w+)|please note|limitations?|disclaimer|recommendations?|therapeutic goals?|advisory|kindly note|important)\b\s*[:\-]?/i;
   /* returns '' when the row looks like a result, otherwise the reason it looks like text */
+  /* result words, read with the same letter confusions as above ("ABSENI" for ABSENT) */
+  var QWORDS = ['absent', 'present', 'nil', 'trace', 'negative', 'positive', 'reactive', 'non reactive', 'nonreactive', 'detected', 'not detected', 'clear', 'turbid', 'hazy', 'adequate', 'pale yellow', 'yellow', 'straw', 'amber'].map(function (w) { return fold(w).replace(/\s+/g, ''); });
+  function qualWord(v) {
+    v = String(v || '').trim(); if (!/^[A-Za-z][A-Za-z \-]{2,19}$/.test(v)) return false;
+    var f = fold(v).replace(/[\s\-]+/g, ''); return QWORDS.some(function (w) { return w === f || (f.length >= 5 && lev1(w, f)); });
+  }
   function judge(t, a, line, inNotes) {
     var unitOk = isUnitOk(t.unit, a), refProse = proseRef(t.ref), val = String(t.value || '').trim();
     var rangeLike = /\d\s*[-–]\s*\d|[<>≤≥]\s*=?\s*\d|\b(desirable|normal|optimal|borderline|negative|positive|absent|present)\b/i.test(t.ref || '');
     if (!a && nameFragment(t.name)) return 'The name reads like part of a sentence, not a test.';
+    // a short plain name with a result printed as a word (ABSENT, PRESENT, TRACE...) is a result even if the test is not one we know; the unit/range columns then often hold the expected word or the method
+    if (qualWord(val) && /^[A-Za-z][A-Za-z \/&.\-]{2,40}$/.test(t.name) && t.name.split(/\s+/).length <= 5 && !refProse && !/^(normal|abnormal)$/i.test(val)) {
+      if (t.unit && qualWord(t.unit) && !(t.ref && qualWord(t.ref))) { if (t.ref && !t.method && !refProse) t.method = String(t.ref).slice(0, 60); t.ref = t.unit; t.unit = ''; } else if (t.unit && !isUnitOk(t.unit, a)) { if (!t.ref) t.ref = t.unit; t.unit = ''; }
+      return '';
+    }
     if (!a && t.unit && !unitOk) return '“' + t.unit + '” is not a unit, so this looks like note text.';
     if (!a && /^(normal|abnormal)$/i.test(val) && (t.unit || refProse || String(t.ref || '').length > 20)) return '“' + val + '” is a verdict in a comment, not a result.';
     if (inNotes && !(a && unitOk && t.unit && t.ref && !refProse)) return 'Sits under a notes or interpretation heading.';
@@ -312,7 +369,7 @@
       var hasNum = false, hasUnitOrRange = false;
       r.cells.forEach(function (c) {
         var t = c.text.trim();
-        if (/^[<>]?\s*\d[\d,]*\.?\d*$/.test(t)) hasNum = true;
+        if (NUM.test(t)) hasNum = true;
         if (UNIT_CELL.test(t) || (RANGE_IN.test(t) && t.length < 60)) hasUnitOrRange = true;
       });
       if (hasNum && hasUnitOrRange) n++;
@@ -344,12 +401,12 @@
       pg.rows.forEach(function (r) {
         if (!hdr) { var h = headerCols(r); if (h) hdr = h; }
         var c = r.cells, vi = -1, i;
-        for (i = 1; i < c.length; i++) if (NUM.test(c[i].text.trim()) || QUAL.test(c[i].text.trim())) { vi = i; break; }
+        for (i = 1; i < c.length; i++) if (NUM.test(c[i].text.trim()) || isQual(c[i].text.trim())) { vi = i; break; }
         if (vi < 1) return;
         var k = vi + 1, flag = null, unit = null, ref = null;
         if (c[k] && /^(H|L|High|Low|HH|LL|\*|#|\u2191|\u2193)$/i.test(c[k].text.trim())) { flag = c[k]; k++; }
         if (c[k] && UNIT_CELL.test(c[k].text.trim())) { unit = c[k]; k++; }
-        if (c[k] && (RANGE_IN.test(c[k].text) || QUAL.test(c[k].text.trim()))) ref = c[k];
+        if (c[k] && (RANGE_IN.test(c[k].text) || isQual(c[k].text.trim()))) ref = c[k];
         if (!unit && !ref) return;
         n++; nm.push(c[0].x); vl.push((c[vi].x + c[vi].x2) / 2);
         c.forEach(function (x, xi) { if (xi > vi && isMethod(x.text)) me.push((x.x + x.x2) / 2); });
@@ -366,7 +423,7 @@
     var meta = { date: '', lab: '', sex: '' }, tests = [], cols = fixed || null, cat = '', last = null, asideN = 0;
     var dateWait = 0, dateTier = 0, lastLine = '';
     pages.forEach(function (pg) {
-      var rows = pg.rows; dateWait = 0;
+      var rows = joinWrapped(pg.rows); dateWait = 0; FUZZY = !!pg.ocr;
       rows.forEach(function (r) {
         var line = r.cells.map(function (c) { return c.text; }).join(' ');
         if (!meta.sex) { var sm = line.match(/\b(?:sex|gender)\s*[:\-]?\s*(male|female|m|f)\b/i) || line.match(/\b\d{1,3}\s*(?:years?|yrs?|y)\b\s*[\/,|]\s*(male|female|m|f)\b/i) || line.match(/\b(male|female)\s*[\/,|]\s*\d{1,3}\s*(?:years?|yrs?|y)\b/i); if (sm) meta.sex = /^f/i.test(sm[1]) ? 'Female' : 'Male'; }
@@ -400,9 +457,9 @@
         if (last && last.page === pg.page && BANDNAME.test(line) && Math.abs(last.y - r.y) < r.h * 5 && !inNotes) { last.ref = cleanRef(last.ref + ' ' + line); last.y = r.y; return; }
         if (last && Math.abs(last.y - r.y) < r.h * 3.2 && /^(male|female|desirable|optimal|borderline|normal|near optimal|high|very high|low|deficien\w*|insufficien\w*|sufficien\w*|prediabet\w*|diabet\w*|adult|child\w*)\s*:/i.test(line)) { last.ref = (last.ref + ' ' + line).trim(); last.y = r.y; return; }
         var parts = cols ? assign(r, cols) : null;
-        if (!parts || !(NUM.test((parts.value || '').split(/\s+/)[0] || '') || QUAL.test((parts.value || '').trim()) || textRes(parts))) parts = splitLine(r.cells);
+        if (!parts || !(NUM.test((parts.value || '').split(/\s+/)[0] || '') || isQual((parts.value || '').trim()) || textRes(parts))) parts = splitLine(r.cells);
         var valTok = parts ? (parts.value || '').trim().split(/\s+/)[0] : '';
-        var okVal = parts && (NUM.test(valTok) || QUAL.test((parts.value || '').trim()) || textRes(parts));
+        var okVal = parts && (NUM.test(valTok) || isQual((parts.value || '').trim()) || textRes(parts));
         if (!okVal) {
           // continuation of the previous test (wrapped name, or a reference range on its own line)
           if (last && Math.abs(last.y - r.y) < r.h * 3.2) {
@@ -458,6 +515,7 @@
       merged.push(t); if (!t.aside) prev = t;
     });
     tests = merged;
+    FUZZY = false;
     return { meta: meta, tests: tests, aside: asideN };
   }
 

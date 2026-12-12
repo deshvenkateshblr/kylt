@@ -2,7 +2,7 @@
    Stand-alone: needs only data.labs.js, pdf.js, fflate, labs-binder.js, labs-parse.js. The file is read in this browser and is never
    uploaded. The confirmed values and the original files are kept in this browser (IndexedDB) and travel in a .kylt bundle. */
 (function () {
-  var TOOL_VERSION = '0.7.2';
+  var TOOL_VERSION = '0.7.3';
   var state = { labs: { reports: [], results: [] } };
   var main = document.getElementById('main-content');
   var sex = null; // never set: ranges come only from the report itself
@@ -850,7 +850,7 @@
   function makeAudit() {
     if (!cur || !cur.first) return null;
     var f = cur.first, fm = finalMeta(), A = { v: 1, at: new Date().toISOString().slice(0, 10), kind: cur.kind, npages: cur.pages ? cur.pages.length : 0, lab: { g: f.lab || '', f: fm.lab || '' }, date: { g: f.date || '', f: fm.date || '', src: f.dsrc || '', line: f.dline || '', stale: cur.staleDate || '' }, pages: [], cols: [], rows: [], cut: 0 };
-    (cur.cls || []).forEach(function (c) { A.pages.push({ p: c.page, g: f.kinds[c.page] || 'text', f: c.kind }); });
+    (cur.cls || []).forEach(function (c) { A.pages.push({ p: c.page, g: f.kinds[c.page] || 'text', f: c.kind, ts: c.table || 0, rs: c.reason || '', ti: String(c.title || '').slice(0, 70) }); });
     if (!A.date.g) A.dl = dateLines();
     var oc = (cur.pages || []).filter(function (q) { return q.ocr; });
     if (oc.length) { var ow = 0, os = 0, ol = 0; oc.forEach(function (q) { ow += q.ocr.words; os += q.ocr.conf * q.ocr.words; ol += q.ocr.low; }); A.ocr = { n: oc.length, conf: ow ? Math.round(os / ow) : 0, low: ol, words: ow }; }
@@ -918,6 +918,9 @@
     var pc = A.pages.filter(function (p) { return p.g !== p.f; }), res = A.pages.filter(function (p) { return p.g === 'results'; }).length;
     out.push('Pages: ' + A.pages.length + ' looked at, ' + res + ' guessed as results pages, ' + pc.length + ' changed by you');
     pc.forEach(function (p) { out.push('  Page ' + p.p + ': guessed ' + (KIND_WORD[p.g] || p.g) + ', you made it ' + (KIND_WORD[p.f] || p.f)); });
+    A.pages.filter(function (p) { return p.g !== 'results' && p.f !== 'results'; }).forEach(function (p) {
+      out.push('  Page ' + p.p + ' was not read as results: ' + (p.rs || (p.ts ? '' : 'no line had both a number and a unit or range')) + ' (lines with a number and a unit or range: ' + (p.ts || 0) + (p.ti ? '; title ' + (full ? q(p.ti) : '[' + shapeOf(p.ti) + ']') : '') + ')');
+    });
     out.push('Columns: ' + (A.cols.length ? 'you corrected the ' + A.cols.join(', ') + ' column' + (A.cols.length === 1 ? '' : 's') : 'no correction needed'));
     out.push('Rows read as results: ' + read + (read ? '. Right as read: ' + cnt.ok + ' (' + Math.round(cnt.ok * 100 / read) + '%)' : ''));
     out.push('  Corrected by you: ' + cnt.fix + ' | Not results, removed by you: ' + cnt.removed + ' | Put back by you after the page set them aside: ' + cnt.restored + ' | Added by you: ' + cnt.added + ' | Set aside by the page and left aside: ' + cnt.aside);
