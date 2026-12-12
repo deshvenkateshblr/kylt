@@ -118,8 +118,9 @@ with sync_playwright() as p:
     check(pg.is_disabled('#lab-walk-ok'), 'the page cannot be confirmed until every row is ticked')
     pg.click('.lab-vt-row >> nth=2'); pg.wait_for_timeout(400)
     check(pg.evaluate("() => { const h = document.getElementById('lab-hl'); return !!h && h.offsetWidth > 0; }"), 'row click highlights the page')
+    st0 = pg.inner_text('.lab-vt-row >> nth=0 >> [data-st]').strip()
     pg.fill('.lab-vt-row >> nth=0 >> input[data-f=value]', '14.0')
-    check(pg.inner_text('.lab-vt-row >> nth=0 >> [data-st]').strip().lower() in ('see','ok','low','high','border') and pg.is_checked('.lab-vt-row >> nth=0 >> input[data-f=ok]'), 'editing a value re-reads the status from the printed range and ticks the row')
+    check(pg.inner_text('.lab-vt-row >> nth=0 >> [data-st]').strip() == st0 and pg.is_checked('.lab-vt-row >> nth=0 >> input[data-f=ok]'), 'editing a value ticks the row and never changes the status (it is only what the report marks)')
     pg.fill('.lab-panel-in >> nth=0', 'My test panel'); pg.press('.lab-panel-in >> nth=0', 'Tab'); pg.wait_for_timeout(300)
     check(pg.locator('.lab-panel-in').first.input_value() == 'My test panel', 'a panel can be renamed')
     pg.click('#lab-tick-all'); pg.wait_for_timeout(300)
@@ -136,7 +137,7 @@ with sync_playwright() as p:
     check(any('Spectrophotometry' in r for r in gm) and any('DHSS' in r for r in gm) and any('Microscopy' in r for r in gm) and any('BCG' in r for r in gm), 'the Method column is read', str([r for r in gm][:3]))
     pg.click('#lab-save'); pg.wait_for_timeout(600)
     check('Spectrophotometry' in pg.inner_text('main'), 'the method is kept and shown with each value')
-    check(pg.locator('.lab-reports li:not(.lab-month)').count() == 1 and 'worth raising' in pg.inner_text('main').lower(), 'saved: report listed and flagged values shown')
+    check(pg.locator('.lab-reports li:not(.lab-month)').count() == 1 and 'worth raising' not in pg.inner_text('main').lower(), 'saved: report listed; a report that marks nothing shows nothing as flagged')
     pg.reload(); pg.wait_for_selector('.lab-reports li:not(.lab-month)', timeout=8000)
     check(pg.locator('.lab-reports li:not(.lab-month)').count() == 1 and pg.locator('[data-view]').count() == 1, 'still there after reload (kept in the browser, with its file)')
     pg.click('[data-del] >> nth=0'); pg.wait_for_timeout(500)
@@ -210,7 +211,7 @@ with sync_playwright() as p:
     check(absn == ['Absolute Basophil Count'], 'an absolute count is its own test, not the percentage one', str(absn))
     txt = pu.evaluate("() => Object.fromEntries([...document.querySelectorAll('#lab-walk-left .lab-vt-row')].map(r => [r.querySelector('[data-f=name]').value, r.querySelector('[data-f=value]').value + '|' + r.querySelector('[data-st]').innerText.trim()]))")
     check(all(k in txt for k in ('Colour', 'Appearance', 'Odour', 'Urobilinogen')), 'results printed as words (Colour, Appearance, Odour, Urobilinogen) are read', str(list(txt)))
-    check(txt.get('Colour', '').endswith('OK') and txt.get('Appearance', '').endswith('OK') and txt.get('Urobilinogen', '').endswith('OK'), 'a word result matching the printed expectation is read as normal', str(txt))
+    check(all(txt.get(k, '').endswith('\u2014') for k in ('Colour', 'Appearance', 'Urobilinogen')), 'a word result with no mark on the report gets no status, whatever it says', str(txt))
     check(not pu.errs, 'no script errors on the spaced-unit report', str(pu.errs[:2]))
 
     print('Date not found')
@@ -367,7 +368,7 @@ with sync_playwright() as p:
     }""")
     o1 = [t for t in dv['ocr'] if 'RBC' in t['n']]; o2 = [t for t in dv['text'] if 'RBC' in t['n']]
     check(o1 and o1[0]['v'] == '457' and o1[0]['d'] == '457' and o1[0]['s'] == '', 'OCR: 457 against 3.80-4.80 is kept as read, marked doubtful, with no status', str(o1))
-    check(o2 and o2[0]['d'] == '' and o2[0]['s'] == 'high', 'a text PDF with the same numbers is taken as printed (High)', str(o2))
+    check(o2 and o2[0]['v'] == '457' and o2[0]['d'] == '' and o2[0]['s'] == '', 'a text PDF with the same numbers is taken as printed, and with no mark on the report there is no status', str(o2))
     dc = pd.evaluate("""() => {
       const it = (s, x, y) => ({ str: s, transform: [1, 0, 0, 1, x, y], width: s.length * 5, height: 9 });
       const rows = LabParse.rowsFromItems([it('Test', 20, 700), it('Result', 220, 700), it('Units', 300, 700), it('Ref. Range', 380, 700), it('Method', 460, 700), it('C-Reactive Protein (quantitative)', 20, 680), it('2584', 220, 680), it('#', 250, 680), it('mg/dL', 300, 680), it('0.00-0.50', 380, 680), it('Immuno', 460, 680)]);
@@ -376,7 +377,7 @@ with sync_playwright() as p:
     }""")
     sg = pd.evaluate("() => ['Mbbs Md (Pathology)', 'Dr. Satish Chandra, MD', 'Consultant Pathologist', 'Clinical Biochemistry', 'LIPID PROFILE'].map(l => LabParse.isPanelHeading ? LabParse.isPanelHeading(l) : null)")
     check(sg[0] is False and sg[1] is False and sg[2] is False and sg[4] is True, 'a doctor qualification or signature line is not taken as a section heading', str(sg))
-    check(dc and dc[0]['d'] == '2584 #' and dc[0]['s'] == '', 'OCR: "2584 #" against a range of 0.00-0.50 (value with a flag mark, range with no lower bound) is doubtful, with no status', str(dc))
+    check(dc and dc[0]['v'] == '2584' and dc[0]['d'] == '2584' and dc[0]['s'] == 'abnormal', 'OCR: "2584 #" against 0.00-0.50: the # is the report\'s own mark (kept as Flagged), the number is doubtful and kept as read', str(dc))
     import base64
     b64 = base64.b64encode(open(os.path.join(FX, 'ocr_crp.png'), 'rb').read()).decode()
     cr_rows = pd.evaluate("""async (b64) => {
@@ -385,6 +386,8 @@ with sync_playwright() as p:
       return LabParse.rowsFromItems(res.items).map(r => r.cells.map(c => c.text).join('|'));
     }""", b64)
     check(any('25.84' in r and 'Reactive' in r for r in cr_rows), 'a CRP row with a red value and a # mark is read as 25.84 from a picture', str(cr_rows))
+    ms = pd.evaluate("""() => ['H', 'High', 'L', 'LL', '#', '*', '\u2191', '', '5'].map(f => LabParse.statusFor('25.84', '0.00-0.50', null, f).status)""")
+    check(ms == ['high', 'high', 'low', 'low', 'abnormal', 'abnormal', 'high', '', ''], 'the status is only the mark the report prints (H, L, arrows, # or *); a number far outside the printed range gets nothing by itself', str(ms))
     pd.close()
 
     # ---- several pictures of one report ----

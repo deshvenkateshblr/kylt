@@ -9,7 +9,7 @@ kylt/
   index.html          page shell
   labs.css            all styles
   js/data.labs.js     118 known tests (names as Indian labs print them, plain-language notes) and 30 page topics
-  js/labs-parse.js    text rows, page classification, column guess, status from the printed range
+  js/labs-parse.js    text rows, page classification, column guess; the status is only what the report itself marks
   js/labs-binder.js   file + value storage, .kylt zip save/open
   js/labs.js          screens
   js/labs-ocr.js      reads pictures and scanned pages (OCR) into the same text rows a PDF gives
@@ -35,3 +35,8 @@ Reading report: after reading a report (final review screen, and later from the 
 Absolute counts (neutrophils, lymphocytes, eosinophils, monocytes, basophils) are tests of their own from 0.4.0, apart from the percentage ones.
 
 Limits: text PDFs only (no OCR); scans and photos show the page and the values are typed in. General information, not a diagnosis.
+
+
+## Status rule
+
+Nothing is interpreted beyond what the report says. A value gets a status only when the report marks it: H, L, HH, LL, High, Low, an arrow, or a # or * mark (shown as Flagged, since the report does not say which side). Numbers are never compared with the printed range, and word results (Positive, Normal...) get no status of their own. No mark on the report means no status. Values read by OCR that look like a lost decimal point are kept as read and flagged for checking. Results saved by earlier versions keep the status they were saved with until Read again.

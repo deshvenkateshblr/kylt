@@ -2,19 +2,18 @@
    Stand-alone: needs only data.labs.js, pdf.js, fflate, labs-binder.js, labs-parse.js. The file is read in this browser and is never
    uploaded. The confirmed values and the original files are kept in this browser (IndexedDB) and travel in a .kylt bundle. */
 (function () {
-  var TOOL_VERSION = '0.6.1';
+  var TOOL_VERSION = '0.7.0';
   var state = { labs: { reports: [], results: [] } };
   var main = document.getElementById('main-content');
   var sex = null; // never set: ranges come only from the report itself
   function rsex() { return (cur && cur.meta && cur.meta.sex) || null; }
   function esc(s) { return String(s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
-  var STATUS = { normal: 'In range', borderline: 'Borderline', low: 'Low', high: 'High', abnormal: 'Check', '': 'No range' };
+  var STATUS = { normal: 'In range', borderline: 'Borderline', low: 'Low', high: 'High', abnormal: 'Flagged', '': 'No mark' };
   var MAX_RESULTS = 1400;
   var cur = null;   // report being reviewed: { rows, meta, pdf, page, scale, kind, imgUrl }
 
   function labs() { state.labs = state.labs || { reports: [], results: [] }; state.labs.reports = state.labs.reports || []; state.labs.results = state.labs.results || []; return state.labs; }
-  /* a value the reader doubts gets no status until the person changes it: nothing is judged from a number that may be misread */
-  function stat(r) { if (r.doubt && String(r.value) === String(r.doubt)) return { status: '', band: '' }; return LabParse.statusFor(r.value, r.ref, rsex(), r.flag); }
+  function stat(r) { return LabParse.statusFor(r.value, r.ref, rsex(), r.flag); }
   /* what the person has saved to a .kylt file during this visit: used to warn before Reset data */
   var savedSig = '';
   function sigAll() { var L = labs(); return L.reports.map(function (r) { return r.id + ':' + (r.date || '') + ':' + (r.n || 0); }).sort().join(',') + '#' + L.results.length; }
@@ -22,8 +21,8 @@
   function analyteByKey(k) { return (window.LAB_ANALYTES || []).filter(function (a) { return a.key === k; })[0] || null; }
   function fmtDate(iso) { if (!iso) return 'undated'; var p = iso.split('-'); var m = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'][(+p[1] || 1) - 1]; return (+p[2]) + ' ' + m + ' ' + p[0]; }
   function badge(s) { return '<span class="lab-badge lab-' + (s || 'none') + '">' + STATUS[s || ''] + '</span>'; }
-  var SHORT = { normal: 'OK', borderline: 'Border', low: 'Low', high: 'High', abnormal: 'Abn', '': '\u2014' };
-  function sexDep(r) { return !r.status && /\b(fe)?male\b/i.test(r.ref || ''); }
+  var SHORT = { normal: 'OK', borderline: 'Border', low: 'Low', high: 'High', abnormal: 'Flag', '': '\u2014' };
+  function sexDep() { return false; } /* statuses now come only from the report's own marks, so a sex-dependent range no longer matters here */
   function rbadge(r) { return sexDep(r) ? '<span class="lab-badge lab-none" title="This range depends on sex and the report does not say which applies, so no status is given.">See report</span>' : badge(r.status); }
   function tbadge(r) { return sexDep(r) ? '<span class="lab-badge lab-none" title="This range depends on sex and the report does not say which applies, so no status is given.">See</span>' : '<span class="lab-badge lab-' + (r.status || 'none') + '" title="' + esc(STATUS[r.status || ''] || '') + '">' + SHORT[r.status || ''] + '</span>'; }
   function uid() { return 'r' + Date.now().toString(36) + Math.floor(Math.random() * 1e4).toString(36); }
@@ -517,7 +516,7 @@
     if (!String(r.name).trim()) out.push('No test name.');
     else if (!a) out.push('Not a test we know. Check the spelling; you can keep it as printed.');
     if (!String(r.value).trim()) out.push('No result.');
-    if (r.doubt && String(r.value) === String(r.doubt)) { var v = String(r.doubt).replace(/\s*[#*]+\s*$/, ''), cs = []; for (var k = 1; k < v.length; k++) cs.push(v.slice(0, k) + '.' + v.slice(k)); out.push('The picture reads “' + v + '” but the printed range is ' + (r.ref || 'shown') + ', so a decimal point may have been lost in reading (' + cs.join(', ') + '?). Check the page and correct the value. No status is shown until you do.'); }
+    if (r.doubt && String(r.value) === String(r.doubt)) { var v = String(r.doubt).replace(/\s*[#*]+\s*$/, ''), cs = []; for (var k = 1; k < v.length; k++) cs.push(v.slice(0, k) + '.' + v.slice(k)); out.push('The picture reads “' + v + '” but the printed range is ' + (r.ref || 'shown') + ', so a decimal point may have been lost in reading (' + cs.join(', ') + '?). Check the page and correct the value. The status shown is only what the report itself marks.'); }
     if (a && a.unit && r.unit && normUnit(r.unit) !== normUnit(a.unit)) out.push('The unit differs from the usual one (' + a.unit + ').');
     if (!String(r.ref).trim()) out.push('No printed range, so no status is given.');
     return out;

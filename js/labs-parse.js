@@ -171,7 +171,7 @@
     if (vi < 1) return null;
     var out = { name: toks.slice(0, vi).join(' '), value: toks[vi], unit: '', ref: '', flag: '' };
     var k = vi + 1;
-    if (/^(H|L|High|Low|HH|LL|\*)$/i.test(toks[k] || '')) { out.flag = toks[k]; k++; }
+    if (/^(H|L|High|Low|HH|LL|\*|#|\u2191|\u2193)$/i.test(toks[k] || '')) { out.flag = toks[k]; k++; }
     if (toks[k] && UNIT.test(toks[k]) && !NUM.test(toks[k]) && !/^(to|up|less|more|above|below|male|female|m|f)$/i.test(toks[k])) { out.unit = toks[k]; k++; }
     out.ref = toks.slice(k).join(' ');
     return out;
@@ -219,32 +219,15 @@
     return null;
   }
   /* returns { status, band } ; status is one of normal, borderline, low, high, abnormal or '' (cannot tell) */
+  /* The status is only what the report itself marks on the result: H, L, HH, LL, High, Low, an arrow, or a # or * mark (which says
+     "outside the range" without saying which side). Numbers are never compared with the printed range here, and nothing is
+     worked out from the value, so a misread number can never produce a status. No mark on the report means no status. */
   function statusFor(valueText, refText, sex, flag) {
-    var v = String(valueText || '').trim(), ref = String(refText || '').replace(/\s+/g, ' ').trim();
-    var f = String(flag || '').trim().toLowerCase(), printed = /^(h|hh|high)$/.test(f) ? 'high' : /^(l|ll|low)$/.test(f) ? 'low' : '';
-    if (QUAL.test(v)) {
-      var bad = QUAL_BAD.test(v);
-      return { status: bad ? 'abnormal' : 'normal', band: '' };
-    }
-    var x = num(v.replace(/^[<>]/, ''));
-    if (isNaN(x) && /^[A-Za-z]/.test(v) && /^[A-Za-z]/.test(ref)) return { status: v.toLowerCase().replace(/\s+/g, ' ') === ref.toLowerCase().replace(/\s+/g, ' ') ? 'normal' : printed, band: '' };
-    if (isNaN(x)) return { status: printed, band: '' };
-    var r = ref ? sexPart(ref, sex) : '';
-    if (r === null) return { status: printed, band: '' };
-    var res = { status: '', band: '' }, m;
-    var bands = /(normal|desirable|optimal|borderline|prediabet|deficien|insufficien|sufficien|risk|diabet|high|low|near)/i.test(r) ? bandsOf(r) : [];
-    if (bands.length >= 2) {
-      for (var i = 0; i < bands.length; i++) if (inBand(x, bands[i])) { res = { status: bandStatus(bands[i].label), band: bands[i].label }; break; }
-    } else if ((m = r.match(/(\d+(?:\.\d+)?)\s*(?:-|\u2013|to)\s*(\d+(?:\.\d+)?)/))) {
-      var lo = num(m[1]), hi = num(m[2]);
-      res.status = x < lo ? 'low' : x > hi ? 'high' : 'normal';
-    } else if ((m = r.match(/(?:<=|\u2264|<|up to|upto|less than|below|not more than)\s*(\d+(?:\.\d+)?)/i))) {
-      var u = num(m[1]); res.status = (/<=|\u2264|up ?to|not more/i.test(m[0]) ? x > u : x >= u) ? 'high' : 'normal';
-    } else if ((m = r.match(/(?:>=|\u2265|>|more than|above|greater than|at least)\s*(\d+(?:\.\d+)?)/i))) {
-      var l2 = num(m[1]); res.status = (/>=|\u2265|at least/i.test(m[0]) ? x < l2 : x <= l2) ? 'low' : 'normal';
-    }
-    if (printed) res.status = printed;
-    return res;
+    var f = String(flag || '').trim().toLowerCase(), s = '';
+    if (/^(h|hh|high|\u2191+)$/.test(f)) s = 'high';
+    else if (/^(l|ll|low|\u2193+)$/.test(f)) s = 'low';
+    else if (/^[#*]+$/.test(f) || /^(a|abn|abnormal|critical)$/.test(f)) s = 'abnormal';
+    return { status: s, band: '' };
   }
 
   /* ---- metadata ---- */
@@ -364,7 +347,7 @@
         for (i = 1; i < c.length; i++) if (NUM.test(c[i].text.trim()) || QUAL.test(c[i].text.trim())) { vi = i; break; }
         if (vi < 1) return;
         var k = vi + 1, flag = null, unit = null, ref = null;
-        if (c[k] && /^(H|L|High|Low|HH|LL|\*)$/i.test(c[k].text.trim())) { flag = c[k]; k++; }
+        if (c[k] && /^(H|L|High|Low|HH|LL|\*|#|\u2191|\u2193)$/i.test(c[k].text.trim())) { flag = c[k]; k++; }
         if (c[k] && UNIT_CELL.test(c[k].text.trim())) { unit = c[k]; k++; }
         if (c[k] && (RANGE_IN.test(c[k].text) || QUAL.test(c[k].text.trim()))) ref = c[k];
         if (!unit && !ref) return;
@@ -444,6 +427,8 @@
         var first = r.cells[0], box = { x1: Math.min.apply(null, r.cells.map(function (c) { return c.x; })), x2: Math.max.apply(null, r.cells.map(function (c) { return c.x2; })), y1: r.y - 2, y2: r.y + r.h };
         var t = { page: pg.page, y: r.y, category: cat, name: name, analyte: a ? a.key : '', value: (parts.value || '').trim(), unit: unit || (a ? a.unit : ''), ref: ref, flag: (parts.flag || '').trim(), method: method.slice(0, 60), box: box };
         t.ref = cleanRef(t.ref);
+        var mk = String(t.value).match(/^([<>]?\s*-?\d[\d,]*(?:\.\d+)?)\s*([#*\u2191\u2193]+|HH|LL|H|L)$/);
+        if (mk && !t.flag) { t.value = mk[1].replace(/\s+/g, ''); t.flag = mk[2]; }
         var why = judge(t, a, line, inNotes);
         if (why) { t.aside = why; asideN++; tests.push(t); return; }          // kept in the list, switched off, with the reason
         if (inNotes && a) inNotes = false;
@@ -454,7 +439,7 @@
     // Nothing is changed and no status is given from it: the row is marked so the person checks the page.
     var ocrPg = {}; pages.forEach(function (pg) { if (pg.ocr) ocrPg[pg.page] = 1; });
     tests.forEach(function (t) {
-      var raw = String(t.value || ''), core = raw.replace(/\s*[#*]+\s*$/, '');
+      var raw = String(t.value || ''), core = raw;
       if (!ocrPg[t.page] || t.aside || !/^\d{2,4}$/.test(core) || !/\d\.\d/.test(t.ref || '')) return;
       var nums = (t.ref.match(/\d+(?:\.\d+)?/g) || []).map(Number).filter(function (n) { return isFinite(n); });
       if (!nums.length) return;
@@ -462,7 +447,7 @@
       if (v > hi * 3 && v > 10) t.doubt = raw;
     });
     var useSex = sex || meta.sex || null;
-    tests.forEach(function (t) { var s = statusFor(t.value, t.ref, useSex, t.flag); t.status = t.doubt ? '' : s.status; t.band = t.doubt ? '' : s.band; });
+    tests.forEach(function (t) { var s = statusFor(t.value, t.ref, useSex, t.flag); t.status = s.status; t.band = ''; });
     // second safety net: a row whose 'name' is a range label ("High: >/=", "Borderline high:", "<130") is a continuation of the test above it,
     // however far away it was printed and whichever column it fell in
     var BANDISH = /^(very high|borderline high|borderline|high|low|desirable|optimal|near optimal|above optimal|normal|male|female|adult|child|children|upto|up to|risk)\b[^A-Za-z0-9]{0,4}[:\-]|^[<>\u2264\u2265]/i, prev = null, merged = [];
