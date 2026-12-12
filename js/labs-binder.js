@@ -105,10 +105,17 @@
       return { labs: labs, files: out };
     });
   }
-  /* remove every kept file and every saved value from this browser */
-  function clearAll() {
+  /* erase everything this app keeps in the browser: the whole database is deleted (not just emptied), so nothing is left behind.
+     Only this app's own storage is touched; the site may share its address with other apps. */
+  function eraseAll() {
     mem = {}; memMeta = null;
-    return tx('readwrite', function (st) { return st.clear(); }).then(function () { return tx('readwrite', function (st) { return st.clear(); }, META); }).catch(function () {});
+    try { ['localStorage', 'sessionStorage'].forEach(function (k) { var st = root[k], del = []; for (var i = 0; i < st.length; i++) { var key = st.key(i); if (/^(labbinder|kylt|labs)/i.test(key)) del.push(key); } del.forEach(function (key) { st.removeItem(key); }); }); } catch (e) {}
+    return new Promise(function (res) {
+      try {
+        var q = indexedDB.deleteDatabase(DB), done = false, fin = function () { if (!done) { done = true; res(); } };
+        q.onsuccess = fin; q.onerror = fin; q.onblocked = function () { setTimeout(fin, 1500); };
+      } catch (e) { res(); }
+    });
   }
-  root.LabBinder = { clearAll: clearAll, saveMeta: saveMeta, loadMeta: loadMeta, put: put, get: get, del: del, keys: keys, buildZip: buildZip, indexRows: indexRows, readKylt: readKylt, fileName: fileName };
+  root.LabBinder = { eraseAll: eraseAll, saveMeta: saveMeta, loadMeta: loadMeta, put: put, get: get, del: del, keys: keys, buildZip: buildZip, indexRows: indexRows, readKylt: readKylt, fileName: fileName };
 })(window);

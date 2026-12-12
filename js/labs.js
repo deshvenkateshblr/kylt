@@ -2,7 +2,7 @@
    Stand-alone: needs only data.labs.js, pdf.js, fflate, labs-binder.js, labs-parse.js. The file is read in this browser and is never
    uploaded. The confirmed values and the original files are kept in this browser (IndexedDB) and travel in a .kylt bundle. */
 (function () {
-  var TOOL_VERSION = '0.7.1';
+  var TOOL_VERSION = '0.7.2';
   var state = { labs: { reports: [], results: [] } };
   var main = document.getElementById('main-content');
   var sex = null; // never set: ranges come only from the report itself
@@ -134,8 +134,7 @@
             ' <button type="button" class="refine-back" data-del="' + esc(r.id) + '">Remove</button></span></li>';
         }).join('') : '<li><span class="lab-when">No report matches these filters.</span></li>') + '</ul>' +
         '<div class="lab-binder-act"><button type="button" class="btn" id="lab-kylt-save"' + (nSel ? '' : ' disabled') + '>Save ' + nSel + ' as .kylt (values + files)</button> ' +
-        '<button type="button" class="btn secondary" id="lab-zip-save"' + (nSel ? '' : ' disabled') + '>Files only (.zip)</button> ' +
-        '<button type="button" class="btn danger" id="lab-reset">Reset data</button></div>' +
+        '<button type="button" class="btn secondary" id="lab-zip-save"' + (nSel ? '' : ' disabled') + '>Files only (.zip)</button></div>' +
         '<p class="lab-fine">A .kylt bundle contains your report files, which show your name and ID. Share it only with people you trust. To share just the numbers, use the values.csv inside the file. The index.csv inside lists every report by date with its file name, size and a fingerprint. Reports added on another device appear here when you open the .kylt.</p>' +
         '<p id="lab-bmsg" class="lab-msg" role="status"></p>';
       var again = function () { paintBinder(); };
@@ -164,20 +163,20 @@
       var out = function (withData) { saveBundle(chosen(), withData, bm); };
       document.getElementById('lab-kylt-save').addEventListener('click', function () { out(true); });
       document.getElementById('lab-zip-save').addEventListener('click', function () { out(false); });
-      document.getElementById('lab-reset').addEventListener('click', resetData);
     });
   }
 
-  /* Reset data: clear everything this page keeps in the browser, after a clear warning */
+  /* Reset data (application scope, in the footer on every screen): erase everything this app keeps in this browser */
   function resetData() {
     var L = labs(), n = L.reports.length, saved = savedSig && savedSig === sigAll();
-    var t = 'Remove all ' + n + ' report' + (n === 1 ? '' : 's') + ', their files and every saved value from this browser?\n\n' +
-      (saved ? 'You saved all of them to a .kylt file in this visit, so you can open it again later.' : 'You have NOT saved all of them to a .kylt file in this visit. Press Cancel, save a .kylt file first, then come back to reset.') +
-      '\n\nThis cannot be undone.';
+    var t = 'Reset data: erase everything this app keeps in this browser?\n\n' +
+      '\u2022 ' + n + ' report' + (n === 1 ? '' : 's') + ' and their files\n\u2022 every saved value and reading report\n\n' +
+      (n === 0 ? 'No reports are stored right now.' : saved ? 'You saved all of them to a .kylt file in this visit, so you can open it again later.' : 'You have NOT saved all of them to a .kylt file in this visit. Press Cancel, save a .kylt file first, then come back to reset.') +
+      '\n\nYour .kylt files on your computer are not touched. This cannot be undone.';
     if (!window.confirm(t)) return;
-    LabBinder.clearAll().then(function () {
+    LabBinder.eraseAll().then(function () {
       state.labs = { reports: [], results: [] }; picked = {}; haveFile = {}; fFrom = ''; fTo = ''; fText = ''; savedSig = ''; staged = []; cur = null;
-      renderList(); msg('All reports, files and values were removed from this browser.');
+      renderList(); msg('Everything this app kept in this browser was erased.');
     });
   }
 
@@ -1016,8 +1015,9 @@
   }
   function initFooter() {
     var el = document.getElementById('lab-ver'); if (!el) return;
-    el.innerHTML = 'Version <strong>' + TOOL_VERSION + '</strong> <span id="lab-ver-state"></span> &middot; <a href="#" id="lab-refresh">Refresh to the latest version</a>';
+    el.innerHTML = 'Version <strong>' + TOOL_VERSION + '</strong> <span id="lab-ver-state"></span> &middot; <a href="#" id="lab-refresh">Refresh to the latest version</a> &middot; <a href="#" id="lab-reset" class="lb-danger">Reset data</a>';
     document.getElementById('lab-refresh').addEventListener('click', function (e) { e.preventDefault(); refreshNow(); });
+    document.getElementById('lab-reset').addEventListener('click', function (e) { e.preventDefault(); resetData(); });
     try {
       fetch('version.txt?t=' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.ok ? r.text() : ''; }).then(function (t) {
         t = String(t).trim().split(/\s+/)[0]; var st = document.getElementById('lab-ver-state'); if (!t || !st) return;
