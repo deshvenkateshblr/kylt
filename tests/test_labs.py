@@ -27,9 +27,15 @@ def open_report(pg, name):
     pg.goto(BASE + 'index.html'); pg.wait_for_selector('#lab-file', state='attached')
     pg.set_input_files('#lab-file', os.path.join(FX, name))
     pg.wait_for_selector('#lab-walk-ok, #lab-go, #lab-save', timeout=20000); pg.wait_for_timeout(500)
+FLAGS = {'n': 0}
+def verify_rows(pg):
+    """a number from a picture that the reader is unsure of has to be confirmed by hand: take the first reading each time"""
+    while pg.locator('[data-vok], [data-dok]').count():
+        pg.locator('[data-vok], [data-dok]').first.click(); pg.wait_for_timeout(120); FLAGS['n'] += 1
 def confirm_all(pg):
     got = []
     while pg.locator('#lab-walk-ok').count():
+        verify_rows(pg)
         got += pg.evaluate(ROWJS)
         pg.click('#lab-tick-btn'); pg.wait_for_timeout(150); pg.click('#lab-walk-ok'); pg.wait_for_timeout(450)
     pg.wait_for_selector('#lab-save'); return got
@@ -440,6 +446,33 @@ with sync_playwright() as p:
     wd = {t['n']: t for t in R['words']['tests']}
     check(all(k in wd and not wd[k]['aside'] for k in ('BACTERIA', 'PROTEIN', 'SUGAR')) and wd['PROTEIN']['u'] == '' and wd['PROTEIN']['r'] == 'ABSENT', 'word results (ABSENT, ABSENI) for tests we do not list are kept as results, with the expected word as the range', str(R['words']['tests']))
     pw.close()
+
+    # ---- a number the reader was unsure of (or read two ways) must be confirmed by hand ----
+    print('Forced check of unsure numbers')
+    cv = b.new_context(viewport={'width': 1300, 'height': 900}); pv = cv.new_page(); pv.on('dialog', lambda d: d.accept())
+    pv.goto(BASE + 'index.html'); pv.wait_for_selector('#lab-file', state='attached')
+    pv.evaluate("""() => { LabOcr.pageItems = async (pg) => {
+      const H = pg.getViewport({ scale: 1 }).height, it = (s, x, y, vf) => ({ str: s, transform: [1, 0, 0, 1, x, H - y], width: s.length * 6, height: 10, conf: 90, vf: vf || null });
+      const px = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==';
+      const rows = [['Test Name', 'Result', 'Unit', 'Bio. Ref. Interval'], ['HAEMOGLOBIN', '77.7', 'gm%', '11.2 - 14.4', { alt: '11.7', conf: 91, crop: px }], ['Total Leucocyte Count', '7.2', 'thou/cumm', '4.0-10.0'], ['Platelet Count', '250', 'thou/cumm', '150 - 410', { alt: '', conf: 62, crop: px }], ['MCV', '88.4', 'fL', '83.0 - 101.0'], ['MCH', '28.4', 'pg', '27.0 - 32.0']];
+      const items = [it('Collection Date : 12/03/2026', 30, 20)]; rows.forEach((r, k) => [30, 230, 330, 450].forEach((x, j) => items.push(it(r[j], x, 60 + k * 22, j === 1 ? r[4] : null))));
+      return { items, conf: 90, low: 0, n: items.length };
+    }; }""")
+    pv.set_input_files('#lab-file', [{'name': 'p.png', 'mimeType': 'image/png', 'buffer': open(os.path.join(FX, 'ocr_part1.png'), 'rb').read()}])
+    pv.wait_for_selector('.lab-vt-row', timeout=60000); pv.wait_for_timeout(500)
+    check(pv.locator('.lab-vfrow').count() == 2 and 'second time' in pv.inner_text('.lab-vfrow >> nth=0') and 'not sure' in pv.inner_text('.lab-vfrow >> nth=1'), 'an unsure or double-read number gets a visible check line with the picture of the number', str(pv.locator('.lab-vfrow').count()))
+    dis = pv.evaluate("() => [...document.querySelectorAll('.lab-vt-row')].map(r => r.querySelector('[data-f=ok]').disabled)")
+    check(dis[0] and not dis[1] and dis[2] and not dis[3], 'those two rows cannot be ticked until checked', str(dis))
+    pv.click('#lab-tick-all'); pv.wait_for_timeout(300)
+    tk = pv.evaluate("() => [...document.querySelectorAll('.lab-vt-row')].map(r => r.querySelector('[data-f=ok]').checked)")
+    check(tk == [False, True, False, True, True] and pv.is_disabled('#lab-walk-ok'), 'Tick all skips them and the page cannot be confirmed while they are unchecked', str(tk))
+    pv.locator('[data-vok]', has_text='11.7').click(); pv.wait_for_timeout(300)
+    v0 = pv.input_value('.lab-vt-row >> nth=0 >> input[data-f=value]'); t0 = pv.is_checked('.lab-vt-row >> nth=0 >> input[data-f=ok]')
+    check(v0 == '11.7' and t0, 'choosing the second reading puts it in the Result box and ticks the row', v0)
+    pv.fill('.lab-vt-row >> nth=2 >> input[data-f=value]', '251'); pv.wait_for_timeout(300)
+    check(pv.is_checked('.lab-vt-row >> nth=2 >> input[data-f=ok]') and pv.locator('.lab-vfrow').count() == 0, 'typing the number yourself also counts as checking it')
+    check(pv.is_enabled('#lab-walk-ok'), 'once every unsure number is checked, the page can be confirmed')
+    cv.close()
 
     # ---- several pictures of one report ----
     print('Several pictures, one report')

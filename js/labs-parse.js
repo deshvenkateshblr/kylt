@@ -152,7 +152,7 @@
   /* ---- text items -> rows of cells ---- */
   function rowsFromItems(items) {
     var its = items.filter(function (i) { return i.str && i.str.trim(); }).map(function (i) {
-      return { t: i.str, x: i.transform[4], y: i.transform[5], w: i.width || 0, h: i.height || Math.abs(i.transform[3]) || 9 };
+      return { t: i.str, x: i.transform[4], y: i.transform[5], w: i.width || 0, h: i.height || Math.abs(i.transform[3]) || 9, vf: i.vf || null };
     });
     if (!its.length) return [];
     var hs = its.map(function (i) { return i.h; }).sort(function (a, b) { return a - b; });
@@ -170,8 +170,8 @@
       r.items.forEach(function (it) {
         var c = cells[cells.length - 1];
         var gap = c ? it.x - c.x2 : 0;
-        if (c && gap < Math.max(med * 0.9, 4)) { c.text += (gap > med * 0.15 ? ' ' : '') + it.t.trim(); c.x2 = it.x + it.w; c.h = Math.max(c.h, it.h); }
-        else cells.push({ text: it.t.trim(), x: it.x, x2: it.x + it.w, h: it.h, y: it.y });
+        if (c && gap < Math.max(med * 0.9, 4)) { c.text += (gap > med * 0.15 ? ' ' : '') + it.t.trim(); c.x2 = it.x + it.w; c.h = Math.max(c.h, it.h); if (it.vf && !c.vf) c.vf = it.vf; }
+        else cells.push({ text: it.t.trim(), x: it.x, x2: it.x + it.w, h: it.h, y: it.y, vf: it.vf || null });
       });
       r.cells = cells; r.h = Math.max.apply(null, cells.map(function (c) { return c.h; }));
     });
@@ -486,6 +486,8 @@
         t.ref = cleanRef(t.ref);
         var mk = String(t.value).match(/^([<>]?\s*-?\d[\d,]*(?:\.\d+)?)\s*([#*\u2191\u2193]+|HH|LL|H|L)$/);
         if (mk && !t.flag) { t.value = mk[1].replace(/\s+/g, ''); t.flag = mk[2]; }
+        var vfc = r.cells.filter(function (c) { return c.vf && String(c.text).replace(/\s*[#*\u2191\u2193]+\s*$/, '').replace(/^[<>]\s*/, '').trim() === String(t.value).replace(/^[<>]\s*/, '').trim(); })[0];
+        if (vfc) t.vf = vfc.vf;
         var why = judge(t, a, line, inNotes);
         if (why) { t.aside = why; asideN++; tests.push(t); return; }          // kept in the list, switched off, with the reason
         if (inNotes && a) inNotes = false;

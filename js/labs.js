@@ -2,7 +2,7 @@
    Stand-alone: needs only data.labs.js, pdf.js, fflate, labs-binder.js, labs-parse.js. The file is read in this browser and is never
    uploaded. The confirmed values and the original files are kept in this browser (IndexedDB) and travel in a .kylt bundle. */
 (function () {
-  var TOOL_VERSION = '0.7.3';
+  var TOOL_VERSION = '0.8.0';
   var state = { labs: { reports: [], results: [] } };
   var main = document.getElementById('main-content');
   var sex = null; // never set: ranges come only from the report itself
@@ -14,9 +14,26 @@
 
   function labs() { state.labs = state.labs || { reports: [], results: [] }; state.labs.reports = state.labs.reports || []; state.labs.results = state.labs.results || []; return state.labs; }
   /* a visible line under a row whose number may have lost its decimal point, with one click per possible reading */
+  /* a number from a picture that the reader was unsure of, or read two ways, must be confirmed by looking at the page: it cannot be ticked until then */
+  function needsCheck(r) {
+    if (!r.on) return false;
+    if (r.vf && !r.vok) return true;
+    return !!(r.doubt && String(r.value) === String(r.doubt) && !r.dok);
+  }
+  function vfRow(r, i) {
+    if (!r.on || !r.vf || r.vok) return '';
+    var v = String(r.value).replace(/\s*[#*]+\s*$/, ''), a = r.vf.alt;
+    return '<tr class="lab-doubtrow lab-vfrow" data-vfor="' + i + '"><td colspan="8"><strong>Check this number against the page.</strong> ' +
+      (a ? 'It was read as “' + esc(v) + '” the first time and “' + esc(a) + '” the second time.' : 'The reader was not sure of it (' + r.vf.conf + '% sure).') +
+      ' Digits such as 1 and 7, 3 and 8, or 0 and 6 are easy to mix up. This is how it looks on the page: <img class="lab-crop" src="' + r.vf.crop + '" alt="the number as printed"> ' +
+      '<button type="button" class="btn secondary lab-fixbtn" data-vok="' + i + '" data-v="' + esc(v) + '">It says ' + esc(v) + '</button>' +
+      (a ? ' <button type="button" class="btn secondary lab-fixbtn" data-vok="' + i + '" data-v="' + esc(a) + '">It says ' + esc(a) + '</button>' : '') +
+      ' or type it in the Result box.</td></tr>';
+  }
   function doubtRow(r, i) {
     if (!r.on || !r.doubt || String(r.value) !== String(r.doubt)) return '';
     var v = String(r.doubt).replace(/\s*[#*]+\s*$/, ''), b = '';
+    b += ' <button type="button" class="btn secondary lab-fixbtn" data-dok="' + i + '">It says ' + esc(v) + '</button>';
     for (var k = 1; k < v.length; k++) { var c = v.slice(0, k) + '.' + v.slice(k); b += ' <button type="button" class="btn secondary lab-fixbtn" data-fix="' + i + '" data-v="' + esc(c) + '">' + esc(c) + '</button>'; }
     return '<tr class="lab-doubtrow" data-dfor="' + i + '"><td colspan="8"><strong>Check this number.</strong> The picture was read as “' + esc(v) + '” but the printed range is ' + esc(r.ref || 'shown') + ', so a decimal point may have been lost. Look at the page, then pick what it says or type it in the Result box:' + b + '</td></tr>';
   }
@@ -363,7 +380,7 @@
     var dom = {};
     tests.forEach(function (t) { if (!t.category && t.analyte) { var tp = LabParse.topicOfAnalyte(t.analyte); if (tp) { (dom[t.page] = dom[t.page] || {})[tp] = ((dom[t.page] || {})[tp] || 0) + 1; } } });
     var main = {}; Object.keys(dom).forEach(function (pg) { var best = '', bn = 0; Object.keys(dom[pg]).forEach(function (k) { if (dom[pg][k] > bn) { bn = dom[pg][k]; best = k; } }); main[pg] = best; });
-    return tests.map(function (t) { return { panel: t.category ? pretty(t.category) : (main[t.page] || ''), method: t.method || '', page: t.page, box: t.box, name: t.name, analyte: t.analyte, value: t.value, unit: t.unit, ref: t.ref, flag: t.flag, status: t.status, band: t.band, on: !t.aside, why: t.aside || '', doubt: t.doubt || '' }; }); }
+    return tests.map(function (t) { return { panel: t.category ? pretty(t.category) : (main[t.page] || ''), method: t.method || '', page: t.page, box: t.box, name: t.name, analyte: t.analyte, value: t.value, unit: t.unit, ref: t.ref, flag: t.flag, status: t.status, band: t.band, on: !t.aside, why: t.aside || '', doubt: t.doubt || '', vf: t.vf || null }; }); }
 
   /* ================= first: what we think this report is ================= */
   var ROLES = [['name', 'Test name'], ['value', 'Result'], ['unit', 'Unit'], ['ref', 'Range']];
@@ -581,14 +598,14 @@
       panels[pn].forEach(function (i) {
         var r = cur.rows[i], iss = r.on ? rowIssues(r) : (r.why ? [r.why] : rowIssues(r));
         html += '<tr class="lab-vt-row' + (r.on ? '' : ' off') + (r.ok && r.on ? ' ok' : '') + (iss.length && !r.ok && r.on ? ' warn' : '') + (i === cur.active ? ' active' : '') + '" data-i="' + i + '">' +
-          '<td class="c-ok"><input type="checkbox" data-f="ok"' + (r.ok ? ' checked' : '') + (r.on ? '' : ' disabled') + ' aria-label="This row matches the page"></td>' +
+          '<td class="c-ok"><input type="checkbox" data-f="ok"' + (r.ok && !needsCheck(r) ? ' checked' : '') + (r.on && !needsCheck(r) ? '' : ' disabled') + ' aria-label="This row matches the page"' + (needsCheck(r) ? ' title="Check the number against the page first"' : '') + '></td>' +
           '<td class="c-name"><input type="text" data-f="name" value="' + esc(r.name) + '" title="' + esc(r.name) + '" list="lab-names" aria-label="Test name">' + (iss.length ? '<span class="lab-warn" data-warn title="' + esc(iss.join(' ')) + '">&#9888;</span>' : '<span class="lab-warn" data-warn></span>') + '</td>' +
           '<td class="c-val"><input type="text" data-f="value" value="' + esc(r.value) + '" inputmode="decimal" aria-label="Result"></td>' +
           '<td class="c-unit"><input type="text" data-f="unit" value="' + esc(r.unit) + '" aria-label="Unit"></td>' +
           '<td class="c-ref"><input type="text" data-f="ref" value="' + esc(r.ref) + '" aria-label="Range printed on the report"></td>' +
           '<td class="c-met"><input type="text" data-f="method" value="' + esc(r.method || '') + '" title="' + esc(r.method || '') + '" aria-label="Method" placeholder="-"></td>' +
           '<td class="c-st" data-st>' + tbadge(r) + '</td>' +
-          '<td class="c-x"><button type="button" class="lab-x" data-drop="' + i + '" aria-label="' + (r.on ? 'Remove this row' : 'Restore this row') + '" title="' + (r.on ? 'Remove this row' : 'Restore') + '">' + (r.on ? '&times;' : '&#8634;') + '</button></td></tr>' + doubtRow(r, i);
+          '<td class="c-x"><button type="button" class="lab-x" data-drop="' + i + '" aria-label="' + (r.on ? 'Remove this row' : 'Restore this row') + '" title="' + (r.on ? 'Remove this row' : 'Restore') + '">' + (r.on ? '&times;' : '&#8634;') + '</button></td></tr>' + vfRow(r, i) + doubtRow(r, i);
       });
     });
     if (!idx.length) html += '<tr><td colspan="8" class="lab-fine">Nothing was read from this page. Add the values you can see, or skip the page.</td></tr>';
@@ -613,22 +630,28 @@
       focusRow(nx, false);
       var el = host.querySelector('.lab-vt-row[data-i="' + nx + '"]'); if (el) if (el) { var lp = document.getElementById('lab-walk-left'), er = el.getBoundingClientRect(), lr = lp.getBoundingClientRect(); if (er.top < lr.top + 40) lp.scrollTop -= (lr.top + 40 - er.top); else if (er.bottom > lr.bottom - 20) lp.scrollTop += (er.bottom - lr.bottom + 20); }
     }
-    function tickAll(v) { activeRows(n).forEach(function (i) { if (cur.rows[i].on) cur.rows[i].ok = v; }); paintWalk(); }
+    function tickAll(v) { activeRows(n).forEach(function (i) { if (cur.rows[i].on) cur.rows[i].ok = v && !needsCheck(cur.rows[i]); }); paintWalk(); }
     host.querySelectorAll('.lab-vt-row').forEach(function (row) {
       var i = +row.getAttribute('data-i');
       row.addEventListener('input', function (e) {
         var f = e.target.getAttribute('data-f'); if (!f) return; var r = cur.rows[i];
         if (f === 'ok') { r.ok = e.target.checked; row.classList.toggle('ok', r.ok); row.classList.toggle('warn', !r.ok && rowIssues(r).length > 0); recount(); if (r.ok) stepNext(i); return; }
-        r[f] = e.target.value; r.ok = true; delete cur.walk.ok[n];
+        r[f] = e.target.value; if (f === 'value') r.vok = true; r.ok = !needsCheck(r); delete cur.walk.ok[n];
         if (f === 'name') { var a = LabParse.matchAnalyte(r.name); r.analyte = a ? a.key : ''; if (a && !r.unit) r.unit = a.unit; if (a && !r.panel) r.panel = LabParse.topicOfAnalyte(a.key); }
         var st = stat(r); r.status = st.status; r.band = st.band;
         if (f === 'value') { var dn = row.nextElementSibling; if (dn && dn.classList.contains('lab-doubtrow') && String(r.value) !== String(r.doubt)) dn.remove(); }
         var iss = rowIssues(r); row.querySelector('[data-st]').innerHTML = tbadge(r); var wn = row.querySelector('[data-warn]'); wn.innerHTML = iss.length ? '&#9888;' : ''; wn.title = iss.join(' ');
-        row.querySelector('[data-f=ok]').checked = true; row.classList.add('ok'); row.classList.remove('warn'); recount();
+        if (f === 'value') { var nxr = row.nextElementSibling; while (nxr && nxr.classList.contains('lab-doubtrow')) { var dd = nxr; nxr = nxr.nextElementSibling; dd.remove(); } }
+        var okc = row.querySelector('[data-f=ok]'); okc.disabled = needsCheck(r); okc.checked = r.ok; row.classList.toggle('ok', r.ok); row.classList.remove('warn'); recount();
       });
-      row.addEventListener('keydown', function (e) { if (e.key === 'Enter' && e.target.tagName === 'INPUT' && e.target.type === 'text') { e.preventDefault(); var r = cur.rows[i]; r.ok = true; var cb = row.querySelector('[data-f=ok]'); cb.checked = true; row.classList.add('ok'); row.classList.remove('warn'); recount(); stepNext(i); } });
+      row.addEventListener('keydown', function (e) { if (e.key === 'Enter' && e.target.tagName === 'INPUT' && e.target.type === 'text') { e.preventDefault(); var r = cur.rows[i]; if (needsCheck(r)) return; r.ok = true; var cb = row.querySelector('[data-f=ok]'); cb.checked = true; row.classList.add('ok'); row.classList.remove('warn'); recount(); stepNext(i); } });
       row.addEventListener('click', function (e) { if (e.target.tagName === 'BUTTON') return; if (e.target.tagName === 'INPUT') { if (e.target.getAttribute('data-f') !== 'ok') focusRow(i, false); return; } focusRow(i, true); });
     });
+    host.querySelectorAll('[data-vok]').forEach(function (b) { b.addEventListener('click', function () {
+      var i = +b.getAttribute('data-vok'), r = cur.rows[i], v = b.getAttribute('data-v'), had = /\s*[#*]+\s*$/.exec(String(r.value)); r.value = v + (had ? ' ' + had[0].trim() : ''); r.vok = true; r.ok = true;
+      var st = stat(r); r.status = st.status; r.band = st.band; paintWalk();
+    }); });
+    host.querySelectorAll('[data-dok]').forEach(function (b) { b.addEventListener('click', function () { var r = cur.rows[+b.getAttribute('data-dok')]; r.dok = true; r.ok = true; paintWalk(); }); });
     host.querySelectorAll('[data-fix]').forEach(function (b) { b.addEventListener('click', function () {
       var i = +b.getAttribute('data-fix'), row = host.querySelector('.lab-vt-row[data-i="' + i + '"]'), inp = row && row.querySelector('input[data-f=value]');
       if (!inp) return; inp.value = b.getAttribute('data-v'); inp.dispatchEvent(new Event('input', { bubbles: true })); focusRow(i, false);
@@ -637,7 +660,7 @@
     host.querySelectorAll('[data-pgroup]').forEach(function (inp) { inp.addEventListener('change', function () {
       panels[pord[+inp.getAttribute('data-pgroup')]].forEach(function (i) { cur.rows[i].panel = inp.value.trim().slice(0, 40); }); paintWalk();
     }); });
-    host.querySelectorAll('[data-tickpanel]').forEach(function (b) { b.addEventListener('click', function () { panels[pord[+b.getAttribute('data-tickpanel')]].forEach(function (i) { if (cur.rows[i].on) cur.rows[i].ok = true; }); paintWalk(); }); });
+    host.querySelectorAll('[data-tickpanel]').forEach(function (b) { b.addEventListener('click', function () { panels[pord[+b.getAttribute('data-tickpanel')]].forEach(function (i) { if (cur.rows[i].on && !needsCheck(cur.rows[i])) cur.rows[i].ok = true; }); paintWalk(); }); });
     document.getElementById('lab-tick-all').addEventListener('change', function (e) { tickAll(e.target.checked); });
     document.getElementById('lab-tick-btn').addEventListener('click', function () { tickAll(true); });
     document.getElementById('lab-add-row').addEventListener('click', function () { cur.rows.push({ panel: pord.length && pord[pord.length - 1] !== 'No panel' ? pord[pord.length - 1] : '', method: '', page: n, box: null, name: '', analyte: '', value: '', unit: '', ref: '', flag: '', status: '', band: '', on: true, ok: false }); paintWalk(); });
@@ -854,6 +877,7 @@
     if (!A.date.g) A.dl = dateLines();
     var oc = (cur.pages || []).filter(function (q) { return q.ocr; });
     if (oc.length) { var ow = 0, os = 0, ol = 0; oc.forEach(function (q) { ow += q.ocr.words; os += q.ocr.conf * q.ocr.words; ol += q.ocr.low; }); A.ocr = { n: oc.length, conf: ow ? Math.round(os / ow) : 0, low: ol, words: ow }; }
+    var vfN = 0, vfC = 0; cur.rows.forEach(function (r) { if (r.vf) { vfN++; if (r.o && String(r.o.value || '').replace(/\s+/g, ' ').trim() !== String(r.value || '').replace(/\s+/g, ' ').trim()) vfC++; } }); if (vfN) A.vf = { n: vfN, c: vfC };
     if (cur.fromImage) A.img = true;
     if (cur.ocrFailed) A.ocrFail = true;
     var c0 = f.cols || {}, c1 = cur.cols || {};
@@ -903,6 +927,7 @@
     out.push('SUMMARY');
     out.push('File: ' + (A.kind === 'pdf' ? (A.img ? 'picture' : 'PDF, ' + A.npages + ' page' + (A.npages === 1 ? '' : 's')) : A.kind === 'image' ? 'photo (no text to read)' : 'typed by hand'));
     if (A.ocr) out.push('Text came from a picture (OCR) on ' + A.ocr.n + ' page' + (A.ocr.n === 1 ? '' : 's') + ': average confidence ' + A.ocr.conf + '%, ' + A.ocr.low + ' of ' + A.ocr.words + ' words under 60%.');
+    if (A.vf) out.push('Numbers from the picture that the reader was unsure of or read two ways: ' + A.vf.n + '; you changed ' + A.vf.c + ' of them.');
     if (A.ocrFail) out.push('The OCR tool did not start on this device, so a picture could not be read.');
     var same = function (x, y) { return String(x || '').trim().toLowerCase() === String(y || '').trim().toLowerCase(); };
     var meta = function (label, g, f) { return label + ': ' + (same(g, f) ? (g ? 'read correctly' : 'not found, and none entered') + (full && g ? ' (' + g + ')' : '') : g ? 'read as ' + (full ? q(g) : 'something else') + ', you changed it' + (full ? ' to ' + q(f) : '') : 'not found, you entered it'); };

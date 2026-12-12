@@ -44,3 +44,7 @@ Nothing is interpreted beyond what the report says. A value gets a status only w
 ## Scans and pictures: spelling and layout
 
 On pages read by OCR a test name is also matched with T, I, L and 1 treated alike (and O/0, S/5, B/8), so `IOIAL`, `TYMPHOCYTES` and `VOTUME` still find their tests; the printed name is left as read. A name wrapped over two lines (open bracket, then the closing line) is joined. A short plain name with a result printed as a word (ABSENT, PRESENT, TRACE, Pale Yellow...) is kept as a result even for tests that are not on the known list; the expected word goes in the range column. A number with a mark stuck to it (`25.84 #`) is still a number, so such a page is not skipped. The reading report lists every page that was not read as results, with the reason and how many lines had a number and a unit or range.
+
+## Unsure numbers must be confirmed
+
+On pages read by OCR every number that could be a result is read a second time from an enlarged crop of the picture. If the two readings differ, or the first was not sure, the row shows the number as it looks on the page, both readings as buttons (plus the option to type it), and cannot be ticked until the person picks or types: 1 and 7, 3 and 8, 0 and 6 are easy to mix up even when the page is clear. Tick all skips those rows. The reading report counts them and how many you changed.

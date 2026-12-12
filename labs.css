@@ -221,3 +221,5 @@ input, select, textarea, button { font-family: inherit; }
 .lab-doubtrow td { background: #fff4e0; border-left: 3px solid #d9822b; padding: 8px 12px; font-size: 13px; }
 .lab-fixbtn { padding: 4px 10px; margin: 2px 4px 2px 0; font-size: 13px; }
 .lb-foot .lb-danger { color: #a32121; }
+.lab-crop { display: inline-block; vertical-align: middle; max-height: 44px; border: 1px solid #d9822b; background: #fff; margin: 2px 6px; }
+.lab-vfrow td { border-left-color: #b3261e; background: #fdeceb; }

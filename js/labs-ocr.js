@@ -92,6 +92,40 @@
     return p.then(function () {}, function () {});
   }
 
+  /* Every number that could be a result is read a second time from an enlarged crop of the picture (digits and point only). If the two
+     readings differ, or the first was not sure, the word is marked for checking: the person must look at it and confirm it (1 and 7, 3 and 8,
+     0 and 6 are easy to mix up, even when the page is perfectly clear to the eye). Nothing is changed here; the first reading is kept. */
+  function verifyNumbers(ws, prep) {
+    var core = function (x) { return String(x.text || '').trim().replace(/[#*]+$/, '').trim(); };
+    var todo = ws.filter(function (x) {
+      if (!/^[<>]?\d{1,6}(?:[.,]\d{1,4})?$/.test(core(x))) return false;
+      var h = x.bbox.y1 - x.bbox.y0, bl = x.baseline && x.baseline.has_baseline ? x.baseline.y1 : x.bbox.y1;
+      return !ws.some(function (o) { // the end of a range ("11.2 - 14.4") is not a result
+        if (o === x || !/^(-|\u2013|\u2014|to)$/i.test(String(o.text || '').trim())) return false;
+        var ob = o.baseline && o.baseline.has_baseline ? o.baseline.y1 : o.bbox.y1; if (Math.abs(ob - bl) >= h * 0.6) return false;
+        return Math.abs(o.bbox.x0 - x.bbox.x1) < h * 3 || Math.abs(x.bbox.x0 - o.bbox.x1) < h * 3;
+      });
+    });
+    if (!todo.length) return Promise.resolve();
+    var p = getDigitWorker();
+    todo.forEach(function (x) {
+      p = p.then(function (w) {
+        var b = x.bbox, k = 4, pad = 14, cw = (b.x1 - b.x0 + pad * 2) * k, ch = (b.y1 - b.y0 + pad * 2) * k, cv = document.createElement('canvas');
+        cv.width = cw + 80; cv.height = ch + 80; var cx = cv.getContext('2d'); cx.fillStyle = '#fff'; cx.fillRect(0, 0, cv.width, cv.height);
+        cx.imageSmoothingQuality = 'high'; cx.drawImage(prep, b.x0 - pad, b.y0 - pad, b.x1 - b.x0 + pad * 2, b.y1 - b.y0 + pad * 2, 40, 40, cw, ch);
+        return w.recognize(cv).then(function (r) {
+          var t2 = String(r.data.text || '').replace(/\s+/g, '').replace(/,/g, '.'), c1 = core(x).replace(/[<>]/g, '').replace(/,/g, '.'), alt = /^\d+(?:\.\d+)?$/.test(t2) && t2 !== c1 ? t2 : '';
+          if (alt || x.confidence < 80) {
+            var sm = document.createElement('canvas'), sc = 2; sm.width = Math.round((b.x1 - b.x0 + 24) * sc); sm.height = Math.round((b.y1 - b.y0 + 24) * sc);
+            sm.getContext('2d').drawImage(prep, b.x0 - 12, b.y0 - 12, b.x1 - b.x0 + 24, b.y1 - b.y0 + 24, 0, 0, sm.width, sm.height);
+            x.vf = { alt: alt, conf: Math.round(x.confidence), crop: sm.toDataURL('image/png') };
+          }
+        }).then(function () { return w; });
+      });
+    });
+    return p.then(function () {}, function () {});
+  }
+
   /* the tilt of the text, from the baselines Tesseract found: the middle of many slopes, so a few odd words do not matter */
   function slopeOf(ws) {
     var v = [];
@@ -112,7 +146,7 @@
         return getWorker().then(function (w) {
           onLog = function (m) { if (onProgress && m && m.status === 'recognizing text') onProgress(m.progress || 0); };
           return w.recognize(prep, {}, { blocks: true });
-        }).then(function (res) { var ws = wordsOf(res.data); return recheck(ws, prep).then(function () { return { ws: ws, prep: prep, pw: pw, ph: ph }; }); });
+        }).then(function (res) { var ws = wordsOf(res.data); return recheck(ws, prep).then(function () { return verifyNumbers(ws, prep); }).then(function () { return { ws: ws, prep: prep, pw: pw, ph: ph }; }); });
       });
     }
     var run = chain.then(pass).then(function (r) {
@@ -127,7 +161,7 @@
         if (r.slope) bl -= r.slope * ((b.x0 + b.x1) / 2 - mid); /* a scan that cannot be redrawn level: row positions are levelled instead */
         n++; sum += w.confidence; if (w.confidence < 60) low++;
         /* the printed baseline groups words of one row far better than the box bottom, which drops for g, y, p and brackets */
-        items.push({ str: t, transform: [1, 0, 0, 1, b.x0 * sx, r.ph - bl * sy], width: (b.x1 - b.x0) * sx, height: (b.y1 - b.y0) * sy, conf: w.confidence });
+        items.push({ str: t, transform: [1, 0, 0, 1, b.x0 * sx, r.ph - bl * sy], width: (b.x1 - b.x0) * sx, height: (b.y1 - b.y0) * sy, conf: w.confidence, vf: w.vf || null });
       });
       return { items: items, conf: n ? Math.round(sum / n) : 0, low: low, n: n };
     });
