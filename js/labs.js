@@ -2,7 +2,7 @@
    Stand-alone: needs only data.labs.js, pdf.js, fflate, labs-binder.js, labs-parse.js. The file is read in this browser and is never
    uploaded. The confirmed values and the original files are kept in this browser (IndexedDB) and travel in a .kylt bundle. */
 (function () {
-  var TOOL_VERSION = '0.7.0';
+  var TOOL_VERSION = '0.7.1';
   var state = { labs: { reports: [], results: [] } };
   var main = document.getElementById('main-content');
   var sex = null; // never set: ranges come only from the report itself
@@ -13,6 +13,13 @@
   var cur = null;   // report being reviewed: { rows, meta, pdf, page, scale, kind, imgUrl }
 
   function labs() { state.labs = state.labs || { reports: [], results: [] }; state.labs.reports = state.labs.reports || []; state.labs.results = state.labs.results || []; return state.labs; }
+  /* a visible line under a row whose number may have lost its decimal point, with one click per possible reading */
+  function doubtRow(r, i) {
+    if (!r.on || !r.doubt || String(r.value) !== String(r.doubt)) return '';
+    var v = String(r.doubt).replace(/\s*[#*]+\s*$/, ''), b = '';
+    for (var k = 1; k < v.length; k++) { var c = v.slice(0, k) + '.' + v.slice(k); b += ' <button type="button" class="btn secondary lab-fixbtn" data-fix="' + i + '" data-v="' + esc(c) + '">' + esc(c) + '</button>'; }
+    return '<tr class="lab-doubtrow" data-dfor="' + i + '"><td colspan="8"><strong>Check this number.</strong> The picture was read as “' + esc(v) + '” but the printed range is ' + esc(r.ref || 'shown') + ', so a decimal point may have been lost. Look at the page, then pick what it says or type it in the Result box:' + b + '</td></tr>';
+  }
   function stat(r) { return LabParse.statusFor(r.value, r.ref, rsex(), r.flag); }
   /* what the person has saved to a .kylt file during this visit: used to warn before Reset data */
   var savedSig = '';
@@ -582,7 +589,7 @@
           '<td class="c-ref"><input type="text" data-f="ref" value="' + esc(r.ref) + '" aria-label="Range printed on the report"></td>' +
           '<td class="c-met"><input type="text" data-f="method" value="' + esc(r.method || '') + '" title="' + esc(r.method || '') + '" aria-label="Method" placeholder="-"></td>' +
           '<td class="c-st" data-st>' + tbadge(r) + '</td>' +
-          '<td class="c-x"><button type="button" class="lab-x" data-drop="' + i + '" aria-label="' + (r.on ? 'Remove this row' : 'Restore this row') + '" title="' + (r.on ? 'Remove this row' : 'Restore') + '">' + (r.on ? '&times;' : '&#8634;') + '</button></td></tr>';
+          '<td class="c-x"><button type="button" class="lab-x" data-drop="' + i + '" aria-label="' + (r.on ? 'Remove this row' : 'Restore this row') + '" title="' + (r.on ? 'Remove this row' : 'Restore') + '">' + (r.on ? '&times;' : '&#8634;') + '</button></td></tr>' + doubtRow(r, i);
       });
     });
     if (!idx.length) html += '<tr><td colspan="8" class="lab-fine">Nothing was read from this page. Add the values you can see, or skip the page.</td></tr>';
@@ -616,12 +623,17 @@
         r[f] = e.target.value; r.ok = true; delete cur.walk.ok[n];
         if (f === 'name') { var a = LabParse.matchAnalyte(r.name); r.analyte = a ? a.key : ''; if (a && !r.unit) r.unit = a.unit; if (a && !r.panel) r.panel = LabParse.topicOfAnalyte(a.key); }
         var st = stat(r); r.status = st.status; r.band = st.band;
+        if (f === 'value') { var dn = row.nextElementSibling; if (dn && dn.classList.contains('lab-doubtrow') && String(r.value) !== String(r.doubt)) dn.remove(); }
         var iss = rowIssues(r); row.querySelector('[data-st]').innerHTML = tbadge(r); var wn = row.querySelector('[data-warn]'); wn.innerHTML = iss.length ? '&#9888;' : ''; wn.title = iss.join(' ');
         row.querySelector('[data-f=ok]').checked = true; row.classList.add('ok'); row.classList.remove('warn'); recount();
       });
       row.addEventListener('keydown', function (e) { if (e.key === 'Enter' && e.target.tagName === 'INPUT' && e.target.type === 'text') { e.preventDefault(); var r = cur.rows[i]; r.ok = true; var cb = row.querySelector('[data-f=ok]'); cb.checked = true; row.classList.add('ok'); row.classList.remove('warn'); recount(); stepNext(i); } });
       row.addEventListener('click', function (e) { if (e.target.tagName === 'BUTTON') return; if (e.target.tagName === 'INPUT') { if (e.target.getAttribute('data-f') !== 'ok') focusRow(i, false); return; } focusRow(i, true); });
     });
+    host.querySelectorAll('[data-fix]').forEach(function (b) { b.addEventListener('click', function () {
+      var i = +b.getAttribute('data-fix'), row = host.querySelector('.lab-vt-row[data-i="' + i + '"]'), inp = row && row.querySelector('input[data-f=value]');
+      if (!inp) return; inp.value = b.getAttribute('data-v'); inp.dispatchEvent(new Event('input', { bubbles: true })); focusRow(i, false);
+    }); });
     host.querySelectorAll('[data-drop]').forEach(function (b) { b.addEventListener('click', function () { var r = cur.rows[+b.getAttribute('data-drop')]; r.on = !r.on; if (!r.on) r.ok = false; paintWalk(); }); });
     host.querySelectorAll('[data-pgroup]').forEach(function (inp) { inp.addEventListener('change', function () {
       panels[pord[+inp.getAttribute('data-pgroup')]].forEach(function (i) { cur.rows[i].panel = inp.value.trim().slice(0, 40); }); paintWalk();

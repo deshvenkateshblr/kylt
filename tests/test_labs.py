@@ -390,6 +390,25 @@ with sync_playwright() as p:
     check(ms == ['high', 'high', 'low', 'low', 'abnormal', 'abnormal', 'high', '', ''], 'the status is only the mark the report prints (H, L, arrows, # or *); a number far outside the printed range gets nothing by itself', str(ms))
     pd.close()
 
+    # ---- a doubtful number is shown on the page with one click per reading, and can be typed over ----
+    print('Correcting a doubtful number')
+    cd = b.new_context(viewport={'width': 1300, 'height': 900}); pq = cd.new_page(); pq.on('dialog', lambda d: d.accept())
+    pq.goto(BASE + 'index.html'); pq.wait_for_selector('#lab-file', state='attached')
+    pq.evaluate("""() => { LabOcr.pageItems = async (pg) => {
+      const H = pg.getViewport({ scale: 1 }).height, it = (s, x, y) => ({ str: s, transform: [1, 0, 0, 1, x, H - y], width: s.length * 6, height: 10, conf: 90 });
+      const rows = [['Test Name', 'Result', 'Unit', 'Bio. Ref. Interval'], ['Haemoglobin', '13.5', 'g/dL', '13.0 - 17.0'], ['RBC Count', '457', 'million/cu.mm', '3.80 - 4.80'], ['Total Leucocyte Count', '7.2', 'thou/cumm', '4.0-10.0'], ['Platelet Count', '250', 'thou/cumm', '150 - 410'], ['MCV', '88.4', 'fL', '83.0 - 101.0']];
+      const items = [it('Collection Date : 12/03/2026', 30, 20)]; rows.forEach((r, k) => [30, 230, 330, 450].forEach((x, j) => items.push(it(r[j], x, 60 + k * 22))));
+      return { items, conf: 90, low: 0, n: items.length };
+    }; }""")
+    pq.set_input_files('#lab-file', [{'name': 'p.png', 'mimeType': 'image/png', 'buffer': open(os.path.join(FX, 'ocr_part1.png'), 'rb').read()}])
+    pq.wait_for_selector('.lab-vt-row', timeout=60000); pq.wait_for_timeout(500)
+    check(pq.locator('.lab-doubtrow').count() == 1 and 'Check this number' in pq.inner_text('.lab-doubtrow') and '4.57' in pq.inner_text('.lab-doubtrow'), 'a doubtful number shows a visible line under its row with the possible readings (not only a tooltip)', pq.inner_text('.lab-doubtrow') if pq.locator('.lab-doubtrow').count() else 'none')
+    before = pq.inner_text('.lab-vt-row:has(.lab-fixbtn) >> nth=0') if False else ''
+    pq.locator('.lab-fixbtn', has_text='4.57').click(); pq.wait_for_timeout(300)
+    vals = pq.evaluate("() => [...document.querySelectorAll('.lab-vt-row')].map(r => r.querySelector('[data-f=name]').value + '=' + r.querySelector('[data-f=value]').value)")
+    check('RBC Count=4.57' in vals and pq.locator('.lab-doubtrow').count() == 0, 'one click puts the chosen reading in the Result box and clears the hint', str(vals))
+    cd.close()
+
     # ---- several pictures of one report ----
     print('Several pictures, one report')
     cm = b.new_context(viewport={'width': 1200, 'height': 900}); pm = cm.new_page(); merrs = []; pm.on('pageerror', lambda e: merrs.append(str(e))); pm.on('dialog', lambda d: d.accept())

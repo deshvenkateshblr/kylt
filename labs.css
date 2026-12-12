@@ -169,7 +169,7 @@ input, select, textarea, button { font-family: inherit; }
 .lab-vt th { text-align: left; font: 10px var(--mono); letter-spacing: .06em; text-transform: uppercase; color: var(--muted); padding: 6px 5px; border-bottom: 1px solid var(--ink); background: #f2f5ee; position: sticky; top: 0; z-index: 1; }
 .lab-vt td { padding: 2px 3px; border-bottom: 1px solid var(--line); vertical-align: middle; }
 .lab-vt .c-ok { width: 28px; text-align: center; } .lab-vt .c-x { width: 26px; text-align: center; }
-.lab-vt .c-name { width: 27%; position: relative; } .lab-vt .c-val { width: 10%; } .lab-vt .c-unit { width: 11%; } .lab-vt .c-ref { width: 20%; } .lab-vt .c-met { width: 13%; } .lab-vt .c-st { width: 11%; }
+.lab-vt .c-name { width: 27%; position: relative; } .lab-vt .c-val { width: 12%; min-width: 74px; } .lab-vt .c-unit { width: 11%; } .lab-vt .c-ref { width: 20%; } .lab-vt .c-met { width: 13%; } .lab-vt .c-st { width: 11%; }
 .lab-vt input[type="text"] { width: 100%; font: 13px var(--sans); padding: 5px 5px; border: 1px solid transparent; background: transparent; min-width: 0; }
 .lab-vt input[type="text"]:hover { border-color: var(--line); } .lab-vt input[type="text"]:focus { border-color: var(--teal); background: #fff; outline: none; }
 .lab-vt input[type="checkbox"] { width: 17px; height: 17px; accent-color: var(--teal); }
@@ -218,3 +218,5 @@ input, select, textarea, button { font-family: inherit; }
 .btn.danger { background: #fff; color: #a32121; border: 1px solid #a32121; }
 .btn.danger:hover { background: #a32121; color: #fff; }
 .lab-linklabel { color: var(--teal); text-decoration: underline; cursor: pointer; font-weight: 600; }
+.lab-doubtrow td { background: #fff4e0; border-left: 3px solid #d9822b; padding: 8px 12px; font-size: 13px; }
+.lab-fixbtn { padding: 4px 10px; margin: 2px 4px 2px 0; font-size: 13px; }
