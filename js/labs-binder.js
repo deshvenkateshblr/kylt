@@ -36,12 +36,12 @@
     var tests = (names && names.tests || []).slice(0, 3).map(safe).filter(Boolean).join('+');
     return [rep.date || 'undated', safe(rep.lab), tests, rep.id].filter(Boolean).join('_') + '.' + ext;
   }
-  function csv(reports, results) {
+  function csv(reports, results, pins) {
     var byR = {}; reports.forEach(function (r) { byR[r.id] = r; });
-    var q = function (v) { v = String(v == null ? '' : v); return /[",\n]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v; };
-    var lines = ['date,lab,panel,test,value,unit,printed range,method,status'];
+    var q = function (v) { v = String(v == null ? '' : v); if (/^[=+@\t\r]|^-(?!\d)/.test(v)) v = "'" + v; /* a spreadsheet must not run text as a formula */ return /[",\n\r]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v; };
+    var lines = ['date,lab,panel,test,value,unit,printed range,method,status' + (pins ? ',pinned' : '')];
     results.slice().sort(function (a, b) { return (a.d || '').localeCompare(b.d || '') || (a.n || '').localeCompare(b.n || ''); }).forEach(function (x) {
-      var r = byR[x.r] || {}; lines.push([x.d, r.lab, x.p, x.n, x.v, x.u, x.f, x.m, x.s].map(q).join(','));
+      var r = byR[x.r] || {}; lines.push([x.d, r.lab, x.p, x.n, x.v, x.u, x.f, x.m, x.s].concat(pins ? [pins.indexOf(x.k) >= 0 ? 'yes' : ''] : []).map(q).join(','));
     });
     return lines.join('\n');
   }
@@ -117,5 +117,5 @@
       } catch (e) { res(); }
     });
   }
-  root.LabBinder = { eraseAll: eraseAll, saveMeta: saveMeta, loadMeta: loadMeta, put: put, get: get, del: del, keys: keys, buildZip: buildZip, indexRows: indexRows, readKylt: readKylt, fileName: fileName };
+  root.LabBinder = { eraseAll: eraseAll, saveMeta: saveMeta, loadMeta: loadMeta, put: put, get: get, del: del, keys: keys, buildZip: buildZip, csv: csv, indexRows: indexRows, readKylt: readKylt, fileName: fileName };
 })(window);

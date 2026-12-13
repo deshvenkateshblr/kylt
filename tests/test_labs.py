@@ -505,6 +505,10 @@ with sync_playwright() as p:
     check(pt.evaluate("() => document.getElementById('lab-moved').open"), 'starring a test keeps the list open')
     pt.reload(); pt.wait_for_selector('#lab-pinned', timeout=8000)
     check('CA-125' in pt.inner_text('#lab-pinned'), 'the pin is remembered')
+    with pt.expect_download() as dl: pt.click('#lab-csv')
+    txt = open(dl.value.path(), encoding='utf-8-sig').read().split('\n')
+    check(txt[0].endswith('status,pinned') and len(txt) == 5 and any(l.startswith('2026-10-22') and 'CA-125,38,U/mL,0-35' in l and l.endswith(',yes') for l in txt), 'Export values gives a CSV with one row per value, as stored, and the pinned flag', str(txt[:2]))
+    check(dl.value.suggested_filename == 'lab-values-2026-10-22.csv', 'the CSV is named from the newest date')
     ct.close()
     # ---- Reset data ----
     print('Reset data')

@@ -2,7 +2,7 @@
    Stand-alone: needs only data.labs.js, pdf.js, fflate, labs-binder.js, labs-parse.js. The file is read in this browser and is never
    uploaded. The confirmed values and the original files are kept in this browser (IndexedDB) and travel in a .kylt bundle. */
 (function () {
-  var TOOL_VERSION = '0.9.2';
+  var TOOL_VERSION = '0.9.3';
   var state = { labs: { reports: [], results: [] } };
   var main = document.getElementById('main-content');
   var sex = null; // never set: ranges come only from the report itself
@@ -113,7 +113,7 @@
       '<div id="lab-keep-list"></div><p id="lab-keep-msg" class="lab-msg" role="status"></p>' +
       '</div>' +
       '<p id="lab-msg" class="lab-msg" role="status"></p>' +
-      (have ? '<h2 class="lab-group lab-step2"><span class="lab-num">3</span> Your reports</h2><div id="lab-binder"></div>' : '');
+      (have ? '<h2 class="lab-group lab-step2"><span class="lab-num">3</span> Your reports</h2><p class="lab-fine" style="margin:0 0 10px"><button type="button" class="btn" id="lab-csv">Export all values (CSV)</button> One row per value, as printed, with the report\'s own mark. Opens in Excel or Sheets.</p><div id="lab-binder"></div>' : '');
     if (!res.length && !labs().reports.length) {
       html += '<p class="lede" style="color:var(--muted);">No lab results saved yet.</p>';
     } else {
@@ -149,6 +149,13 @@
       html += '<p class="lab-fine">General information, not medical advice. Ranges are the ones printed on your own report. A doctor reads results with your history.</p>';
     }
     main.innerHTML = html;
+    var cb = document.getElementById('lab-csv');
+    if (cb) cb.addEventListener('click', function () {
+      var L = labs(), text = LabBinder.csv(L.reports, L.results, pinsOf()), ds = L.results.map(function (x) { return x.d; }).filter(Boolean).sort();
+      var a = document.createElement('a'), u = URL.createObjectURL(new Blob(['\ufeff' + text], { type: 'text/csv;charset=utf-8' }));
+      a.href = u; a.download = 'lab-values-' + (ds.length ? ds[ds.length - 1] : 'undated') + '.csv'; document.body.appendChild(a); a.click(); a.remove();
+      setTimeout(function () { URL.revokeObjectURL(u); }, 4000); msg('Exported ' + L.results.length + ' values to ' + a.download + '.');
+    });
     Array.prototype.forEach.call(main.querySelectorAll('[data-pin]'), function (b) { b.addEventListener('click', function () { var k = b.getAttribute('data-pin'), p = pinsOf(), i = p.indexOf(k); if (i >= 0) p.splice(i, 1); else p.push(k); persist();
       var y = window.scrollY, was = ['lab-moved', 'lab-unmarked'].filter(function (id) { var d = document.getElementById(id); return d && d.open; });
       renderList();
