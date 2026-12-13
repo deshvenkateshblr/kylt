@@ -502,6 +502,7 @@ with sync_playwright() as p:
     check('2 Sep 2026' in pt.inner_text('#lab-flagged'), 'each listed test shows its numbers by date')
     pt.locator('#lab-moved summary').click(); pt.locator('#lab-moved [data-pin]').first.click(); pt.wait_for_timeout(400)
     check(pt.locator('#lab-pinned').count() == 1 and 'CA-125' in pt.inner_text('#lab-pinned') and 'up from 30' in pt.inner_text('#lab-pinned'), 'pinning a test puts it at the top, whatever the marks, with its change')
+    check(pt.evaluate("() => document.getElementById('lab-moved').open"), 'starring a test keeps the list open')
     pt.reload(); pt.wait_for_selector('#lab-pinned', timeout=8000)
     check('CA-125' in pt.inner_text('#lab-pinned'), 'the pin is remembered')
     ct.close()

@@ -2,7 +2,7 @@
    Stand-alone: needs only data.labs.js, pdf.js, fflate, labs-binder.js, labs-parse.js. The file is read in this browser and is never
    uploaded. The confirmed values and the original files are kept in this browser (IndexedDB) and travel in a .kylt bundle. */
 (function () {
-  var TOOL_VERSION = '0.9.0';
+  var TOOL_VERSION = '0.9.1';
   var state = { labs: { reports: [], results: [] } };
   var main = document.getElementById('main-content');
   var sex = null; // never set: ranges come only from the report itself
@@ -140,7 +140,11 @@
       html += '<p class="lab-fine">General information, not medical advice. Ranges are the ones printed on your own report. A doctor reads results with your history.</p>';
     }
     main.innerHTML = html;
-    Array.prototype.forEach.call(main.querySelectorAll('[data-pin]'), function (b) { b.addEventListener('click', function () { var k = b.getAttribute('data-pin'), p = pinsOf(), i = p.indexOf(k); if (i >= 0) p.splice(i, 1); else p.push(k); persist(); renderList(); }); });
+    Array.prototype.forEach.call(main.querySelectorAll('[data-pin]'), function (b) { b.addEventListener('click', function () { var k = b.getAttribute('data-pin'), p = pinsOf(), i = p.indexOf(k); if (i >= 0) p.splice(i, 1); else p.push(k); persist();
+      var y = window.scrollY, was = ['lab-moved', 'lab-unmarked'].filter(function (id) { var d = document.getElementById(id); return d && d.open; });
+      renderList();
+      was.forEach(function (id) { var d = document.getElementById(id); if (d) d.open = true; });
+      window.scrollTo(0, y); }); });
     document.getElementById('lab-file').addEventListener('change', onFile);
     document.getElementById('lab-keep-file').addEventListener('change', onKeepFiles); paintKeep();
     document.getElementById('lab-open-kylt').addEventListener('click', function () { document.getElementById('lab-kylt-file').click(); });
