@@ -2,7 +2,7 @@
    Stand-alone: needs only data.labs.js, pdf.js, fflate, labs-binder.js, labs-parse.js. The file is read in this browser and is never
    uploaded. The confirmed values and the original files are kept in this browser (IndexedDB) and travel in a .kylt bundle. */
 (function () {
-  var TOOL_VERSION = '0.8.0';
+  var TOOL_VERSION = '0.8.1';
   var state = { labs: { reports: [], results: [] } };
   var main = document.getElementById('main-content');
   var sex = null; // never set: ranges come only from the report itself
@@ -57,12 +57,13 @@
     var L = labs(), res = L.results;
     var byKey = {};
     res.forEach(function (r) { var k = r.k || ('n:' + (r.n || '').toLowerCase()); (byKey[k] = byKey[k] || []).push(r); });
-    var groups = {}, flagged = [];
+    var groups = {}, flagged = [], unmarked = [];
     Object.keys(byKey).forEach(function (k) {
       var list = byKey[k].slice().sort(function (a, b) { return (b.d || '').localeCompare(a.d || ''); });
       var a = analyteByKey(list[0].k), g = list[0].p || (a ? a.group : 'Other');
       (groups[g] = groups[g] || []).push({ a: a, list: list });
       if (list[0].s && list[0].s !== 'normal') flagged.push({ a: a, r: list[0] });
+      else if (!list[0].s) unmarked.push({ a: a, r: list[0] });
     });
     var have = labs().reports.length;
     var html = '<div class="lab-hero"><h1>My lab reports</h1>' +
@@ -90,6 +91,12 @@
         html += '<div class="note-block lab-flagged" id="lab-flagged"><span class="k">Worth raising with your doctor</span><ul class="lab-flag-list">' +
           flagged.map(function (f) { return '<li><strong>' + esc(f.a ? f.a.name : f.r.n) + '</strong> ' + esc(f.r.v) + ' ' + esc(f.r.u || '') + ' ' + badge(f.r.s) + ' <span class="lab-when">' + esc(fmtDate(f.r.d)) + '</span></li>'; }).join('') +
           '</ul><p class="lab-fine">These are the latest values that fall outside the range printed on the report. They are not a diagnosis.</p></div>';
+      }
+      if (unmarked.length) {
+        html += '<details class="note-block lab-unmarked" id="lab-unmarked"><summary>' + unmarked.length + ' latest value' + (unmarked.length === 1 ? ' has' : 's have') + ' no mark on the report, so ' + (unmarked.length === 1 ? 'it is' : 'they are') + ' not listed above</summary>' +
+          '<p class="lab-fine">The list above only shows values the report itself marks (High, Low, flagged). These carry no mark. They are shown here as printed, with the range on the report, so you can look at them yourself.</p><ul class="lab-flag-list">' +
+          unmarked.map(function (f) { return '<li><strong>' + esc(f.a ? f.a.name : f.r.n) + '</strong> ' + esc(f.r.v) + ' ' + esc(f.r.u || '') + ' <span class="lab-when">' + (f.r.f ? 'report range ' + esc(f.r.f) : 'no range on report') + ' &middot; ' + esc(fmtDate(f.r.d)) + '</span></li>'; }).join('') +
+          '</ul></details>';
       }
       Object.keys(groups).sort().forEach(function (g) {
         html += '<h2 class="lab-group">' + esc(g) + '</h2><div class="lab-cards">';

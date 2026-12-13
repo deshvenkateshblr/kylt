@@ -144,6 +144,7 @@ with sync_playwright() as p:
     pg.click('#lab-save'); pg.wait_for_timeout(600)
     check('Spectrophotometry' in pg.inner_text('main'), 'the method is kept and shown with each value')
     check(pg.locator('.lab-reports li:not(.lab-month)').count() == 1 and 'worth raising' not in pg.inner_text('main').lower(), 'saved: report listed; a report that marks nothing shows nothing as flagged')
+    check(pg.locator('#lab-unmarked').count() == 1 and 'no mark on the report' in pg.inner_text('#lab-unmarked summary'), 'values with no mark are not hidden: they are listed under the summary with their printed range')
     pg.reload(); pg.wait_for_selector('.lab-reports li:not(.lab-month)', timeout=8000)
     check(pg.locator('.lab-reports li:not(.lab-month)').count() == 1 and pg.locator('[data-view]').count() == 1, 'still there after reload (kept in the browser, with its file)')
     pg.click('[data-del] >> nth=0'); pg.wait_for_timeout(500)
