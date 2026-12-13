@@ -2,7 +2,7 @@
    Stand-alone: needs only data.labs.js, pdf.js, fflate, labs-binder.js, labs-parse.js. The file is read in this browser and is never
    uploaded. The confirmed values and the original files are kept in this browser (IndexedDB) and travel in a .kylt bundle. */
 (function () {
-  var TOOL_VERSION = '0.9.1';
+  var TOOL_VERSION = '0.9.2';
   var state = { labs: { reports: [], results: [] } };
   var main = document.getElementById('main-content');
   var sex = null; // never set: ranges come only from the report itself
@@ -63,6 +63,20 @@
     if (list.length < 2) return '';
     return '<div class="lab-trend">' + list.slice(0, 8).map(function (e) { return esc(e.v) + ' <span class="lab-when">' + esc(fmtDate(e.d)) + '</span>' + (e.s && e.s !== 'normal' ? ' ' + badge(e.s) : ''); }).join(' &middot; ') + (list.length > 8 ? ' &middot; &hellip;' : '') + '</div>';
   }
+  /* one readable table for the summary lists: test, latest, range on the report, change, earlier values */
+  function sumTable(items) {
+    var h = '<div class="lab-sum" role="table"><div class="lab-sum-h" role="row"><span>Test</span><span>Latest</span><span>Range on report</span><span>Change</span><span>Earlier</span></div>';
+    items.forEach(function (f) {
+      var r = f.r, earlier = f.list.slice(1, 6);
+      h += '<div class="lab-sum-r" role="row">' +
+        '<span class="lab-sum-n" role="cell">' + pinBtn(f.k) + '<span><strong>' + esc(f.a ? f.a.name : r.n) + '</strong><small>' + esc(fmtDate(r.d)) + '</small></span></span>' +
+        '<span class="lab-sum-v" role="cell" data-l="Latest"><b>' + esc(r.v) + '</b> <i>' + esc(r.u || '') + '</i> ' + (r.s ? badge(r.s) : '') + '</span>' +
+        '<span class="lab-sum-f" role="cell" data-l="Range" title="' + esc(r.f || '') + '">' + (r.f ? esc(r.f) : '<em>none printed</em>') + '</span>' +
+        '<span class="lab-sum-c" role="cell" data-l="Change">' + (change(f.list) || '<em>&mdash;</em>') + '</span>' +
+        '<span class="lab-sum-e" role="cell" data-l="Earlier">' + (earlier.length ? earlier.map(function (e) { return '<span class="lab-eg"><b>' + esc(e.v) + '</b> ' + esc(fmtDate(e.d)) + (e.s && e.s !== 'normal' ? ' ' + badge(e.s) : '') + '</span>'; }).join('') : '<em>&mdash;</em>') + '</span></div>';
+    });
+    return h + '</div>';
+  }
   function uid() { return 'r' + Date.now().toString(36) + Math.floor(Math.random() * 1e4).toString(36); }
 
   /* ================= list view ================= */
@@ -76,8 +90,8 @@
       var list = byKey[k].slice().sort(function (a, b) { return (b.d || '').localeCompare(a.d || ''); });
       var a = analyteByKey(list[0].k), g = list[0].p || (a ? a.group : 'Other');
       (groups[g] = groups[g] || []).push({ a: a, list: list });
-      if (list[0].s && list[0].s !== 'normal') flagged.push({ a: a, r: list[0] });
-      else if (!list[0].s) unmarked.push({ a: a, r: list[0] });
+      if (list[0].s && list[0].s !== 'normal') flagged.push({ a: a, r: list[0], list: list, k: k });
+      else if (!list[0].s) unmarked.push({ a: a, r: list[0], list: list, k: k });
       if (isPinned(k)) pinned.push({ a: a, r: list[0], list: list, k: k });
       if (list.length > 1 && change(list) && !/^same/.test(change(list))) moved.push({ a: a, r: list[0], list: list, k: k });
     });
@@ -104,25 +118,20 @@
       html += '<p class="lede" style="color:var(--muted);">No lab results saved yet.</p>';
     } else {
       if (pinned.length) {
-        html += '<div class="note-block lab-pinned" id="lab-pinned"><span class="k">Pinned by you</span><ul class="lab-flag-list">' +
-          pinned.map(function (f) { return '<li>' + pinBtn(f.k) + '<strong>' + esc(f.a ? f.a.name : f.r.n) + '</strong> ' + esc(f.r.v) + ' ' + esc(f.r.u || '') + ' ' + badge(f.r.s) + ' <span class="lab-when">' + (f.r.f ? 'report range ' + esc(f.r.f) + ' &middot; ' : '') + esc(fmtDate(f.r.d)) + (change(f.list) ? ' &middot; ' + change(f.list) : '') + '</span>' + hist(f.list) + '</li>'; }).join('') +
-          '</ul><p class="lab-fine">Tests you chose to keep here. Pin or unpin with the star. Your choice, nothing the report says.</p></div>';
+        html += '<div class="note-block lab-pinned" id="lab-pinned"><span class="k">Pinned by you</span>' + sumTable(pinned) +
+          '<p class="lab-fine">Tests you chose to keep here. Pin or unpin with the star. Your choice, nothing the report says.</p></div>';
       }
       if (flagged.length) {
-        html += '<div class="note-block lab-flagged" id="lab-flagged"><span class="k">Worth raising with your doctor</span><ul class="lab-flag-list">' +
-          flagged.map(function (f) { var l = byKey[f.r.k || ('n:' + (f.r.n || '').toLowerCase())].slice().sort(function (x, y) { return (y.d || '').localeCompare(x.d || ''); }); return '<li>' + pinBtn(f.r.k || ('n:' + (f.r.n || '').toLowerCase())) + '<strong>' + esc(f.a ? f.a.name : f.r.n) + '</strong> ' + esc(f.r.v) + ' ' + esc(f.r.u || '') + ' ' + badge(f.r.s) + ' <span class="lab-when">' + esc(fmtDate(f.r.d)) + (change(l) ? ' &middot; ' + change(l) : '') + '</span>' + hist(l) + '</li>'; }).join('') +
-          '</ul><p class="lab-fine">These are the latest values that fall outside the range printed on the report. They are not a diagnosis.</p></div>';
+        html += '<div class="note-block lab-flagged" id="lab-flagged"><span class="k">Marked on the report</span>' + sumTable(flagged) +
+          '<p class="lab-fine">These are the latest values the report itself marks. They are not a diagnosis.</p></div>';
       }
       if (moved.length) {
         html += '<details class="note-block lab-unmarked" id="lab-moved"><summary>' + moved.length + ' test' + (moved.length === 1 ? ' has' : 's have') + ' a different number from the earlier date</summary>' +
-          '<p class="lab-fine">Only the two newest numbers are compared, as plain arithmetic. It says nothing about whether the change matters.</p><ul class="lab-flag-list">' +
-          moved.map(function (f) { return '<li>' + pinBtn(f.k) + '<strong>' + esc(f.a ? f.a.name : f.r.n) + '</strong> ' + esc(f.r.v) + ' ' + esc(f.r.u || '') + ' <span class="lab-when">' + change(f.list) + ' &middot; ' + esc(fmtDate(f.r.d)) + '</span>' + hist(f.list) + '</li>'; }).join('') + '</ul></details>';
+          '<p class="lab-fine">Only the two newest numbers are compared, as plain arithmetic. It says nothing about whether the change matters.</p>' + sumTable(moved) + '</details>';
       }
       if (unmarked.length) {
         html += '<details class="note-block lab-unmarked" id="lab-unmarked"><summary>' + unmarked.length + ' latest value' + (unmarked.length === 1 ? ' has' : 's have') + ' no mark on the report, so ' + (unmarked.length === 1 ? 'it is' : 'they are') + ' not listed above</summary>' +
-          '<p class="lab-fine">The list above only shows values the report itself marks (High, Low, flagged). These carry no mark. They are shown here as printed, with the range on the report, so you can look at them yourself.</p><ul class="lab-flag-list">' +
-          unmarked.map(function (f) { return '<li>' + pinBtn(f.r.k || ('n:' + (f.r.n || '').toLowerCase())) + '<strong>' + esc(f.a ? f.a.name : f.r.n) + '</strong> ' + esc(f.r.v) + ' ' + esc(f.r.u || '') + ' <span class="lab-when">' + (f.r.f ? 'report range ' + esc(f.r.f) : 'no range on report') + ' &middot; ' + esc(fmtDate(f.r.d)) + '</span></li>'; }).join('') +
-          '</ul></details>';
+          '<p class="lab-fine">The list above only shows values the report itself marks (High, Low, flagged). These carry no mark. They are shown here as printed, with the range on the report, so you can look at them yourself.</p>' + sumTable(unmarked) + '</details>';
       }
       Object.keys(groups).sort().forEach(function (g) {
         html += '<h2 class="lab-group">' + esc(g) + '</h2><div class="lab-cards">';
@@ -521,9 +530,9 @@
       '<div class="lab-meta"><label>Report date <input type="date" id="lab-note-date" value="' + esc(cur.meta.date || '') + '"></label> <button type="button" class="btn secondary" id="lab-note">Keep as a report without values</button></div>' : '';
     var nbtn = document.getElementById('lab-note'); if (nbtn) nbtn.addEventListener('click', saveNote);
     var cf = document.getElementById('lab-colfix');
-    cf.innerHTML = '<div class="lab-pages-t">Not right? Set a column, then tap it on the page</div><div class="lab-chips">' +
-      ROLES.map(function (x) { return '<button type="button" class="lab-chip' + (cur.tap === x[0] ? ' on' : '') + '" data-role="' + x[0] + '">' + x[1] + '</button>'; }).join('') +
-      (c.unit !== null && c.unit !== undefined ? '<button type="button" class="lab-chip" data-noncol="unit">No unit column</button>' : '') + '</div>' +
+    cf.innerHTML = '<div class="lab-pages-t">Not right? Set a column, then tap it on the page</div><div class="lab-egs">' +
+      ROLES.map(function (x) { return '<button type="button" class="lab-eg' + (cur.tap === x[0] ? ' on' : '') + '" data-role="' + x[0] + '">' + x[1] + '</button>'; }).join('') +
+      (c.unit !== null && c.unit !== undefined ? '<button type="button" class="lab-eg" data-noncol="unit">No unit column</button>' : '') + '</div>' +
       (cur.tap ? '<p class="lab-fine"><strong>Now tap anywhere in the ' + esc(ROLES.filter(function (x) { return x[0] === cur.tap; })[0][1]) + ' column on the page.</strong></p>' : '');
     cf.querySelectorAll('[data-role]').forEach(function (b) { b.addEventListener('click', function () { cur.tap = cur.tap === b.getAttribute('data-role') ? '' : b.getAttribute('data-role'); paintGuess(); document.getElementById('lab-canvas').style.cursor = cur.tap ? 'crosshair' : ''; }); });
     cf.querySelectorAll('[data-noncol]').forEach(function (b) { b.addEventListener('click', function () { cur.cols[b.getAttribute('data-noncol')] = null; reread(); drawBands(); }); });
@@ -744,8 +753,8 @@
 
   function paintPages() {
     var host = document.getElementById('lab-pages'); if (!host || !cur.pages) return;
-    host.innerHTML = '<div class="lab-pages-t">Pages we read <span class="lab-when">(tap a number to include or skip it)</span></div><div class="lab-chips">' +
-      cur.pages.map(function (p, i) { var on = cur.sel.indexOf(p.page) >= 0; return '<button type="button" class="lab-chip' + (on ? ' on' : '') + '" data-pg="' + p.page + '" aria-pressed="' + on + '" title="' + cur.scores[i] + ' lines look like results">' + p.page + (on ? ' &#10003;' : '') + '</button>'; }).join('') + '</div>' +
+    host.innerHTML = '<div class="lab-pages-t">Pages we read <span class="lab-when">(tap a number to include or skip it)</span></div><div class="lab-egs">' +
+      cur.pages.map(function (p, i) { var on = cur.sel.indexOf(p.page) >= 0; return '<button type="button" class="lab-eg' + (on ? ' on' : '') + '" data-pg="' + p.page + '" aria-pressed="' + on + '" title="' + cur.scores[i] + ' lines look like results">' + p.page + (on ? ' &#10003;' : '') + '</button>'; }).join('') + '</div>' +
       '<p class="lab-fine">Pages with units and printed ranges are ticked. Summary and cover pages are skipped. Changing pages re-reads the list and keeps rows you typed in.</p>';
     host.querySelectorAll('[data-pg]').forEach(function (b) { b.addEventListener('click', function () {
       var n = +b.getAttribute('data-pg'), at = cur.sel.indexOf(n);
