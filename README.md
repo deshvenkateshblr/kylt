@@ -48,3 +48,8 @@ On pages read by OCR a test name is also matched with T, I, L and 1 treated alik
 ## Unsure numbers must be confirmed
 
 On pages read by OCR every number that could be a result is read a second time from an enlarged crop of the picture. If the two readings differ, or the first was not sure, the row shows the number as it looks on the page, both readings as buttons (plus the option to type it), and cannot be ticked until the person picks or types: 1 and 7, 3 and 8, 0 and 6 are easy to mix up even when the page is clear. Tick all skips those rows. The reading report counts them and how many you changed.
+
+## Trends and pinned tests (0.9.0)
+- Each test shows its numbers by date (newest first), with the report's own mark for each date. "Up from / down from / same as" is plain arithmetic on the two newest numbers; it says nothing about meaning.
+- Tests with a different newest number are listed under "N tests have a different number from the earlier date".
+- Importance is the person's choice: the star pins a test to "Pinned by you" at the top, whatever the marks. Pins live in the browser database and travel inside the .kylt file (`labs.json`, `pins`). There is no built-in ranking.

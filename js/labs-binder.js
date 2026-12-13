@@ -62,7 +62,7 @@
     return [cols.join(',')].concat(rows.map(function (r) { return cols.map(function (c) { return q(r[c]); }).join(','); })).join('\n');
   }
   /* reports: chosen report objects. withData: include labs.json so this page can open it again (.kylt). */
-  function buildZip(reports, results, withData) {
+  function buildZip(reports, results, withData, pins) {
     var ids = {}; reports.forEach(function (r) { ids[r.id] = 1; });
     var res = results.filter(function (x) { return ids[x.r]; });
     return Promise.all(reports.map(function (r) { return get(r.id).then(function (rec) { return { r: r, rec: rec }; }); })).then(function (items) {
@@ -83,7 +83,7 @@
       files['index.json'] = fflate.strToU8(JSON.stringify(irows, null, 1));
       if (withData) {
         files['manifest.json'] = fflate.strToU8(JSON.stringify({ type: 'kyh-labs', version: 1, created: new Date().toISOString(), files: index }, null, 1));
-        files['labs.json'] = fflate.strToU8(JSON.stringify({ reports: reports.map(function (r) { var o = {}; Object.keys(r).forEach(function (k) { if (k !== 'a') o[k] = r[k]; }); return o; }), results: res }));
+        files['labs.json'] = fflate.strToU8(JSON.stringify({ reports: reports.map(function (r) { var o = {}; Object.keys(r).forEach(function (k) { if (k !== 'a') o[k] = r[k]; }); return o; }), results: res, pins: pins || [] }));
       }
       var missing = reports.length - Object.keys(index).length;
       return { blob: new Blob([fflate.zipSync(files)], { type: 'application/octet-stream' }), count: Object.keys(index).length, missing: missing };

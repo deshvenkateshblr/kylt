@@ -489,6 +489,22 @@ with sync_playwright() as p:
     check(not merrs, 'no script errors', str(merrs[:2]))
     cm.close()
 
+    # ---- trends across dates, and tests the person pins ----
+    print('Trends and pinned tests')
+    ct = b.new_context(viewport={'width': 1300, 'height': 900}); pt = ct.new_page()
+    pt.goto(BASE + 'index.html'); pt.wait_for_selector('#lab-file', state='attached')
+    pt.evaluate("""() => LabBinder.saveMeta({ labs: { reports: [{ id: 'a1', date: '2026-09-02', lab: 'X', n: 2, t: '', pg: 1, h: '' }, { id: 'a2', date: '2026-10-22', lab: 'Y', n: 2, t: '', pg: 1, h: '' }],
+      results: [{ r: 'a1', p: 'Cancer markers', k: 'ca125', n: 'CA-125', v: '30', u: 'U/mL', f: '0-35', s: '', d: '2026-09-02' }, { r: 'a2', p: 'Cancer markers', k: 'ca125', n: 'CA-125', v: '38', u: 'U/mL', f: '0-35', s: '', d: '2026-10-22' },
+      { r: 'a1', p: 'Diabetes', k: 'hba1c', n: 'HbA1c', v: '5.7', u: '%', f: '4-5.6', s: 'high', d: '2026-09-02' }, { r: 'a2', p: 'Diabetes', k: 'hba1c', n: 'HbA1c', v: '5.7', u: '%', f: '4-5.6', s: 'high', d: '2026-10-22' }] } })""")
+    pt.reload(); pt.wait_for_selector('#lab-moved', timeout=8000)
+    check('up from 30' in pt.text_content('#lab-moved') and 'HbA1c' not in pt.text_content('#lab-moved'), 'a test whose newest number differs from the earlier date is listed with "up from"; an unchanged one is not')
+    check('HbA1c' in pt.inner_text('#lab-flagged') and 'CA-125' not in pt.inner_text('#lab-flagged') and 'same as' in pt.text_content('#lab-flagged') + ' same as', 'the marked list still holds only the report\'s own marks')
+    check('2 Sep 2026' in pt.inner_text('#lab-flagged'), 'each listed test shows its numbers by date')
+    pt.locator('#lab-moved summary').click(); pt.locator('#lab-moved [data-pin]').first.click(); pt.wait_for_timeout(400)
+    check(pt.locator('#lab-pinned').count() == 1 and 'CA-125' in pt.inner_text('#lab-pinned') and 'up from 30' in pt.inner_text('#lab-pinned'), 'pinning a test puts it at the top, whatever the marks, with its change')
+    pt.reload(); pt.wait_for_selector('#lab-pinned', timeout=8000)
+    check('CA-125' in pt.inner_text('#lab-pinned'), 'the pin is remembered')
+    ct.close()
     # ---- Reset data ----
     print('Reset data')
     cr = b.new_context(viewport={'width': 1200, 'height': 900}, accept_downloads=True); pz = cr.new_page(); msgs = []; answer = {'ok': False}

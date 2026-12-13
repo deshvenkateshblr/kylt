@@ -226,3 +226,9 @@ input, select, textarea, button { font-family: inherit; }
 
 .lab-unmarked { margin-bottom: 20px; }
 .lab-unmarked summary { cursor: pointer; font-size: 14px; }
+
+.lab-pin { background: none; border: 0; cursor: pointer; font-size: 18px; line-height: 1; padding: 0 6px 0 0; color: var(--muted, #777); }
+.lab-pin.on { color: #b8860b; }
+.lab-pinned { margin-bottom: 20px; }
+.lab-flag-list li { list-style: none; margin-left: -18px; }
+.lab-flag-list .lab-trend { margin: 0 0 6px 28px; font-size: 13px; }

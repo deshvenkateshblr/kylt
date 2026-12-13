@@ -2,7 +2,7 @@
    Stand-alone: needs only data.labs.js, pdf.js, fflate, labs-binder.js, labs-parse.js. The file is read in this browser and is never
    uploaded. The confirmed values and the original files are kept in this browser (IndexedDB) and travel in a .kylt bundle. */
 (function () {
-  var TOOL_VERSION = '0.8.1';
+  var TOOL_VERSION = '0.9.0';
   var state = { labs: { reports: [], results: [] } };
   var main = document.getElementById('main-content');
   var sex = null; // never set: ranges come only from the report itself
@@ -49,6 +49,20 @@
   function sexDep() { return false; } /* statuses now come only from the report's own marks, so a sex-dependent range no longer matters here */
   function rbadge(r) { return sexDep(r) ? '<span class="lab-badge lab-none" title="This range depends on sex and the report does not say which applies, so no status is given.">See report</span>' : badge(r.status); }
   function tbadge(r) { return sexDep(r) ? '<span class="lab-badge lab-none" title="This range depends on sex and the report does not say which applies, so no status is given.">See</span>' : '<span class="lab-badge lab-' + (r.status || 'none') + '" title="' + esc(STATUS[r.status || ''] || '') + '">' + SHORT[r.status || ''] + '</span>'; }
+  function pinsOf() { var L = labs(); L.pins = Array.isArray(L.pins) ? L.pins : []; return L.pins; }
+  function isPinned(k) { return pinsOf().indexOf(k) >= 0; }
+  function pinBtn(k) { var on = isPinned(k); return '<button type="button" class="lab-pin' + (on ? ' on' : '') + '" data-pin="' + esc(k) + '" aria-pressed="' + on + '" title="' + (on ? 'Unpin this test' : 'Pin this test to the top of the summary') + '">' + (on ? '\u2605' : '\u2606') + '</button>'; }
+  function numOf(v) { var m = /^[<>]?\s*(-?\d[\d,]*(?:\.\d+)?)$/.exec(String(v || '').trim()); return m ? parseFloat(m[1].replace(/,/g, '')) : null; }
+  /* what the numbers did between the two latest dates: arithmetic only, no judgement */
+  function change(list) {
+    if (list.length < 2) return '';
+    var a = numOf(list[0].v), b = numOf(list[1].v); if (a === null || b === null) return '';
+    return a > b ? 'up from ' + esc(list[1].v) : a < b ? 'down from ' + esc(list[1].v) : 'same as ' + esc(list[1].v);
+  }
+  function hist(list) {
+    if (list.length < 2) return '';
+    return '<div class="lab-trend">' + list.slice(0, 8).map(function (e) { return esc(e.v) + ' <span class="lab-when">' + esc(fmtDate(e.d)) + '</span>' + (e.s && e.s !== 'normal' ? ' ' + badge(e.s) : ''); }).join(' &middot; ') + (list.length > 8 ? ' &middot; &hellip;' : '') + '</div>';
+  }
   function uid() { return 'r' + Date.now().toString(36) + Math.floor(Math.random() * 1e4).toString(36); }
 
   /* ================= list view ================= */
@@ -57,13 +71,15 @@
     var L = labs(), res = L.results;
     var byKey = {};
     res.forEach(function (r) { var k = r.k || ('n:' + (r.n || '').toLowerCase()); (byKey[k] = byKey[k] || []).push(r); });
-    var groups = {}, flagged = [], unmarked = [];
+    var groups = {}, flagged = [], unmarked = [], pinned = [], moved = [];
     Object.keys(byKey).forEach(function (k) {
       var list = byKey[k].slice().sort(function (a, b) { return (b.d || '').localeCompare(a.d || ''); });
       var a = analyteByKey(list[0].k), g = list[0].p || (a ? a.group : 'Other');
       (groups[g] = groups[g] || []).push({ a: a, list: list });
       if (list[0].s && list[0].s !== 'normal') flagged.push({ a: a, r: list[0] });
       else if (!list[0].s) unmarked.push({ a: a, r: list[0] });
+      if (isPinned(k)) pinned.push({ a: a, r: list[0], list: list, k: k });
+      if (list.length > 1 && change(list) && !/^same/.test(change(list))) moved.push({ a: a, r: list[0], list: list, k: k });
     });
     var have = labs().reports.length;
     var html = '<div class="lab-hero"><h1>My lab reports</h1>' +
@@ -87,15 +103,25 @@
     if (!res.length && !labs().reports.length) {
       html += '<p class="lede" style="color:var(--muted);">No lab results saved yet.</p>';
     } else {
+      if (pinned.length) {
+        html += '<div class="note-block lab-pinned" id="lab-pinned"><span class="k">Pinned by you</span><ul class="lab-flag-list">' +
+          pinned.map(function (f) { return '<li>' + pinBtn(f.k) + '<strong>' + esc(f.a ? f.a.name : f.r.n) + '</strong> ' + esc(f.r.v) + ' ' + esc(f.r.u || '') + ' ' + badge(f.r.s) + ' <span class="lab-when">' + (f.r.f ? 'report range ' + esc(f.r.f) + ' &middot; ' : '') + esc(fmtDate(f.r.d)) + (change(f.list) ? ' &middot; ' + change(f.list) : '') + '</span>' + hist(f.list) + '</li>'; }).join('') +
+          '</ul><p class="lab-fine">Tests you chose to keep here. Pin or unpin with the star. Your choice, nothing the report says.</p></div>';
+      }
       if (flagged.length) {
         html += '<div class="note-block lab-flagged" id="lab-flagged"><span class="k">Worth raising with your doctor</span><ul class="lab-flag-list">' +
-          flagged.map(function (f) { return '<li><strong>' + esc(f.a ? f.a.name : f.r.n) + '</strong> ' + esc(f.r.v) + ' ' + esc(f.r.u || '') + ' ' + badge(f.r.s) + ' <span class="lab-when">' + esc(fmtDate(f.r.d)) + '</span></li>'; }).join('') +
+          flagged.map(function (f) { var l = byKey[f.r.k || ('n:' + (f.r.n || '').toLowerCase())].slice().sort(function (x, y) { return (y.d || '').localeCompare(x.d || ''); }); return '<li>' + pinBtn(f.r.k || ('n:' + (f.r.n || '').toLowerCase())) + '<strong>' + esc(f.a ? f.a.name : f.r.n) + '</strong> ' + esc(f.r.v) + ' ' + esc(f.r.u || '') + ' ' + badge(f.r.s) + ' <span class="lab-when">' + esc(fmtDate(f.r.d)) + (change(l) ? ' &middot; ' + change(l) : '') + '</span>' + hist(l) + '</li>'; }).join('') +
           '</ul><p class="lab-fine">These are the latest values that fall outside the range printed on the report. They are not a diagnosis.</p></div>';
+      }
+      if (moved.length) {
+        html += '<details class="note-block lab-unmarked" id="lab-moved"><summary>' + moved.length + ' test' + (moved.length === 1 ? ' has' : 's have') + ' a different number from the earlier date</summary>' +
+          '<p class="lab-fine">Only the two newest numbers are compared, as plain arithmetic. It says nothing about whether the change matters.</p><ul class="lab-flag-list">' +
+          moved.map(function (f) { return '<li>' + pinBtn(f.k) + '<strong>' + esc(f.a ? f.a.name : f.r.n) + '</strong> ' + esc(f.r.v) + ' ' + esc(f.r.u || '') + ' <span class="lab-when">' + change(f.list) + ' &middot; ' + esc(fmtDate(f.r.d)) + '</span>' + hist(f.list) + '</li>'; }).join('') + '</ul></details>';
       }
       if (unmarked.length) {
         html += '<details class="note-block lab-unmarked" id="lab-unmarked"><summary>' + unmarked.length + ' latest value' + (unmarked.length === 1 ? ' has' : 's have') + ' no mark on the report, so ' + (unmarked.length === 1 ? 'it is' : 'they are') + ' not listed above</summary>' +
           '<p class="lab-fine">The list above only shows values the report itself marks (High, Low, flagged). These carry no mark. They are shown here as printed, with the range on the report, so you can look at them yourself.</p><ul class="lab-flag-list">' +
-          unmarked.map(function (f) { return '<li><strong>' + esc(f.a ? f.a.name : f.r.n) + '</strong> ' + esc(f.r.v) + ' ' + esc(f.r.u || '') + ' <span class="lab-when">' + (f.r.f ? 'report range ' + esc(f.r.f) : 'no range on report') + ' &middot; ' + esc(fmtDate(f.r.d)) + '</span></li>'; }).join('') +
+          unmarked.map(function (f) { return '<li>' + pinBtn(f.r.k || ('n:' + (f.r.n || '').toLowerCase())) + '<strong>' + esc(f.a ? f.a.name : f.r.n) + '</strong> ' + esc(f.r.v) + ' ' + esc(f.r.u || '') + ' <span class="lab-when">' + (f.r.f ? 'report range ' + esc(f.r.f) : 'no range on report') + ' &middot; ' + esc(fmtDate(f.r.d)) + '</span></li>'; }).join('') +
           '</ul></details>';
       }
       Object.keys(groups).sort().forEach(function (g) {
@@ -103,10 +129,10 @@
         groups[g].sort(function (x, y) { return (x.a ? x.a.name : x.list[0].n).localeCompare(y.a ? y.a.name : y.list[0].n); }).forEach(function (it) {
           var r = it.list[0], a = it.a, note = '';
           if (a) note = (r.s === 'low' ? a.low : r.s === 'high' || r.s === 'borderline' ? a.high : '');
-          html += '<article class="lab-card"><div class="lab-card-top"><strong>' + esc(a ? a.name : r.n) + '</strong>' + badge(r.s) + '</div>' +
+          html += '<article class="lab-card"><div class="lab-card-top">' + pinBtn(r.k || ('n:' + (r.n || '').toLowerCase())) + '<strong>' + esc(a ? a.name : r.n) + '</strong>' + badge(r.s) + '</div>' +
             '<div class="lab-val">' + esc(r.v) + ' <span class="lab-unit">' + esc(r.u || '') + '</span></div>' +
             '<div class="lab-ref">' + (r.f ? 'Range on report: ' + esc(r.f) + (r.b ? ' (' + esc(r.b) + ')' : '') : 'No range on report') + (r.m ? ' &middot; ' + esc(r.m) : '') + ' &middot; ' + esc(fmtDate(r.d)) + '</div>' +
-            (it.list.length > 1 ? '<div class="lab-trend">Earlier: ' + it.list.slice(1, 5).map(function (e) { return esc(e.v) + ' (' + esc(fmtDate(e.d)) + ')'; }).join(' &middot; ') + '</div>' : '') +
+            hist(it.list) +
             (a ? '<details class="lab-more"><summary>What this is</summary><p>' + esc(a.what) + '</p>' + (note ? '<p>' + esc(note) + '</p>' : '') + '</details>' : '') + '</article>';
         });
         html += '</div>';
@@ -114,6 +140,7 @@
       html += '<p class="lab-fine">General information, not medical advice. Ranges are the ones printed on your own report. A doctor reads results with your history.</p>';
     }
     main.innerHTML = html;
+    Array.prototype.forEach.call(main.querySelectorAll('[data-pin]'), function (b) { b.addEventListener('click', function () { var k = b.getAttribute('data-pin'), p = pinsOf(), i = p.indexOf(k); if (i >= 0) p.splice(i, 1); else p.push(k); persist(); renderList(); }); });
     document.getElementById('lab-file').addEventListener('change', onFile);
     document.getElementById('lab-keep-file').addEventListener('change', onKeepFiles); paintKeep();
     document.getElementById('lab-open-kylt').addEventListener('click', function () { document.getElementById('lab-kylt-file').click(); });
@@ -207,7 +234,7 @@
   /* build the zip for the chosen reports and hand it to the browser as a download */
   function saveBundle(sel, withData, bm) {
     if (!sel.length) return;
-    LabBinder.buildZip(sel, labs().results, withData).then(function (z) {
+    LabBinder.buildZip(sel, labs().results, withData, pinsOf()).then(function (z) {
       var ds = sel.map(function (r) { return r.date || ''; }).filter(Boolean).sort();
       var nm = (withData ? 'lab-binder-' : 'lab-files-') + (ds.length ? ds[0] + (ds.length > 1 && ds[ds.length - 1] !== ds[0] ? '_to_' + ds[ds.length - 1] : '') : 'undated') + (withData ? '.kylt' : '.zip');
       var u = URL.createObjectURL(z.blob), a = document.createElement('a'); a.href = u; a.download = nm; document.body.appendChild(a); a.click(); a.remove(); setTimeout(function () { URL.revokeObjectURL(u); }, 4000);
@@ -313,6 +340,7 @@
       var res = (k.labs.results || []).filter(function (x) { return ids[x.r]; });
       if (L.results.length + res.length > MAX_RESULTS) { msg('That bundle has more values than can be kept in one list.'); return; }
       add.forEach(function (r) { L.reports.push({ id: String(r.id).slice(0, 30), date: String(r.date || '').slice(0, 10), lab: String(r.lab || '').slice(0, 60), n: +r.n || 0, t: String(r.t || '').slice(0, 120), pg: Math.min(+r.pg || 0, 999), h: String(r.h || '').slice(0, 200), ds: /^(text|name|typed)$/.test(r.ds) ? r.ds : '' }); });
+      (Array.isArray(k.labs.pins) ? k.labs.pins : []).slice(0, 200).forEach(function (q) { q = String(q).slice(0, 80); if (q && pinsOf().indexOf(q) < 0) pinsOf().push(q); });
       res.forEach(function (x) { L.results.push({ r: x.r, p: String(x.p || '').slice(0, 40), m: String(x.m || '').slice(0, 60), k: String(x.k || '').slice(0, 40), n: String(x.n || '').slice(0, 80), v: String(x.v || '').slice(0, 30), u: String(x.u || '').slice(0, 30), f: String(x.f || '').slice(0, 120), s: String(x.s || '').slice(0, 12), b: String(x.b || '').slice(0, 40), d: String(x.d || '').slice(0, 10) }); });
       return Promise.all(Object.keys(k.files).filter(function (id) { return ids[id]; }).map(function (id) { return LabBinder.put(id, k.files[id]); })).then(function () {
         persist(); renderList();
