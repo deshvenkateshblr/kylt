@@ -53,3 +53,6 @@ On pages read by OCR every number that could be a result is read a second time f
 - Each test shows its numbers by date (newest first), with the report's own mark for each date. "Up from / down from / same as" is plain arithmetic on the two newest numbers; it says nothing about meaning.
 - Tests with a different newest number are listed under "N tests have a different number from the earlier date".
 - Importance is the person's choice: the star pins a test to "Pinned by you" at the top, whatever the marks. Pins live in the browser database and travel inside the .kylt file (`labs.json`, `pins`). There is no built-in ranking.
+
+## Filters on the values (0.10.0)
+Date from/to, panel and test name pick which values count; "Report marks" (Marked, High, Low, Flagged, In range, No mark) picks which tests show, judged on each test's newest value in that window. Pinned only is also a filter. Marks are the report's own; nothing is compared. The CSV button exports exactly the values shown. Filters live in memory only and are cleared by Reset data.

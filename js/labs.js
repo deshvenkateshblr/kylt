@@ -2,7 +2,7 @@
    Stand-alone: needs only data.labs.js, pdf.js, fflate, labs-binder.js, labs-parse.js. The file is read in this browser and is never
    uploaded. The confirmed values and the original files are kept in this browser (IndexedDB) and travel in a .kylt bundle. */
 (function () {
-  var TOOL_VERSION = '0.9.3';
+  var TOOL_VERSION = '0.10.0';
   var state = { labs: { reports: [], results: [] } };
   var main = document.getElementById('main-content');
   var sex = null; // never set: ranges come only from the report itself
@@ -77,17 +77,56 @@
     });
     return h + '</div>';
   }
+  /* filters on the values shown on the first page: dates and panel and name pick which rows count; the status picks which tests show, by their latest value */
+  var vflt = { from: '', to: '', status: '', panel: '', q: '', pin: false };
+  function vfActive() { return !!(vflt.from || vflt.to || vflt.status || vflt.panel || vflt.q || vflt.pin); }
+  function keepRender() {
+    var y = window.scrollY, was = ['lab-moved', 'lab-unmarked'].filter(function (id) { var d = document.getElementById(id); return d && d.open; });
+    renderList();
+    was.forEach(function (id) { var d = document.getElementById(id); if (d) d.open = true; });
+    window.scrollTo(0, y);
+  }
+  function rowKey(r) { return r.k || ('n:' + (r.n || '').toLowerCase()); }
+  function rowOK(r) {
+    if (vflt.from && (!r.d || r.d < vflt.from)) return false;
+    if (vflt.to && (!r.d || r.d > vflt.to)) return false;
+    if (vflt.panel && (r.p || 'Other') !== vflt.panel) return false;
+    if (vflt.q) { var a = analyteByKey(r.k); if ((r.n + ' ' + (a ? a.name : '')).toLowerCase().indexOf(vflt.q.toLowerCase()) < 0) return false; }
+    if (vflt.pin && !isPinned(rowKey(r))) return false;
+    return true;
+  }
+  function statusOK(r) {
+    var f = vflt.status; if (!f) return true;
+    if (f === 'marked') return !!r.s && r.s !== 'normal';
+    if (f === 'none') return !r.s;
+    return r.s === f;
+  }
+  function filterBar(all, shownTests, totalTests) {
+    var panels = {}; all.forEach(function (r) { panels[r.p || 'Other'] = 1; });
+    var opt = function (v, t) { return '<option value="' + v + '"' + (vflt.status === v ? ' selected' : '') + '>' + t + '</option>'; };
+    return '<div class="note-block lab-vfilter" id="lab-vfilter"><span class="k">Show</span><div class="lab-vf-row">' +
+      '<label>From <input type="date" id="vf-from" value="' + esc(vflt.from) + '"></label>' +
+      '<label>To <input type="date" id="vf-to" value="' + esc(vflt.to) + '"></label>' +
+      '<label>Report marks <select id="vf-status">' + opt('', 'Any') + opt('marked', 'Marked (High, Low, Flagged)') + opt('high', 'High') + opt('low', 'Low') + opt('abnormal', 'Flagged') + opt('normal', 'In range') + opt('none', 'No mark') + '</select></label>' +
+      '<label>Panel <select id="vf-panel"><option value="">All panels</option>' + Object.keys(panels).sort().map(function (p) { return '<option' + (vflt.panel === p ? ' selected' : '') + '>' + esc(p) + '</option>'; }).join('') + '</select></label>' +
+      '<label>Test name <input type="search" id="vf-q" value="' + esc(vflt.q) + '" placeholder="e.g. CA-125"></label>' +
+      '<label class="lab-vf-chk"><input type="checkbox" id="vf-pin"' + (vflt.pin ? ' checked' : '') + '> Pinned only</label>' +
+      '</div><p class="lab-fine" id="vf-count">' + (vfActive() ? 'Showing ' + shownTests + ' of ' + totalTests + ' tests. <a href="#" id="vf-clear">Clear filters</a>' : totalTests + ' tests. Filters use only what the report prints: its dates, its panels and its own marks.') + '</p></div>';
+  }
   function uid() { return 'r' + Date.now().toString(36) + Math.floor(Math.random() * 1e4).toString(36); }
 
   /* ================= list view ================= */
   function renderList() {
     cur = null;
-    var L = labs(), res = L.results;
+    var L = labs(), all = L.results, res = all.filter(rowOK), shown = [], totalTests = {};
+    all.forEach(function (r) { totalTests[rowKey(r)] = 1; }); totalTests = Object.keys(totalTests).length;
     var byKey = {};
-    res.forEach(function (r) { var k = r.k || ('n:' + (r.n || '').toLowerCase()); (byKey[k] = byKey[k] || []).push(r); });
-    var groups = {}, flagged = [], unmarked = [], pinned = [], moved = [];
+    res.forEach(function (r) { var k = rowKey(r); (byKey[k] = byKey[k] || []).push(r); });
+    var groups = {}, flagged = [], unmarked = [], pinned = [], moved = [], nShown = 0;
     Object.keys(byKey).forEach(function (k) {
       var list = byKey[k].slice().sort(function (a, b) { return (b.d || '').localeCompare(a.d || ''); });
+      if (!statusOK(list[0])) return;
+      nShown++; list.forEach(function (x) { shown.push(x); });
       var a = analyteByKey(list[0].k), g = list[0].p || (a ? a.group : 'Other');
       (groups[g] = groups[g] || []).push({ a: a, list: list });
       if (list[0].s && list[0].s !== 'normal') flagged.push({ a: a, r: list[0], list: list, k: k });
@@ -113,10 +152,12 @@
       '<div id="lab-keep-list"></div><p id="lab-keep-msg" class="lab-msg" role="status"></p>' +
       '</div>' +
       '<p id="lab-msg" class="lab-msg" role="status"></p>' +
-      (have ? '<h2 class="lab-group lab-step2"><span class="lab-num">3</span> Your reports</h2><p class="lab-fine" style="margin:0 0 10px"><button type="button" class="btn" id="lab-csv">Export all values (CSV)</button> One row per value, as printed, with the report\'s own mark. Opens in Excel or Sheets.</p><div id="lab-binder"></div>' : '');
-    if (!res.length && !labs().reports.length) {
+      (have ? '<h2 class="lab-group lab-step2"><span class="lab-num">3</span> Your reports</h2><p class="lab-fine" style="margin:0 0 10px"><button type="button" class="btn" id="lab-csv">' + (vfActive() ? 'Export the ' + shown.length + ' values shown (CSV)' : 'Export all values (CSV)') + '</button> One row per value, as printed, with the report\'s own mark. Opens in Excel or Sheets.</p><div id="lab-binder"></div>' : '');
+    if (!all.length && !labs().reports.length) {
       html += '<p class="lede" style="color:var(--muted);">No lab results saved yet.</p>';
     } else {
+      if (all.length) html += filterBar(all, nShown, totalTests);
+      if (!nShown && all.length) html += '<p class="lede" style="color:var(--muted);">No test matches these filters.</p>';
       if (pinned.length) {
         html += '<div class="note-block lab-pinned" id="lab-pinned"><span class="k">Pinned by you</span>' + sumTable(pinned) +
           '<p class="lab-fine">Tests you chose to keep here. Pin or unpin with the star. Your choice, nothing the report says.</p></div>';
@@ -149,18 +190,23 @@
       html += '<p class="lab-fine">General information, not medical advice. Ranges are the ones printed on your own report. A doctor reads results with your history.</p>';
     }
     main.innerHTML = html;
-    var cb = document.getElementById('lab-csv');
+    var bind = function (id, ev, fn) { var e = document.getElementById(id); if (e) e.addEventListener(ev, fn); };
+    bind('vf-from', 'change', function (e) { vflt.from = e.target.value; keepRender(); });
+    bind('vf-to', 'change', function (e) { vflt.to = e.target.value; keepRender(); });
+    bind('vf-status', 'change', function (e) { vflt.status = e.target.value; keepRender(); });
+    bind('vf-panel', 'change', function (e) { vflt.panel = e.target.value; keepRender(); });
+    bind('vf-q', 'change', function (e) { vflt.q = e.target.value.trim(); keepRender(); });
+    bind('vf-pin', 'change', function (e) { vflt.pin = e.target.checked; keepRender(); });
+    bind('vf-clear', 'click', function (e) { e.preventDefault(); vflt = { from: '', to: '', status: '', panel: '', q: '', pin: false }; keepRender(); });
+    var shownSet = shown, cb = document.getElementById('lab-csv');
     if (cb) cb.addEventListener('click', function () {
-      var L = labs(), text = LabBinder.csv(L.reports, L.results, pinsOf()), ds = L.results.map(function (x) { return x.d; }).filter(Boolean).sort();
+      var L = labs(), rows = L.results.filter(function (x) { return !vfActive() || shownSet.indexOf(x) >= 0; }), text = LabBinder.csv(L.reports, rows, pinsOf()), ds = rows.map(function (x) { return x.d; }).filter(Boolean).sort();
       var a = document.createElement('a'), u = URL.createObjectURL(new Blob(['\ufeff' + text], { type: 'text/csv;charset=utf-8' }));
       a.href = u; a.download = 'lab-values-' + (ds.length ? ds[ds.length - 1] : 'undated') + '.csv'; document.body.appendChild(a); a.click(); a.remove();
-      setTimeout(function () { URL.revokeObjectURL(u); }, 4000); msg('Exported ' + L.results.length + ' values to ' + a.download + '.');
+      setTimeout(function () { URL.revokeObjectURL(u); }, 4000); msg('Exported ' + rows.length + ' values to ' + a.download + '.');
     });
     Array.prototype.forEach.call(main.querySelectorAll('[data-pin]'), function (b) { b.addEventListener('click', function () { var k = b.getAttribute('data-pin'), p = pinsOf(), i = p.indexOf(k); if (i >= 0) p.splice(i, 1); else p.push(k); persist();
-      var y = window.scrollY, was = ['lab-moved', 'lab-unmarked'].filter(function (id) { var d = document.getElementById(id); return d && d.open; });
-      renderList();
-      was.forEach(function (id) { var d = document.getElementById(id); if (d) d.open = true; });
-      window.scrollTo(0, y); }); });
+      keepRender(); }); });
     document.getElementById('lab-file').addEventListener('change', onFile);
     document.getElementById('lab-keep-file').addEventListener('change', onKeepFiles); paintKeep();
     document.getElementById('lab-open-kylt').addEventListener('click', function () { document.getElementById('lab-kylt-file').click(); });
@@ -246,7 +292,7 @@
       '\n\nYour .kylt files on your computer are not touched. This cannot be undone.';
     if (!window.confirm(t)) return;
     LabBinder.eraseAll().then(function () {
-      state.labs = { reports: [], results: [] }; picked = {}; haveFile = {}; fFrom = ''; fTo = ''; fText = ''; savedSig = ''; staged = []; cur = null;
+      state.labs = { reports: [], results: [] }; vflt = { from: '', to: '', status: '', panel: '', q: '', pin: false }; picked = {}; haveFile = {}; fFrom = ''; fTo = ''; fText = ''; savedSig = ''; staged = []; cur = null;
       renderList(); msg('Everything this app kept in this browser was erased.');
     });
   }
