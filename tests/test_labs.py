@@ -531,6 +531,36 @@ with sync_playwright() as p:
     pt.select_option('#vf-panel', 'Diabetes'); pt.wait_for_timeout(300)
     check('Showing 1 of 2 tests' in pt.inner_text('main'), 'filter by panel')
     ct.close()
+    # ---- bridge to KYH: latest report per KYH test ----
+    print('Bridge to KYH')
+    cb = b.new_context(viewport={'width': 1300, 'height': 900}); pb = cb.new_page()
+    pb.goto(BASE + 'index.html'); pb.wait_for_selector('#lab-file', state='attached')
+    ages = pb.evaluate("""() => [['2026-12-18','2026-12-18'],['2026-12-11','2026-12-18'],['2026-11-20','2026-12-18'],['2026-10-01','2026-12-18'],['2026-07-01','2026-12-18'],['2026-01-01','2026-12-18'],['2025-03-01','2026-12-18'],['2020-01-01','2026-12-18'],['','2026-12-18'],['2027-01-05','2026-12-18']].map(x => LabBridge.ageOf(x[0], x[1]).label)""")
+    check(ages == ['this week', 'this week', 'within a month', 'within 3 months', 'within 6 months', 'within a year', 'within 2 years', 'over 2 years ago', 'no date', 'date is in the future'], 'the age labels follow plain date arithmetic', str(ages))
+    import datetime
+    td = datetime.date.today(); ds = lambda n: (td - datetime.timedelta(days=n)).isoformat()
+    def R(r, k, n, v, st, d, p='Complete blood count'): return dict(r=r, p=p, k=k, n=n, v=v, u='', f='1-2', s=st, d=d)
+    res = [R('b1', 'hb', 'Haemoglobin', '13', '', ds(9)), R('b1', 'rdw', 'RDW', '14.6', 'abnormal', ds(9)), R('b1', 'wbc', 'WBC', '12.9', 'abnormal', ds(9)), R('b0', 'hb', 'Haemoglobin', '12', 'low', ds(100)),
+           R('b2', 'tc', 'Total cholesterol', '242', 'high', ds(40), 'Lipid profile'), R('b3', 'ca125', 'CA-125', '5.2', '', ds(200), 'Cancer markers'), R('b3', 'cea', 'CEA', '2.1', '', ds(200), 'Cancer markers'), R('b3', 'pt', 'PT', '12', '', ds(200), 'Clotting')]
+    reps = [dict(id=i, date=d, lab='Lab ' + i, n=1, t=t, pg=1, h='') for i, d, t in (('b0', ds(100), ''), ('b1', ds(9), 'Complete blood count'), ('b2', ds(40), ''), ('b3', ds(200), 'Cancer markers'), ('b4', ds(400), 'Echocardiogram'))]
+    pb.evaluate("(d) => LabBinder.saveMeta({ labs: { reports: d.r, results: d.s } })", {'r': reps, 's': res}); pb.reload(); pb.wait_for_selector('#lab-latest', timeout=8000)
+    rowt = lambda t: pb.inner_text('#lab-latest [data-test="%s"]' % t)
+    cbc = rowt('CBC')
+    check('within a month' in cbc and '9 days ago' in cbc and '2' in cbc and 'FLAGGED' in cbc.upper() and 'RDW' in cbc and 'Complete blood count' in cbc, 'CBC: newest date, "within a month", the report\'s two Flagged marks, the kylt panel name', cbc)
+    check('3 values read' in cbc and ' LOW' not in cbc.upper(), 'only the newest report counts: the older CBC (low) is not mixed in')
+    check('within 3 months' in rowt('Lipid Profile') and 'HIGH' in rowt('Lipid Profile').upper(), 'Lipid Profile: within 3 months, the High mark')
+    check('within a year' in rowt('CA-125') and 'No marks' in rowt('CA-125'), 'CA-125 shows with its date and "No marks" (the report printed none)')
+    check('within 2 years' in rowt('Echocardiogram') and 'Written report' in rowt('Echocardiogram'), 'a written report counts as done for its KYH test, with no marks counted')
+    check(pb.locator('#lab-latest [data-test="CBC"]').count() == 1 and pb.locator('#lab-latest [data-test="Vitamin D"]').count() == 0, 'tests with nothing on file are not listed as done')
+    pb.locator('#lab-latest-other summary').click()
+    ot = pb.text_content('#lab-latest-other')
+    check('CEA' in ot and 'PT' in ot, 'values that match no KYH test are listed, not dropped (CEA, PT)')
+    check('Vitamin D' in pb.text_content('#lab-latest-missing'), 'the KYH tests with nothing on file are listed')
+    pb.select_option('#vf-panel', 'Lipid profile'); pb.wait_for_timeout(300)
+    check(pb.locator('#lab-latest [data-test]').count() == 1, 'the filters apply to the latest-by-test table too')
+    api = pb.evaluate("() => LabBridge.fromBrowser().then(b => b.rows.map(r => r.test))")
+    check('CBC' in api and 'Lipid Profile' in api, 'LabBridge.fromBrowser() reads the binder for KYH to use', str(api))
+    cb.close()
     # ---- Reset data ----
     print('Reset data')
     cr = b.new_context(viewport={'width': 1200, 'height': 900}, accept_downloads=True); pz = cr.new_page(); msgs = []; answer = {'ok': False}

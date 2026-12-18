@@ -56,3 +56,10 @@ On pages read by OCR every number that could be a result is read a second time f
 
 ## Filters on the values (0.10.0)
 Report dates (ticked from the list of the reports' own dates), panel and test or lab pick which values count; "Report marks" (Marked, High, Low, Flagged, In range, No mark) picks which tests show, judged on each test's newest value in that window. Pinned only is also a filter. Marks are the report's own; nothing is compared. The CSV button exports exactly the values shown. Filters live in memory only and are cleared by Reset data.
+
+## Bridge to KYH (0.11.0)
+- `js/data.diagnostics.js` is a copy of KYH's `shared/data.diagnostics.js` (the list of tests). Refresh it by copying the file over.
+- `js/labs-bridge.js` (`LabBridge`) matches stored values to those tests through `LAB_ANALYTES[].test` (and written reports through `LAB_TOPICS[].test`). `latest(state)` returns, per test: the kylt panel names, the newest report date with a plain label (this week, within a month / 3 months / 6 months / a year / 2 years, over 2 years ago; plain date arithmetic), the report's own marks counted, and a factual summary. Values matching no KYH test are listed separately, nothing is dropped.
+- Analytes that only resemble a KYH test (PT, INR, aPTT, AFP, CEA, CA 19-9, amylase, lipase, vitamin B6, vitamin C) are deliberately not matched, so a test is never shown as done when a different one was.
+- `LabBridge.fromBrowser()` reads the same IndexedDB, so a KYH page on the same origin can call it (load `data.labs.js`, `data.diagnostics.js`, `labs-binder.js`, `labs-bridge.js`).
+- On the page: "Latest by test", under the Show bar; it follows the filters.

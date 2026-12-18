@@ -167,15 +167,15 @@ window.LAB_ANALYTES = [
   A('psa', 'PSA (total)', 'Cancer markers', 'PSA', 'ng/mL', ['psa', 'psa total', 'total psa', 'prostate specific antigen', 'prostate specific antigen psa'], 'A prostate protein; a rise can have many causes and needs a doctor to interpret.');
   A('fpsa', 'Free PSA', 'Cancer markers', 'PSA', 'ng/mL', ['free psa', 'psa free'], 'The unbound share of PSA.');
   A('ca125', 'CA-125', 'Cancer markers', 'CA-125', 'U/mL', ['ca 125', 'ca125', 'cancer antigen 125'], 'A protein used to follow some ovarian conditions; it can be raised for harmless reasons.');
-  A('cea', 'CEA', 'Cancer markers', 'FIT Test', 'ng/mL', ['cea', 'carcinoembryonic antigen'], 'A marker doctors sometimes follow after treatment of certain cancers.');
-  A('afp', 'Alpha-fetoprotein (AFP)', 'Cancer markers', 'Liver Function Tests', 'ng/mL', ['afp', 'alpha fetoprotein', 'alpha feto protein'], 'A protein followed in liver conditions and pregnancy screening.');
-  A('ca199', 'CA 19-9', 'Cancer markers', 'Abdominal Ultrasound', 'U/mL', ['ca 19 9', 'ca19 9', 'ca 199', 'cancer antigen 19 9'], 'A marker doctors sometimes follow for pancreas and bile-duct conditions.');
-  A('amy', 'Amylase', 'Digestive', 'Abdominal Ultrasound', 'U/L', ['amylase', 'serum amylase'], 'A digestive enzyme from the pancreas.');
-  A('lip', 'Lipase', 'Digestive', 'Abdominal Ultrasound', 'U/L', ['lipase', 'serum lipase'], 'A digestive enzyme from the pancreas.');
+  A('cea', 'CEA', 'Cancer markers', '', 'ng/mL', ['cea', 'carcinoembryonic antigen'], 'A marker doctors sometimes follow after treatment of certain cancers.');
+  A('afp', 'Alpha-fetoprotein (AFP)', 'Cancer markers', '', 'ng/mL', ['afp', 'alpha fetoprotein', 'alpha feto protein'], 'A protein followed in liver conditions and pregnancy screening.');
+  A('ca199', 'CA 19-9', 'Cancer markers', '', 'U/mL', ['ca 19 9', 'ca19 9', 'ca 199', 'cancer antigen 19 9'], 'A marker doctors sometimes follow for pancreas and bile-duct conditions.');
+  A('amy', 'Amylase', 'Digestive', '', 'U/L', ['amylase', 'serum amylase'], 'A digestive enzyme from the pancreas.');
+  A('lip', 'Lipase', 'Digestive', '', 'U/L', ['lipase', 'serum lipase'], 'A digestive enzyme from the pancreas.');
   A('ldh', 'LDH', 'General', 'CK (Creatine Kinase)', 'U/L', ['ldh', 'lactate dehydrogenase', 'ldh total', 'lactic dehydrogenase'], 'An enzyme found in many tissues, raised when tissue is damaged.');
-  A('pt', 'Prothrombin time (PT)', 'Clotting', 'CBC', 'sec', ['prothrombin time', 'pt', 'pt patient', 'pt test'], 'How long your blood takes to clot.');
-  A('inr', 'INR', 'Clotting', 'CBC', '', ['inr', 'pt inr', 'international normalized ratio', 'international normalised ratio'], 'A standard way to report clotting time, used for people on blood thinners.');
-  A('aptt', 'APTT', 'Clotting', 'CBC', 'sec', ['aptt', 'ptt', 'activated partial thromboplastin time', 'aptt patient'], 'Another clotting-time test.');
+  A('pt', 'Prothrombin time (PT)', 'Clotting', '', 'sec', ['prothrombin time', 'pt', 'pt patient', 'pt test'], 'How long your blood takes to clot.');
+  A('inr', 'INR', 'Clotting', '', '', ['inr', 'pt inr', 'international normalized ratio', 'international normalised ratio'], 'A standard way to report clotting time, used for people on blood thinners.');
+  A('aptt', 'APTT', 'Clotting', '', 'sec', ['aptt', 'ptt', 'activated partial thromboplastin time', 'aptt patient'], 'Another clotting-time test.');
   A('uph', 'Urine pH', 'Urine', 'Urinalysis', '', ['ph', 'urine ph', 'reaction ph', 'urine reaction'], 'How acidic the urine is.');
   A('usg', 'Urine specific gravity', 'Urine', 'Urinalysis', '', ['specific gravity', 'urine specific gravity', 'sp gravity', 'sp. gravity'], 'How concentrated the urine is.');
   A('uprot', 'Urine protein', 'Urine', 'Microalbuminuria', '', ['urine protein', 'protein urine', 'protein', 'albumin urine', 'urine albumin'], 'Protein in the urine; a small trace can be normal.');
@@ -193,11 +193,11 @@ window.LAB_ANALYTES = [
   A('hbsag', 'Hepatitis B surface antigen', 'Infection', 'Hepatitis B Surface Antigen', '', ['hbsag', 'hepatitis b surface antigen', 'hbs ag', 'hepatitis b surface antigen hbsag'], 'A marker of current hepatitis B infection.');
   A('hcv', 'Hepatitis C antibody', 'Infection', 'Hepatitis C Antibody', '', ['anti hcv', 'hepatitis c antibody', 'hcv antibody', 'hcv ab', 'anti hcv antibodies'], 'Shows whether you have been exposed to hepatitis C.');
   A('hiv', 'HIV antibody', 'Infection', 'HIV Test', '', ['hiv', 'hiv 1 2', 'hiv i ii', 'hiv antibody', 'hiv 1 and 2 antibodies', 'hiv 1 2 antibody'], 'A screening test for HIV.');
-  A('vitb6', 'Vitamin B6', 'Vitamins', 'Vitamin B12', 'ng/mL', ['vitamin b6', 'pyridoxine', 'b6'], 'A B vitamin needed for energy use and nerves.');
+  A('vitb6', 'Vitamin B6', 'Vitamins', '', 'ng/mL', ['vitamin b6', 'pyridoxine', 'b6'], 'A B vitamin needed for energy use and nerves.');
   A('zn', 'Zinc', 'Vitamins', 'Zinc', 'ug/dL', ['zinc', 'serum zinc'], 'A trace mineral for immunity and healing.');
   A('vita', 'Vitamin A', 'Vitamins', 'Vitamin A', 'ug/dL', ['vitamin a', 'retinol'], 'A vitamin for eyes, skin and immunity.');
   A('vite', 'Vitamin E', 'Vitamins', 'Vitamin E', 'mg/L', ['vitamin e', 'alpha tocopherol', 'tocopherol'], 'An antioxidant vitamin.');
-  A('vitc', 'Vitamin C', 'Vitamins', 'Vitamin A', 'mg/dL', ['vitamin c', 'ascorbic acid'], 'A vitamin for healing and iron absorption.');
+  A('vitc', 'Vitamin C', 'Vitamins', '', 'mg/dL', ['vitamin c', 'ascorbic acid'], 'A vitamin for healing and iron absorption.');
   A('pth', 'Parathyroid hormone (PTH)', 'Hormones', 'Calcium Test', 'pg/mL', ['pth', 'parathyroid hormone', 'intact pth', 'pth intact'], 'The hormone that controls calcium and bone.');
 })();
 

@@ -2,7 +2,7 @@
    Stand-alone: needs only data.labs.js, pdf.js, fflate, labs-binder.js, labs-parse.js. The file is read in this browser and is never
    uploaded. The confirmed values and the original files are kept in this browser (IndexedDB) and travel in a .kylt bundle. */
 (function () {
-  var TOOL_VERSION = '0.10.1';
+  var TOOL_VERSION = '0.11.0';
   var state = { labs: { reports: [], results: [] } };
   var main = document.getElementById('main-content');
   var sex = null; // never set: ranges come only from the report itself
@@ -112,6 +112,33 @@
       '<label class="lab-vf-chk"><input type="checkbox" id="vf-pin"' + (vflt.pin ? ' checked' : '') + '> Pinned only</label>' +
       '</div><p class="lab-fine" id="vf-count">' + (vfActive() ? 'Showing ' + shownTests + ' of ' + totalTests + ' tests. <a href="#" id="vf-clear">Clear filters</a>' : totalTests + ' tests. Filters use only what the report prints: its dates, its panels and its own marks.') + '</p></div>';
   }
+  /* the bridge to KYH: the latest report per KYH test, with when it was done, the report's own marks, and a plain summary */
+  function latestBlock(L, res) {
+    if (!window.LabBridge || !window.DIAG) return '';
+    var B = LabBridge.latest({ reports: L.reports.filter(matches), results: res }, { noReports: !!(vflt.panel || vflt.pin || vflt.status) }), out = '';
+    if (!B.rows.length && !B.other.length) return '';
+    var flags = function (r) {
+      if (r.kind === 'report') return '<span class="lab-fnone">Written report</span>';
+      var h = ['high', 'low', 'abnormal', 'normal'].filter(function (k) { return r.marks[k]; }).map(function (k) { return '<span class="lab-fc"><b>' + r.marks[k] + '</b> ' + badge(k) + '</span>'; }).join('');
+      return (h || '<span class="lab-fnone">No marks</span>') + (h && r.marks.none ? '<span class="lab-fnone">' + r.marks.none + ' no mark</span>' : '');
+    };
+    out += '<div class="note-block lab-latest" id="lab-latest"><span class="k">Latest by test</span><div class="lab-lt" role="table"><div class="lab-lt-h" role="row"><span>Test</span><span>When it was done</span><span>Marks on the report</span><span>Summary</span></div>' +
+      B.rows.map(function (r) {
+        return '<div class="lab-lt-r" role="row" data-test="' + esc(r.test) + '"><span class="lab-lt-t" role="cell"><strong>' + esc(r.test) + '</strong>' + (r.panels.length ? '<small>On the report as: ' + esc(r.panels.join(', ')) + '</small>' : '') + '</span>' +
+          '<span class="lab-lt-w" role="cell" data-l="When"><b>' + esc(fmtDate(r.date)) + '</b><small>' + esc(r.age.label) + (r.age.ago ? ' &middot; ' + esc(r.age.ago) : '') + '</small></span>' +
+          '<span class="lab-lt-f" role="cell" data-l="Marks">' + flags(r) + '</span>' +
+          '<span class="lab-lt-s" role="cell" data-l="Summary">' + esc(r.summary) + '</span></div>';
+      }).join('') + '</div>' +
+      '<p class="lab-fine">Your reports matched to the tests KYH lists. A test shows here only if one of its values (or a written report for it) is on file. "When" is the newest report date for the test; the marks are only what that report printed.</p>';
+    if (B.other.length) {
+      out += '<details class="lab-lt-more" id="lab-latest-other"><summary>' + B.other.length + ' other value' + (B.other.length === 1 ? '' : 's') + ' with no matching KYH test</summary><ul class="lab-flag-list">' +
+        B.other.map(function (o) { return '<li><strong>' + esc(o.name) + '</strong> ' + esc(o.v) + ' ' + esc(o.u || '') + (o.s ? ' ' + badge(o.s) : '') + ' <span class="lab-when">' + esc(fmtDate(o.date)) + ' &middot; ' + esc(o.age.label) + (o.f ? ' &middot; report range ' + esc(o.f) : '') + '</span></li>'; }).join('') + '</ul></details>';
+    }
+    if (B.missing.length) {
+      out += '<details class="lab-lt-more" id="lab-latest-missing"><summary>' + B.missing.length + ' KYH tests with nothing on file' + (vfActive() ? ' in this view' : '') + '</summary><p class="lab-fine">' + B.missing.map(function (m) { return esc(m.test); }).join(' &middot; ') + '</p></details>';
+    }
+    return out + '</div>';
+  }
   function uid() { return 'r' + Date.now().toString(36) + Math.floor(Math.random() * 1e4).toString(36); }
 
   /* ================= list view ================= */
@@ -155,6 +182,7 @@
     if (!all.length && !labs().reports.length) {
       html += '<p class="lede" style="color:var(--muted);">No lab results saved yet.</p>';
     } else {
+      html += latestBlock(L, res);
       if (!nShown && all.length) html += '<p class="lede" style="color:var(--muted);">No test matches these filters.</p>';
       if (pinned.length) {
         html += '<div class="note-block lab-pinned" id="lab-pinned"><span class="k">Pinned by you</span>' + sumTable(pinned) +
