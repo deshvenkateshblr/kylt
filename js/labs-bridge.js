@@ -91,5 +91,20 @@
     if (!root.LabBinder || !root.LabBinder.loadMeta) return Promise.resolve(latest({ reports: [], results: [] }, opts));
     return root.LabBinder.loadMeta().then(function (m) { return latest((m && m.labs) || { reports: [], results: [] }, opts); });
   }
-  root.LabBridge = { latest: latest, ageOf: ageOf, fromBrowser: fromBrowser, BUCKETS: BUCKETS };
+  /* the file KYH imports: only the summary per test. No file names, no lab, no report ids, no patient details. */
+  var SCHEMA = 'kylt-bridge/1';
+  function cut(v, n) { return String(v == null ? '' : v).slice(0, n); }
+  function toJson(state, opts) {
+    opts = opts || {};
+    var b = latest(state, opts);
+    return {
+      schema: SCHEMA, made: b.today, from: cut(opts.version, 20),
+      tests: b.rows.map(function (r) {
+        return { test: cut(r.test, 80), kind: r.kind, date: cut(r.date, 10), panels: r.panels.slice(0, 6).map(function (p) { return cut(p, 40); }), n: r.n,
+          marks: { high: r.marks.high, low: r.marks.low, abnormal: r.marks.abnormal, normal: r.marks.normal, none: r.marks.none },
+          marked: r.marked.slice(0, 20).map(function (m) { return { name: cut(m.name, 60), v: cut(m.v, 30), u: cut(m.u, 30), s: m.s }; }) };
+      })
+    };
+  }
+  root.LabBridge = { toJson: toJson, SCHEMA: SCHEMA, latest: latest, ageOf: ageOf, fromBrowser: fromBrowser, BUCKETS: BUCKETS };
 })(typeof window !== 'undefined' ? window : this);

@@ -2,7 +2,7 @@
    Stand-alone: needs only data.labs.js, pdf.js, fflate, labs-binder.js, labs-parse.js. The file is read in this browser and is never
    uploaded. The confirmed values and the original files are kept in this browser (IndexedDB) and travel in a .kylt bundle. */
 (function () {
-  var TOOL_VERSION = '0.11.0';
+  var TOOL_VERSION = '0.12.0';
   var state = { labs: { reports: [], results: [] } };
   var main = document.getElementById('main-content');
   var sex = null; // never set: ranges come only from the report itself
@@ -86,10 +86,12 @@
     was.forEach(function (id) { var d = document.getElementById(id); if (d) d.open = true; });
     window.scrollTo(0, y);
   }
+  /* the panel to filter by is the KYH test the value belongs to; values that match none are "Other" */
+  function panelOf(r) { var a = analyteByKey(r.k); return (a && a.test) || 'Other'; }
   function rowKey(r) { return r.k || ('n:' + (r.n || '').toLowerCase()); }
   function rowOK(r) {
     if (vflt.dates.length && vflt.dates.indexOf(r.d || '') < 0) return false;
-    if (vflt.panel && (r.p || 'Other') !== vflt.panel) return false;
+    if (vflt.panel && panelOf(r) !== vflt.panel) return false;
     if (vflt.q) { var a = analyteByKey(r.k); if ((r.n + ' ' + (a ? a.name : '')).toLowerCase().indexOf(vflt.q.toLowerCase()) < 0) return false; }
     if (vflt.pin && !isPinned(rowKey(r))) return false;
     return true;
@@ -101,13 +103,13 @@
     return r.s === f;
   }
   function filterBar(all, shownTests, totalTests) {
-    var panels = {}; all.forEach(function (r) { panels[r.p || 'Other'] = 1; });
+    var panels = {}; all.forEach(function (r) { panels[panelOf(r)] = 1; });
     var dseen = {}; labs().reports.forEach(function (r) { dseen[r.date || ''] = 1; }); var dates = Object.keys(dseen).sort().reverse();
     var opt = function (v, t) { return '<option value="' + v + '"' + (vflt.status === v ? ' selected' : '') + '>' + t + '</option>'; };
     return '<div class="note-block lab-vfilter" id="lab-vfilter"><span class="k">Show</span><div class="lab-vf-row">' +
       '<fieldset class="lab-vf-dates"><legend>Report date</legend>' + dates.map(function (d) { return '<label class="lab-vf-d"><input type="checkbox" data-vd="' + esc(d) + '"' + (vflt.dates.indexOf(d) >= 0 ? ' checked' : '') + '> ' + esc(fmtDate(d)) + '</label>'; }).join('') + (dates.length ? '' : '<em>none yet</em>') + '</fieldset>' +
       '<label>Report marks <select id="vf-status">' + opt('', 'Any') + opt('marked', 'Marked (High, Low, Flagged)') + opt('high', 'High') + opt('low', 'Low') + opt('abnormal', 'Flagged') + opt('normal', 'In range') + opt('none', 'No mark') + '</select></label>' +
-      '<label>Panel <select id="vf-panel"><option value="">All panels</option>' + Object.keys(panels).sort().map(function (p) { return '<option' + (vflt.panel === p ? ' selected' : '') + '>' + esc(p) + '</option>'; }).join('') + '</select></label>' +
+      '<label>Test <select id="vf-panel"><option value="">All tests</option>' + Object.keys(panels).sort().map(function (p) { return '<option' + (vflt.panel === p ? ' selected' : '') + '>' + esc(p) + '</option>'; }).join('') + '</select></label>' +
       '<label>Test or lab <input type="search" id="vf-q" value="' + esc(vflt.q) + '" placeholder="e.g. CA-125, lipid" maxlength="40"></label>' +
       '<label class="lab-vf-chk"><input type="checkbox" id="vf-pin"' + (vflt.pin ? ' checked' : '') + '> Pinned only</label>' +
       '</div><p class="lab-fine" id="vf-count">' + (vfActive() ? 'Showing ' + shownTests + ' of ' + totalTests + ' tests. <a href="#" id="vf-clear">Clear filters</a>' : totalTests + ' tests. Filters use only what the report prints: its dates, its panels and its own marks.') + '</p></div>';
@@ -137,6 +139,7 @@
     if (B.missing.length) {
       out += '<details class="lab-lt-more" id="lab-latest-missing"><summary>' + B.missing.length + ' KYH tests with nothing on file' + (vfActive() ? ' in this view' : '') + '</summary><p class="lab-fine">' + B.missing.map(function (m) { return esc(m.test); }).join(' &middot; ') + '</p></details>';
     }
+    out += '<p class="lab-fine"><button type="button" class="btn secondary" id="lab-share-kyh">Share with KYH (JSON)</button> A small file with one line per test: the date, the report\'s own marks and the names it marked. No report files, no lab name, no patient details. It covers all your reports, whatever the filters. Import it on the KYH Tests page.</p>';
     return out + '</div>';
   }
   function uid() { return 'r' + Date.now().toString(36) + Math.floor(Math.random() * 1e4).toString(36); }
@@ -223,6 +226,12 @@
     bind('vf-q', 'change', function (e) { vflt.q = e.target.value.trim(); keepRender(); });
     bind('vf-pin', 'change', function (e) { vflt.pin = e.target.checked; keepRender(); });
     bind('vf-clear', 'click', function (e) { e.preventDefault(); vflt = { dates: [], status: '', panel: '', q: '', pin: false }; keepRender(); });
+    bind('lab-share-kyh', 'click', function () {
+      var j = LabBridge.toJson({ reports: labs().reports, results: labs().results }, { version: TOOL_VERSION });
+      var a = document.createElement('a'), u = URL.createObjectURL(new Blob([JSON.stringify(j, null, 1)], { type: 'application/json' }));
+      a.href = u; a.download = 'kylt-for-kyh-' + j.made + '.json'; document.body.appendChild(a); a.click(); a.remove();
+      setTimeout(function () { URL.revokeObjectURL(u); }, 4000); msg('Saved ' + a.download + ' with ' + j.tests.length + ' tests. Import it on the KYH Tests page.');
+    });
     var shownSet = shown, cb = document.getElementById('lab-csv');
     if (cb) cb.addEventListener('click', function () {
       var L = labs(), rows = L.results.filter(function (x) { return !vfActive() || shownSet.indexOf(x) >= 0; }), text = LabBinder.csv(L.reports, rows, pinsOf()), ds = rows.map(function (x) { return x.d; }).filter(Boolean).sort();

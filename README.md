@@ -63,3 +63,6 @@ Report dates (ticked from the list of the reports' own dates), panel and test or
 - Analytes that only resemble a KYH test (PT, INR, aPTT, AFP, CEA, CA 19-9, amylase, lipase, vitamin B6, vitamin C) are deliberately not matched, so a test is never shown as done when a different one was.
 - `LabBridge.fromBrowser()` reads the same IndexedDB, so a KYH page on the same origin can call it (load `data.labs.js`, `data.diagnostics.js`, `labs-binder.js`, `labs-bridge.js`).
 - On the page: "Latest by test", under the Show bar; it follows the filters.
+
+## Share with KYH (0.12.0)
+"Share with KYH (JSON)" (in "Latest by test") saves `kylt-for-kyh-YYYY-MM-DD.json`, schema `kylt-bridge/1`: `{schema, made, from, tests:[{test, kind:'values'|'report', date, panels[], n, marks:{high,low,abnormal,normal,none}, marked:[{name,v,u,s}]}]}`. No report files, no lab name, no report ids, no patient details; it covers all reports whatever the filters. KYH imports it on its Tests page. The Test filter now lists KYH test names (values that match none are "Other"). `data.diagnostics.js` is refreshed from KYH.

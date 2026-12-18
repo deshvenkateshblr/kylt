@@ -51,7 +51,8 @@ window.DIAG = [
     "clinical_tier": 1,
     "sample_type": "Blood draw",
     "prep": "Fasting (8-12 hours)",
-    "extended_info": "This is the classic 'good vs. bad' cholesterol check. It measures the fats in your blood to help keep your heart healthy and make sure your arteries stay clear of any traffic jams."
+    "extended_info": "This is the classic 'good vs. bad' cholesterol check. It measures the fats in your blood to help keep your heart healthy and make sure your arteries stay clear of any traffic jams.",
+    "video_url": "https://www.youtube.com/watch?v=KN-KHfmAqhI"
   },
   {
     "test": "Vitamin D",
@@ -142,7 +143,8 @@ window.DIAG = [
     "clinical_tier": 1,
     "sample_type": "Blood draw",
     "prep": "Fasting (8-12 hours) recommended",
-    "extended_info": "A great all-in-one snapshot of your body's engine. It checks your blood sugar, your hydration (electrolytes), and makes sure your kidneys are filtering waste properly."
+    "extended_info": "A great all-in-one snapshot of your body's engine. It checks your blood sugar, your hydration (electrolytes), and makes sure your kidneys are filtering waste properly.",
+    "video_url": "https://www.youtube.com/watch?v=-22hDbSvOnU"
   },
   {
     "test": "Iron Studies",
@@ -168,7 +170,8 @@ window.DIAG = [
     "clinical_tier": 2,
     "sample_type": "Blood draw",
     "prep": "Fasting (8-12 hours) recommended",
-    "extended_info": "This checks your body's iron supply. It looks at how much iron you have in the bank and whether it's actually getting delivered to where you need it for energy."
+    "extended_info": "This checks your body's iron supply. It looks at how much iron you have in the bank and whether it's actually getting delivered to where you need it for energy.",
+    "video_url": "https://www.youtube.com/watch?v=aVm70vxJ_tU"
   },
   {
     "test": "Urinalysis",
@@ -186,7 +189,8 @@ window.DIAG = [
     "clinical_tier": 1,
     "sample_type": "Urine sample",
     "prep": "None (midstream, clean-catch)",
-    "extended_info": "A simple pee test that tells us a surprising amount about what your kidneys are flushing out. It’s great for catching early signs of urinary bugs, kidney issues, or even how your body handles sugar."
+    "extended_info": "A simple pee test that tells us a surprising amount about what your kidneys are flushing out. It’s great for catching early signs of urinary bugs, kidney issues, or even how your body handles sugar.",
+    "video_url": "https://www.youtube.com/watch?v=O1fyQ2mqFiU"
   },
   {
     "test": "Electrolyte Panel",
@@ -205,7 +209,8 @@ window.DIAG = [
     "clinical_tier": 2,
     "sample_type": "Blood draw",
     "prep": "None",
-    "extended_info": "Checks your body's internal spark plugs—like sodium and potassium. If you've been having muscle cramps, feeling dizzy, or are just super dehydrated, this tells us what needs topping up."
+    "extended_info": "Checks your body's internal spark plugs—like sodium and potassium. If you've been having muscle cramps, feeling dizzy, or are just super dehydrated, this tells us what needs topping up.",
+    "video_url": "https://www.youtube.com/watch?v=-22hDbSvOnU"
   },
   {
     "test": "Calcium Test",
@@ -224,7 +229,8 @@ window.DIAG = [
     "clinical_tier": 2,
     "sample_type": "Blood draw",
     "prep": "None",
-    "extended_info": "Not just for strong bones! Calcium acts like a messenger for your muscles and nerves. This checks if you have exactly the right amount floating in your blood to keep everything firing smoothly."
+    "extended_info": "Not just for strong bones! Calcium acts like a messenger for your muscles and nerves. This checks if you have exactly the right amount floating in your blood to keep everything firing smoothly.",
+    "video_url": "https://www.youtube.com/watch?v=8YSn3NQdZGA"
   },
   {
     "test": "Vitamin B12",
@@ -292,7 +298,8 @@ window.DIAG = [
     "clinical_tier": 2,
     "sample_type": "Blood draw",
     "prep": "None",
-    "extended_info": "A simple inflammation radar. It measures how quickly your red blood cells settle in a tube—if they fall too fast, it's a hint that there's some hidden inflammation or stress somewhere in your body."
+    "extended_info": "A simple inflammation radar. It measures how quickly your red blood cells settle in a tube—if they fall too fast, it's a hint that there's some hidden inflammation or stress somewhere in your body.",
+    "video_url": "https://www.youtube.com/watch?v=A_-F-02pvE8"
   },
   {
     "test": "CRP",
@@ -318,7 +325,8 @@ window.DIAG = [
     "clinical_tier": 2,
     "sample_type": "Blood draw",
     "prep": "None",
-    "extended_info": "Your liver releases CRP when something is irritating your body. It's a quick, sensitive way to spot active inflammation, whether it's from a stiff joint, an infection, or even heart stress."
+    "extended_info": "Your liver releases CRP when something is irritating your body. It's a quick, sensitive way to spot active inflammation, whether it's from a stiff joint, an infection, or even heart stress.",
+    "video_url": "https://www.youtube.com/watch?v=A_-F-02pvE8"
   },
   {
     "test": "Homocysteine",
@@ -354,7 +362,8 @@ window.DIAG = [
     "clinical_tier": 2,
     "sample_type": "Blood draw",
     "prep": "Fasting (8-12 hours) recommended",
-    "extended_info": "Uric acid is a normal waste product, but if your body makes too much (or doesn't clear it out), it can crystallize in your joints and cause achy toes or gout. This test catches that buildup early."
+    "extended_info": "Uric acid is a normal waste product, but if your body makes too much (or doesn't clear it out), it can crystallize in your joints and cause achy toes or gout. This test catches that buildup early.",
+    "video_url": "https://www.youtube.com/watch?v=8YSn3NQdZGA"
   },
   {
     "test": "Liver Function Tests",
@@ -401,7 +410,8 @@ window.DIAG = [
     "clinical_tier": 1,
     "sample_type": "Blood draw (sometimes with urine)",
     "prep": "Fasting (8-12 hours) recommended",
-    "extended_info": "Your kidneys are your body's natural water filters. This panel checks if they are smoothly clearing out waste products or if they're starting to get a little clogged up."
+    "extended_info": "Your kidneys are your body's natural water filters. This panel checks if they are smoothly clearing out waste products or if they're starting to get a little clogged up.",
+    "video_url": "https://www.youtube.com/watch?v=-22hDbSvOnU"
   },
   {
     "test": "Fasting Glucose",
@@ -428,7 +438,8 @@ window.DIAG = [
     "clinical_tier": 1,
     "sample_type": "Blood draw",
     "prep": "Fasting (8-12 hours)",
-    "extended_info": "The classic blood sugar check. By testing you after you've fasted, it shows exactly how well your body handles sugar when it's at rest, giving a great early heads-up on diabetes risk."
+    "extended_info": "The classic blood sugar check. By testing you after you've fasted, it shows exactly how well your body handles sugar when it's at rest, giving a great early heads-up on diabetes risk.",
+    "video_url": "https://www.youtube.com/watch?v=7GKl_R4CpQ8"
   },
   {
     "test": "HbA1c",
@@ -453,7 +464,8 @@ window.DIAG = [
     "clinical_tier": 2,
     "sample_type": "Blood draw",
     "prep": "None",
-    "extended_info": "Instead of just a single snapshot, HbA1c looks at the 'sugar coating' on your red blood cells to give us a 90-day average of your blood sugar. It's the ultimate 'no cheating' test for metabolic health."
+    "extended_info": "Instead of just a single snapshot, HbA1c looks at the 'sugar coating' on your red blood cells to give us a 90-day average of your blood sugar. It's the ultimate 'no cheating' test for metabolic health.",
+    "video_url": "https://www.youtube.com/watch?v=7GKl_R4CpQ8"
   },
   {
     "test": "OGTT",
@@ -471,7 +483,8 @@ window.DIAG = [
     "clinical_tier": 2,
     "sample_type": "Blood draw (Multiple)",
     "prep": "Fasting (8-12 hours), then drink a glucose liquid",
-    "extended_info": "A bit more involved than a regular blood sugar check. You drink a sweet liquid, and we draw your blood a few times over a couple of hours to see exactly how well your body clears the sugar."
+    "extended_info": "A bit more involved than a regular blood sugar check. You drink a sweet liquid, and we draw your blood a few times over a couple of hours to see exactly how well your body clears the sugar.",
+    "video_url": "https://www.youtube.com/watch?v=OYOhaTYJBFc"
   },
   {
     "test": "Insulin",
@@ -491,7 +504,8 @@ window.DIAG = [
     "clinical_tier": 2,
     "sample_type": "Blood draw",
     "prep": "Fasting (8-12 hours)",
-    "extended_info": "Checking insulin tells us how hard your pancreas is working to keep your blood sugar normal. If it's working overtime to push sugar into your cells, it's an early clue for insulin resistance."
+    "extended_info": "Checking insulin tells us how hard your pancreas is working to keep your blood sugar normal. If it's working overtime to push sugar into your cells, it's an early clue for insulin resistance.",
+    "video_url": "https://www.youtube.com/watch?v=OYOhaTYJBFc"
   },
   {
     "test": "C-Peptide",
@@ -526,7 +540,8 @@ window.DIAG = [
     "clinical_tier": 2,
     "sample_type": "Urine sample",
     "prep": "None",
-    "extended_info": "A simple pee test that looks for tiny amounts of protein. It's a fantastic early warning system to make sure your kidneys aren't feeling the strain from high blood pressure or sugar."
+    "extended_info": "A simple pee test that looks for tiny amounts of protein. It's a fantastic early warning system to make sure your kidneys aren't feeling the strain from high blood pressure or sugar.",
+    "video_url": "https://www.youtube.com/watch?v=O1fyQ2mqFiU"
   },
   {
     "test": "Lipid Subfractions",
@@ -642,7 +657,8 @@ window.DIAG = [
     "clinical_tier": 1,
     "sample_type": "Physical exam (Skin sensors)",
     "prep": "None",
-    "extended_info": "An electrocardiogram is a quick, painless test that records the electrical signals in your heart. It's the standard go-to for checking your heart rhythm and catching palpitations."
+    "extended_info": "An electrocardiogram is a quick, painless test that records the electrical signals in your heart. It's the standard go-to for checking your heart rhythm and catching palpitations.",
+    "video_url": "https://www.youtube.com/watch?v=DokTopjWXUw"
   },
   {
     "test": "Stress Test",
@@ -677,7 +693,8 @@ window.DIAG = [
     "clinical_tier": 2,
     "sample_type": "Imaging (Ultrasound)",
     "prep": "None",
-    "extended_info": "An ultrasound for your heart! It uses sound waves to create a moving picture, letting us see exactly how well your heart valves are working and how strongly the muscle is pumping."
+    "extended_info": "An ultrasound for your heart! It uses sound waves to create a moving picture, letting us see exactly how well your heart valves are working and how strongly the muscle is pumping.",
+    "video_url": "https://www.youtube.com/watch?v=DokTopjWXUw"
   },
   {
     "test": "Blood Pressure Monitoring",
@@ -699,7 +716,8 @@ window.DIAG = [
     "clinical_tier": 1,
     "sample_type": "Physical exam",
     "prep": "Sit quietly for 5 minutes beforehand",
-    "extended_info": "The classic arm-squeeze test. It measures how hard your blood is pushing against your artery walls. It is one of the fastest, easiest ways to catch hidden stress on your heart."
+    "extended_info": "The classic arm-squeeze test. It measures how hard your blood is pushing against your artery walls. It is one of the fastest, easiest ways to catch hidden stress on your heart.",
+    "video_url": "https://www.youtube.com/watch?v=KN-KHfmAqhI"
   },
   {
     "test": "Chest X-ray",
@@ -940,7 +958,8 @@ window.DIAG = [
     "clinical_tier": 1,
     "sample_type": "Imaging (Low-dose X-ray)",
     "prep": "Stop calcium supplements 24 hours before",
-    "extended_info": "A super-fast, low-dose X-ray that checks how dense and strong your bones are. It is the absolute best way to catch osteoporosis early and protect your skeleton."
+    "extended_info": "A super-fast, low-dose X-ray that checks how dense and strong your bones are. It is the absolute best way to catch osteoporosis early and protect your skeleton.",
+    "video_url": "https://www.youtube.com/watch?v=kwS1eyc0DVs"
   },
   {
     "test": "FSH/LH",
@@ -1043,7 +1062,8 @@ window.DIAG = [
     "clinical_tier": 1,
     "sample_type": "Procedure (Endoscopy)",
     "prep": "Liquid diet and bowel prep the day prior",
-    "extended_info": "A doctor uses a small camera to look inside the colon. It is the most powerful tool we have to catch and prevent colon cancer, usually acting as a 10-year 'all clear' once it's done."
+    "extended_info": "A doctor uses a small camera to look inside the colon. It is the most powerful tool we have to catch and prevent colon cancer, usually acting as a 10-year 'all clear' once it's done.",
+    "video_url": "https://www.youtube.com/watch?v=a-IKdE5aS5M"
   },
   {
     "test": "FIT Test",
@@ -1061,7 +1081,8 @@ window.DIAG = [
     "clinical_tier": 1,
     "sample_type": "Stool sample",
     "prep": "None",
-    "extended_info": "A super simple, at-home test that looks for tiny, hidden traces of blood in your stool. It is a fantastic, non-invasive first step for colon cancer screening."
+    "extended_info": "A super simple, at-home test that looks for tiny, hidden traces of blood in your stool. It is a fantastic, non-invasive first step for colon cancer screening.",
+    "video_url": "https://www.youtube.com/watch?v=a-IKdE5aS5M"
   },
   {
     "test": "Sigmoidoscopy",
@@ -1099,7 +1120,8 @@ window.DIAG = [
     "clinical_tier": 1,
     "sample_type": "Physical exam",
     "prep": "None",
-    "extended_info": "A standard checkup for your vision and eye health. Beyond just seeing if you need glasses, it helps catch quiet issues like glaucoma or early signs of diabetes in your eyes."
+    "extended_info": "A standard checkup for your vision and eye health. Beyond just seeing if you need glasses, it helps catch quiet issues like glaucoma or early signs of diabetes in your eyes.",
+    "video_url": "https://www.youtube.com/watch?v=HNvZXNvaUVc"
   },
   {
     "test": "Hearing Test",
@@ -1115,7 +1137,8 @@ window.DIAG = [
     "clinical_tier": 1,
     "sample_type": "Physical exam",
     "prep": "None",
-    "extended_info": "A quick, painless check with some headphones to see exactly which pitches and volumes you might be missing. Great for keeping your ears sharp as you age."
+    "extended_info": "A quick, painless check with some headphones to see exactly which pitches and volumes you might be missing. Great for keeping your ears sharp as you age.",
+    "video_url": "https://www.youtube.com/watch?v=HNvZXNvaUVc"
   },
   {
     "test": "Cognitive Screening",
@@ -1165,7 +1188,8 @@ window.DIAG = [
     "clinical_tier": 1,
     "sample_type": "Physical exam",
     "prep": "None",
-    "extended_info": "Your regular dentist visit! Beyond keeping your teeth clean, looking in your mouth actually gives doctors huge clues about your heart health and hidden inflammation."
+    "extended_info": "Your regular dentist visit! Beyond keeping your teeth clean, looking in your mouth actually gives doctors huge clues about your heart health and hidden inflammation.",
+    "video_url": "https://www.youtube.com/watch?v=HNvZXNvaUVc"
   },
   {
     "test": "Sleep Study",
@@ -1622,7 +1646,8 @@ window.DIAG = [
     "clinical_tier": 2,
     "sample_type": "Imaging (Ultrasound)",
     "prep": "Fasting (8-12 hours)",
-    "extended_info": "A painless ultrasound of your belly. It gives us a beautiful look at your liver, gallbladder, and kidneys to catch hidden issues like fatty liver or gallstones."
+    "extended_info": "A painless ultrasound of your belly. It gives us a beautiful look at your liver, gallbladder, and kidneys to catch hidden issues like fatty liver or gallstones.",
+    "video_url": "https://www.youtube.com/watch?v=Nc2-yvt0RGw"
   },
   {
     "test": "CT Scan Abdomen",

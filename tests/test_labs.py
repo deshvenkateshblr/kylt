@@ -528,7 +528,7 @@ with sync_playwright() as p:
     check(len(t2) == 2 and 'HbA1c' in t2[1], 'the CSV exports only the values shown', str(t2))
     pt.click('#vf-clear'); pt.wait_for_timeout(300)
     check('2 tests.' in pt.inner_text('#vf-count') and pt.locator('#lab-moved').count() == 1, 'Clear filters brings everything back')
-    pt.select_option('#vf-panel', 'Diabetes'); pt.wait_for_timeout(300)
+    pt.select_option('#vf-panel', 'HbA1c'); pt.wait_for_timeout(300)
     check('Showing 1 of 2 tests' in pt.inner_text('main'), 'filter by panel')
     ct.close()
     # ---- bridge to KYH: latest report per KYH test ----
@@ -556,10 +556,17 @@ with sync_playwright() as p:
     ot = pb.text_content('#lab-latest-other')
     check('CEA' in ot and 'PT' in ot, 'values that match no KYH test are listed, not dropped (CEA, PT)')
     check('Vitamin D' in pb.text_content('#lab-latest-missing'), 'the KYH tests with nothing on file are listed')
-    pb.select_option('#vf-panel', 'Lipid profile'); pb.wait_for_timeout(300)
+    pb.select_option('#vf-panel', 'Lipid Profile'); pb.wait_for_timeout(300)
     check(pb.locator('#lab-latest [data-test]').count() == 1, 'the filters apply to the latest-by-test table too')
     api = pb.evaluate("() => LabBridge.fromBrowser().then(b => b.rows.map(r => r.test))")
     check('CBC' in api and 'Lipid Profile' in api, 'LabBridge.fromBrowser() reads the binder for KYH to use', str(api))
+    with pb.expect_download() as dj: pb.click('#lab-share-kyh')
+    sj = json.load(open(dj.value.path(), encoding='utf-8'))
+    check(sj['schema'] == 'kylt-bridge/1' and dj.value.suggested_filename.startswith('kylt-for-kyh-') and {x['test'] for x in sj['tests']} >= {'CBC', 'Lipid Profile', 'CA-125', 'Echocardiogram'}, 'Share with KYH saves a JSON with one entry per test', str(sj)[:200])
+    flat = json.dumps(sj)
+    check('Lab b1' not in flat and '"b1"' not in flat and 'Manipal' not in flat, 'the JSON holds no lab name and no report id')
+    cbc = [x for x in sj['tests'] if x['test'] == 'CBC'][0]
+    check(cbc['marks']['abnormal'] == 2 and cbc['n'] == 3 and [m['name'] for m in cbc['marked']] == ['RDW', 'White blood cells (TLC)'] and cbc['date'] == ds(9), 'CBC entry: date, the report\'s two marks and the marked names')
     cb.close()
     # ---- Reset data ----
     print('Reset data')
