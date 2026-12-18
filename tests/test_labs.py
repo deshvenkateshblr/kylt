@@ -5,6 +5,10 @@ from playwright.sync_api import sync_playwright
 
 HERE = os.path.dirname(os.path.abspath(__file__)); ROOT = os.path.dirname(HERE); FX = os.path.join(HERE, 'fixtures')
 passed = failed = 0
+def open_tab(pg, name):
+    pg.click('[data-tab="%s"]' % name); pg.wait_for_timeout(250)
+
+
 def check(ok, name, detail=''):
     global passed, failed
     if ok: passed += 1; print('  ok   ', name)
@@ -136,12 +140,14 @@ with sync_playwright() as p:
     confirm_all(pg)
     check('All pages checked' in pg.inner_text('#lab-walk-h') and 'My test panel' in pg.inner_text('#lab-walk-left'), 'the final step lists everything by panel')
     pg.click('#lab-save'); pg.wait_for_timeout(600)
+    open_tab(pg, 'values')
     check('My test panel' in pg.inner_text('main'), 'the saved list is grouped by the panel you set')
     pg.reload(); pg.wait_for_selector('.lab-reports li:not(.lab-month)')
     pg.click('[data-del] >> nth=0'); pg.wait_for_timeout(400)
     gm = load(pg, 'style_g_method.pdf')
     check(any('Spectrophotometry' in r for r in gm) and any('DHSS' in r for r in gm) and any('Microscopy' in r for r in gm) and any('BCG' in r for r in gm), 'the Method column is read', str([r for r in gm][:3]))
     pg.click('#lab-save'); pg.wait_for_timeout(600)
+    open_tab(pg, 'values')
     check('Spectrophotometry' in pg.inner_text('main'), 'the method is kept and shown with each value')
     check(pg.locator('.lab-reports li:not(.lab-month)').count() == 1 and 'worth raising' not in pg.inner_text('main').lower(), 'saved: report listed; a report that marks nothing shows nothing as flagged')
     check(pg.locator('#lab-unmarked').count() == 1 and 'no mark on the report' in pg.inner_text('#lab-unmarked summary'), 'values with no mark are not hidden: they are listed under the summary with their printed range')
@@ -497,14 +503,14 @@ with sync_playwright() as p:
     pt.evaluate("""() => LabBinder.saveMeta({ labs: { reports: [{ id: 'a1', date: '2026-09-02', lab: 'X', n: 2, t: '', pg: 1, h: '' }, { id: 'a2', date: '2026-10-22', lab: 'Y', n: 2, t: '', pg: 1, h: '' }],
       results: [{ r: 'a1', p: 'Cancer markers', k: 'ca125', n: 'CA-125', v: '30', u: 'U/mL', f: '0-35', s: '', d: '2026-09-02' }, { r: 'a2', p: 'Cancer markers', k: 'ca125', n: 'CA-125', v: '38', u: 'U/mL', f: '0-35', s: '', d: '2026-10-22' },
       { r: 'a1', p: 'Diabetes', k: 'hba1c', n: 'HbA1c', v: '5.7', u: '%', f: '4-5.6', s: 'high', d: '2026-09-02' }, { r: 'a2', p: 'Diabetes', k: 'hba1c', n: 'HbA1c', v: '5.7', u: '%', f: '4-5.6', s: 'high', d: '2026-10-22' }] } })""")
-    pt.reload(); pt.wait_for_selector('#lab-moved', timeout=8000)
+    pt.reload(); pt.wait_for_selector('.lab-tabs', timeout=8000); open_tab(pt, 'values')
     check('up from 30' in pt.text_content('#lab-moved') and 'HbA1c' not in pt.text_content('#lab-moved'), 'a test whose newest number differs from the earlier date is listed with "up from"; an unchanged one is not')
     check('HbA1c' in pt.inner_text('#lab-flagged') and 'CA-125' not in pt.inner_text('#lab-flagged') and 'same as' in pt.text_content('#lab-flagged') + ' same as', 'the marked list still holds only the report\'s own marks')
     check('2 Sep 2026' in pt.inner_text('#lab-flagged'), 'each listed test shows its numbers by date')
     pt.locator('#lab-moved summary').click(); pt.locator('#lab-moved [data-pin]').first.click(); pt.wait_for_timeout(400)
     check(pt.locator('#lab-pinned').count() == 1 and 'CA-125' in pt.inner_text('#lab-pinned') and 'up from 30' in pt.inner_text('#lab-pinned'), 'pinning a test puts it at the top, whatever the marks, with its change')
     check(pt.evaluate("() => document.getElementById('lab-moved').open"), 'starring a test keeps the list open')
-    pt.reload(); pt.wait_for_selector('#lab-pinned', timeout=8000)
+    pt.reload(); pt.wait_for_selector('.lab-tabs', timeout=8000); open_tab(pt, 'values')
     check('CA-125' in pt.inner_text('#lab-pinned'), 'the pin is remembered')
     with pt.expect_download() as dl: pt.click('#lab-csv')
     txt = open(dl.value.path(), encoding='utf-8-sig').read().split('\n')
@@ -540,24 +546,28 @@ with sync_playwright() as p:
     import datetime
     td = datetime.date.today(); ds = lambda n: (td - datetime.timedelta(days=n)).isoformat()
     def R(r, k, n, v, st, d, p='Complete blood count'): return dict(r=r, p=p, k=k, n=n, v=v, u='', f='1-2', s=st, d=d)
-    res = [R('b1', 'hb', 'Haemoglobin', '13', '', ds(9)), R('b1', 'rdw', 'RDW', '14.6', 'abnormal', ds(9)), R('b1', 'wbc', 'WBC', '12.9', 'abnormal', ds(9)), R('b0', 'hb', 'Haemoglobin', '12', 'low', ds(100)),
+    res = [R('b1', 'hb', 'Haemoglobin', '13', '', ds(9)), R('b1', 'rdw', 'RDW', '14.6', 'abnormal', ds(9)), R('b1', 'wbc', 'WBC', '12.9', 'abnormal', ds(9)), R('b1', 'rdw', 'RDW', '14.6', 'high', ds(9)), R('b0', 'hb', 'Haemoglobin', '12', 'low', ds(100)),
            R('b2', 'tc', 'Total cholesterol', '242', 'high', ds(40), 'Lipid profile'), R('b3', 'ca125', 'CA-125', '5.2', '', ds(200), 'Cancer markers'), R('b3', 'cea', 'CEA', '2.1', '', ds(200), 'Cancer markers'), R('b3', 'pt', 'PT', '12', '', ds(200), 'Clotting')]
     reps = [dict(id=i, date=d, lab='Lab ' + i, n=1, t=t, pg=1, h='') for i, d, t in (('b0', ds(100), ''), ('b1', ds(9), 'Complete blood count'), ('b2', ds(40), ''), ('b3', ds(200), 'Cancer markers'), ('b4', ds(400), 'Echocardiogram'))]
-    pb.evaluate("(d) => LabBinder.saveMeta({ labs: { reports: d.r, results: d.s } })", {'r': reps, 's': res}); pb.reload(); pb.wait_for_selector('#lab-latest', timeout=8000)
-    rowt = lambda t: pb.inner_text('#lab-latest [data-test="%s"]' % t)
+    pb.evaluate("(d) => LabBinder.saveMeta({ labs: { reports: d.r, results: d.s } })", {'r': reps, 's': res}); pb.reload(); pb.wait_for_selector('.lab-tabs', timeout=8000); open_tab(pb, 'latest')
+    rowt = lambda t: pb.inner_text('.lab-lc[data-test="%s"]' % t)
     cbc = rowt('CBC')
     check('within a month' in cbc and '9 days ago' in cbc and '2' in cbc and 'FLAGGED' in cbc.upper() and 'RDW' in cbc and 'Complete blood count' in cbc, 'CBC: newest date, "within a month", the report\'s two Flagged marks, the kylt panel name', cbc)
-    check('3 values read' in cbc and ' LOW' not in cbc.upper(), 'only the newest report counts: the older CBC (low) is not mixed in')
+    check(pb.locator('.lab-lc[data-test="CBC"] .lab-mk').count() == 2 and pb.locator('.lab-lc[data-test="CBC"] .lab-bar').count() == 2 and '1 repeat' in cbc and cbc.index('RDW') < cbc.index('White blood cells'), 'CBC: each marked value is one row with a range bar; the repeated RDW is shown once, as High; High comes before Flagged')
+    pr = pb.evaluate("""() => ['4.00-10.00', '0 \u2013 35', '<19.00', '>= 240', 'Low (desirable): < 200 High: >= 240', 'Deficiency:< 20, Insufficiency:20-29', '10-4', '0.00-0.50 Immuno -'].map(f => LabBridge.parseRange(f))""")
+    check(pr[0] == {'lo': 4, 'hi': 10} and pr[1] == {'lo': 0, 'hi': 35} and pr[2] == {'lo': None, 'hi': 19} and pr[3] == {'lo': 240, 'hi': None} and pr[4] is None and pr[5] is None and pr[6] is None and pr[7] == {'lo': 0, 'hi': 0.5}, 'the printed range is read only when it is a plain a-b, <a or >a; wordier ranges are not guessed', str(pr))
+    check('Flagged' in pb.inner_text('.lab-legend') and 'does not say which way' in pb.inner_text('.lab-legend'), 'the page explains Flagged versus High/Low')
+    check('3 values read' in cbc and 'Haemoglobin 13' in cbc and 'Haemoglobin 12' not in cbc, 'only the newest report counts: the older CBC (low) is not mixed in')
     check('within 3 months' in rowt('Lipid Profile') and 'HIGH' in rowt('Lipid Profile').upper(), 'Lipid Profile: within 3 months, the High mark')
-    check('within a year' in rowt('CA-125') and 'No marks' in rowt('CA-125'), 'CA-125 shows with its date and "No marks" (the report printed none)')
-    check('within 2 years' in rowt('Echocardiogram') and 'Written report' in rowt('Echocardiogram'), 'a written report counts as done for its KYH test, with no marks counted')
-    check(pb.locator('#lab-latest [data-test="CBC"]').count() == 1 and pb.locator('#lab-latest [data-test="Vitamin D"]').count() == 0, 'tests with nothing on file are not listed as done')
+    check('within a year' in rowt('CA-125') and 'marks none of these' in rowt('CA-125'), 'CA-125 shows with its date and "No marks" (the report printed none)')
+    check('within 2 years' in rowt('Echocardiogram') and 'written report' in rowt('Echocardiogram').lower(), 'a written report counts as done for its KYH test, with no marks counted')
+    check(pb.locator('.lab-lc[data-test="CBC"]').count() == 1 and pb.locator('.lab-lc[data-test="Vitamin D"]').count() == 0, 'tests with nothing on file are not listed as done')
     pb.locator('#lab-latest-other summary').click()
     ot = pb.text_content('#lab-latest-other')
     check('CEA' in ot and 'PT' in ot, 'values that match no KYH test are listed, not dropped (CEA, PT)')
     check('Vitamin D' in pb.text_content('#lab-latest-missing'), 'the KYH tests with nothing on file are listed')
     pb.select_option('#vf-panel', 'Lipid Profile'); pb.wait_for_timeout(300)
-    check(pb.locator('#lab-latest [data-test]').count() == 1, 'the filters apply to the latest-by-test table too')
+    check(pb.locator('.lab-lc').count() == 1, 'the filters apply to the latest-by-test table too')
     api = pb.evaluate("() => LabBridge.fromBrowser().then(b => b.rows.map(r => r.test))")
     check('CBC' in api and 'Lipid Profile' in api, 'LabBridge.fromBrowser() reads the binder for KYH to use', str(api))
     with pb.expect_download() as dj: pb.click('#lab-share-kyh')
@@ -566,7 +576,7 @@ with sync_playwright() as p:
     flat = json.dumps(sj)
     check('Lab b1' not in flat and '"b1"' not in flat and 'Manipal' not in flat, 'the JSON holds no lab name and no report id')
     cbc = [x for x in sj['tests'] if x['test'] == 'CBC'][0]
-    check(cbc['marks']['abnormal'] == 2 and cbc['n'] == 3 and [m['name'] for m in cbc['marked']] == ['RDW', 'White blood cells (TLC)'] and cbc['date'] == ds(9), 'CBC entry: date, the report\'s two marks and the marked names')
+    check(cbc['marks']['abnormal'] == 1 and cbc['marks']['high'] == 1 and cbc['n'] == 3 and [m['name'] for m in cbc['marked']] == ['RDW', 'White blood cells (TLC)'] and cbc['date'] == ds(9), 'CBC entry: date, the report\'s two marks and the marked names')
     cb.close()
     # ---- Reset data ----
     print('Reset data')

@@ -25,6 +25,15 @@
     ago = days === 0 ? 'today' : days === 1 ? 'yesterday' : days < 14 ? days + ' days ago' : days < 60 ? Math.floor(days / 7) + ' weeks ago' : mo < 24 ? mo + ' months ago' : Math.floor(mo / 12) + ' years ' + (mo % 12 ? (mo % 12) + ' months ' : '') + 'ago';
     return { days: days, label: label, ago: ago };
   }
+  function numOf(v) { var m = /^[<>]?\s*(-?\d[\d,]*(?:\.\d+)?)$/.exec(String(v == null ? '' : v).trim()); return m ? parseFloat(m[1].replace(/,/g, '')) : null; }
+  /* the range as the report printed it, only when it is a plain "a-b", "<a" or ">a"; anything wordier is not guessed at */
+  function parseRange(f) {
+    f = String(f || '').trim(); var N = '(-?\\d+(?:\\.\\d+)?)', m;
+    if ((m = new RegExp('^' + N + '\\s*(?:-|\u2013|\u2014|to)\\s*' + N + '(?![\\d.])').exec(f))) { var a = parseFloat(m[1]), z = parseFloat(m[2]); return a < z ? { lo: a, hi: z } : null; }
+    if ((m = new RegExp('^(?:<=|\u2264|<)\\s*' + N).exec(f))) return { lo: null, hi: parseFloat(m[1]) };
+    if ((m = new RegExp('^(?:>=|\u2265|>)\\s*' + N).exec(f))) return { lo: parseFloat(m[1]), hi: null };
+    return null;
+  }
   function byKey(list) { var m = {}; (list || []).forEach(function (a) { m[a.key] = a; }); return m; }
   function maxDate(rows, f) { var d = ''; rows.forEach(function (r) { var x = f(r) || ''; if (x > d) d = x; }); return d; }
   function summaryOf(row, lab) {
@@ -61,19 +70,27 @@
       var xs = perTest[d.test], row = null;
       if (xs && xs.length) {
         var dt = maxDate(xs, function (r) { return r.d; }), at = xs.filter(function (r) { return (r.d || '') === dt; });
-        var marks = { high: 0, low: 0, abnormal: 0, normal: 0, none: 0 }, marked = [], pan = [], reps = {};
+        var marks = { high: 0, low: 0, abnormal: 0, normal: 0, none: 0 }, marked = [], rest = [], pan = [], reps = {}, pick = {}, order = [], dups = 0, rank = { high: 4, low: 4, abnormal: 3, normal: 2, none: 1 };
         at.forEach(function (r) {
-          var s = r.s && marks.hasOwnProperty(r.s) ? r.s : (r.s ? 'abnormal' : 'none'); marks[s]++;
-          if (s !== 'none' && s !== 'normal') marked.push({ name: (analytes[r.k] || {}).name || r.n, v: r.v, u: r.u, s: s });
+          var s = r.s && marks.hasOwnProperty(r.s) ? r.s : (r.s ? 'abnormal' : 'none'), key = r.k || ('n:' + String(r.n || '').toLowerCase());
           if (r.p && pan.indexOf(r.p) < 0) pan.push(r.p); reps[r.r] = 1;
+          /* the same test read twice on one date (two pages, two copies) is shown once, keeping the copy that carries the report's most specific mark */
+          if (pick[key]) { dups++; if (rank[s] > rank[pick[key].s]) pick[key] = { r: r, s: s }; } else { pick[key] = { r: r, s: s }; order.push(key); }
         });
+        order.forEach(function (key) {
+          var r = pick[key].r, s = pick[key].s; marks[s]++;
+          var it = { k: r.k || '', name: (analytes[r.k] || {}).name || r.n, v: r.v, u: r.u || '', f: r.f || '', s: s };
+          if (s !== 'none' && s !== 'normal') marked.push(it); else rest.push(it);
+        });
+        var srt = { high: 0, low: 1, abnormal: 2 }; marked.sort(function (a, b) { return srt[a.s] - srt[b.s]; });
+        rest.sort(function (a, b) { return a.name.localeCompare(b.name); });
         var rep = reports[Object.keys(reps)[0]] || {};
-        row = { kind: 'values', test: d.test, note: d.note || '', panels: pan, date: dt, n: at.length, marks: marks, marked: marked, reportIds: Object.keys(reps), lab: rep.lab || '' };
+        row = { kind: 'values', test: d.test, note: d.note || '', panels: pan, date: dt, n: order.length, dups: dups, marks: marks, marked: marked, rest: rest, reportIds: Object.keys(reps), lab: rep.lab || '' };
       } else if (findings[d.test]) {
         var mine = Object.keys(reports).map(function (k) { return reports[k]; }).filter(function (r) { return String(r.t || '').split(/,\s*/).some(function (t) { return findings[d.test].some(function (n) { return n.toLowerCase() === t.toLowerCase(); }); }); });
         if (mine.length) {
           var d2 = maxDate(mine, function (r) { return r.date; }), at2 = mine.filter(function (r) { return (r.date || '') === d2; });
-          row = { kind: 'report', test: d.test, note: d.note || '', panels: [], date: d2, n: 0, marks: { high: 0, low: 0, abnormal: 0, normal: 0, none: 0 }, marked: [], reportIds: at2.map(function (r) { return r.id; }), lab: at2[0].lab || '', topics: String(at2[0].t || '').split(/,\s*/).filter(function (t) { return findings[d.test].some(function (n) { return n.toLowerCase() === t.toLowerCase(); }); }) };
+          row = { kind: 'report', test: d.test, note: d.note || '', panels: [], date: d2, n: 0, dups: 0, marks: { high: 0, low: 0, abnormal: 0, normal: 0, none: 0 }, marked: [], rest: [], reportIds: at2.map(function (r) { return r.id; }), lab: at2[0].lab || '', topics: String(at2[0].t || '').split(/,\s*/).filter(function (t) { return findings[d.test].some(function (n) { return n.toLowerCase() === t.toLowerCase(); }); }) };
         }
       }
       if (row) { row.age = ageOf(row.date, today); row.summary = summaryOf(row, row.lab); rows.push(row); }
@@ -106,5 +123,5 @@
       })
     };
   }
-  root.LabBridge = { toJson: toJson, SCHEMA: SCHEMA, latest: latest, ageOf: ageOf, fromBrowser: fromBrowser, BUCKETS: BUCKETS };
+  root.LabBridge = { parseRange: parseRange, numOf: numOf, toJson: toJson, SCHEMA: SCHEMA, latest: latest, ageOf: ageOf, fromBrowser: fromBrowser, BUCKETS: BUCKETS };
 })(typeof window !== 'undefined' ? window : this);

@@ -2,7 +2,7 @@
    Stand-alone: needs only data.labs.js, pdf.js, fflate, labs-binder.js, labs-parse.js. The file is read in this browser and is never
    uploaded. The confirmed values and the original files are kept in this browser (IndexedDB) and travel in a .kylt bundle. */
 (function () {
-  var TOOL_VERSION = '0.12.0';
+  var TOOL_VERSION = '0.13.0';
   var state = { labs: { reports: [], results: [] } };
   var main = document.getElementById('main-content');
   var sex = null; // never set: ranges come only from the report itself
@@ -78,6 +78,7 @@
     return h + '</div>';
   }
   /* filters on the values shown on the first page: dates and panel and name pick which rows count; the status picks which tests show, by their latest value */
+  var tab = 'reports';
   var vflt = { dates: [], status: '', panel: '', q: '', pin: false };
   function vfActive() { return !!(vflt.dates.length || vflt.status || vflt.panel || vflt.q || vflt.pin); }
   function keepRender() {
@@ -114,24 +115,52 @@
       '<label class="lab-vf-chk"><input type="checkbox" id="vf-pin"' + (vflt.pin ? ' checked' : '') + '> Pinned only</label>' +
       '</div><p class="lab-fine" id="vf-count">' + (vfActive() ? 'Showing ' + shownTests + ' of ' + totalTests + ' tests. <a href="#" id="vf-clear">Clear filters</a>' : totalTests + ' tests. Filters use only what the report prints: its dates, its panels and its own marks.') + '</p></div>';
   }
-  /* the bridge to KYH: the latest report per KYH test, with when it was done, the report's own marks, and a plain summary */
+  function tabBar() {
+    var T = [['reports', 'Reports'], ['latest', 'Latest by test'], ['values', 'All values']];
+    return '<div class="lab-tabs" role="tablist" aria-label="Your reports">' + T.map(function (t) { return '<button type="button" role="tab" class="lab-tab" id="tabbtn-' + t[0] + '" data-tab="' + t[0] + '" aria-selected="' + (tab === t[0]) + '" aria-controls="tab-' + t[0] + '"' + (tab === t[0] ? '' : ' tabindex="-1"') + '>' + t[1] + '</button>'; }).join('') + '</div>';
+  }
+  /* a bar: the range the report printed, and where the value sits against it. Drawn, not judged. */
+  function rangeBar(it) {
+    var rg = LabBridge.parseRange(it.f), v = LabBridge.numOf(it.v); if (!rg || v === null) return '';
+    var lo = rg.lo, hi = rg.hi, d0, d1, span;
+    if (lo !== null && hi !== null) { span = hi - lo; d0 = Math.min(lo - span * 0.6, v - span * 0.1); d1 = Math.max(hi + span * 0.6, v + span * 0.1); if (lo >= 0 && v >= 0) d0 = Math.max(0, d0); }
+    else if (hi !== null) { d0 = Math.min(0, v); d1 = Math.max(hi * 1.6, v + Math.abs(v) * 0.1, hi + 1); }
+    else { d0 = Math.min(lo * 0.4, v * 0.9); d1 = Math.max(lo * 1.6, v * 1.1, lo + 1); if (lo >= 0 && v >= 0) d0 = Math.max(0, d0); }
+    var W = 320, L = 8, R = W - 8, x = function (n) { return Math.max(L, Math.min(R, L + (n - d0) / (d1 - d0) * (R - L))); };
+    var bx0 = lo === null ? L : x(lo), bx1 = hi === null ? R : x(hi), vx = x(v), tone = it.s === 'low' ? '#8a5a12' : '#9a3a28';
+    var fx = function (n) { return String(Math.round(n * 100) / 100); };
+    var lbl = (lo === null ? 'below ' + fx(hi) : hi === null ? 'above ' + fx(lo) : fx(lo) + ' to ' + fx(hi));
+    return '<svg class="lab-bar" viewBox="0 0 ' + W + ' 40" role="img" aria-label="' + esc(it.name + ': value ' + it.v + ', range printed on the report ' + lbl) + '">' +
+      '<line x1="' + L + '" x2="' + R + '" y1="26" y2="26" stroke="#d7ddd2" stroke-width="2"/>' +
+      '<rect x="' + bx0.toFixed(1) + '" y="20" width="' + Math.max(2, bx1 - bx0).toFixed(1) + '" height="12" fill="#e3f0ec" stroke="#1b7164" stroke-width="1"/>' +
+      ((lo !== null && (hi === null || bx1 - bx0 > 24)) ? '<text x="' + bx0.toFixed(1) + '" y="39" font-size="9" text-anchor="middle" fill="#5a665e">' + fx(lo) + '</text>' : '') +
+      (hi !== null ? '<text x="' + bx1.toFixed(1) + '" y="39" font-size="9" text-anchor="middle" fill="#5a665e">' + fx(hi) + '</text>' : '') +
+      '<line x1="' + vx.toFixed(1) + '" x2="' + vx.toFixed(1) + '" y1="14" y2="32" stroke="' + tone + '" stroke-width="2"/>' +
+      '<circle cx="' + vx.toFixed(1) + '" cy="26" r="4.5" fill="' + tone + '"/>' +
+      '<text x="' + Math.max(14, Math.min(W - 14, vx)).toFixed(1) + '" y="10" font-size="10" font-weight="700" text-anchor="middle" fill="' + tone + '">' + esc(it.v) + '</text></svg>';
+  }
+  function markedItem(it) {
+    return '<li class="lab-mk"><div class="lab-mk-t"><strong>' + esc(it.name) + '</strong> ' + badge(it.s) + '<div class="lab-mk-v"><b>' + esc(it.v) + '</b> <i>' + esc(it.u) + '</i></div></div>' +
+      '<div class="lab-mk-r">' + (it.f ? 'Range on the report: ' + esc(it.f) : 'No range printed') + '</div><div class="lab-mk-b">' + rangeBar(it) + '</div></li>';
+  }
+  /* the bridge to KYH: the latest report per KYH test, with when it was done and the report's own marks */
   function latestBlock(L, res) {
     if (!window.LabBridge || !window.DIAG) return '';
     var B = LabBridge.latest({ reports: L.reports.filter(matches), results: res }, { noReports: !!(vflt.panel || vflt.pin || vflt.status) }), out = '';
     if (!B.rows.length && !B.other.length) return '';
-    var flags = function (r) {
-      if (r.kind === 'report') return '<span class="lab-fnone">Written report</span>';
-      var h = ['high', 'low', 'abnormal', 'normal'].filter(function (k) { return r.marks[k]; }).map(function (k) { return '<span class="lab-fc"><b>' + r.marks[k] + '</b> ' + badge(k) + '</span>'; }).join('');
-      return (h || '<span class="lab-fnone">No marks</span>') + (h && r.marks.none ? '<span class="lab-fnone">' + r.marks.none + ' no mark</span>' : '');
-    };
-    out += '<div class="note-block lab-latest" id="lab-latest"><span class="k">Latest by test</span><div class="lab-lt" role="table"><div class="lab-lt-h" role="row"><span>Test</span><span>When it was done</span><span>Marks on the report</span><span>Summary</span></div>' +
-      B.rows.map(function (r) {
-        return '<div class="lab-lt-r" role="row" data-test="' + esc(r.test) + '"><span class="lab-lt-t" role="cell"><strong>' + esc(r.test) + '</strong>' + (r.panels.length ? '<small>On the report as: ' + esc(r.panels.join(', ')) + '</small>' : '') + '</span>' +
-          '<span class="lab-lt-w" role="cell" data-l="When"><b>' + esc(fmtDate(r.date)) + '</b><small>' + esc(r.age.label) + (r.age.ago ? ' &middot; ' + esc(r.age.ago) : '') + '</small></span>' +
-          '<span class="lab-lt-f" role="cell" data-l="Marks">' + flags(r) + '</span>' +
-          '<span class="lab-lt-s" role="cell" data-l="Summary">' + esc(r.summary) + '</span></div>';
-      }).join('') + '</div>' +
-      '<p class="lab-fine">Your reports matched to the tests KYH lists. A test shows here only if one of its values (or a written report for it) is on file. "When" is the newest report date for the test; the marks are only what that report printed.</p>';
+    out += '<p class="lab-fine lab-legend"><strong>High</strong> and <strong>Low</strong>: the report printed an H, an L or an arrow. <strong>Flagged</strong>: the report printed another mark (such as #, *, A, Abnormal or Critical) that does not say which way. <strong>In range</strong>: the report printed an in-range mark. Bars show the range the report printed and where the value sits; nothing is worked out.</p><div class="lab-lcs">';
+    B.rows.forEach(function (r) {
+      out += '<article class="lab-lc" data-test="' + esc(r.test) + '"><header class="lab-lc-h"><h3>' + esc(r.test) + '</h3><div class="lab-lc-w"><b>' + esc(fmtDate(r.date)) + '</b><span>' + esc(r.age.label) + (r.age.ago ? ' &middot; ' + esc(r.age.ago) : '') + '</span></div></header>' +
+        '<div class="lab-lc-sub">' + (r.panels.length ? 'On the report as: ' + esc(r.panels.join(', ')) + ' &middot; ' : '') + (r.kind === 'report' ? 'written report' : r.n + (r.n === 1 ? ' value' : ' values') + ' read' + (r.lab ? ' (' + esc(r.lab) + ')' : '') + (r.dups ? ' &middot; ' + r.dups + ' repeat' + (r.dups === 1 ? '' : 's') + ' of the same test on this date shown once' : '')) + '</div>';
+      if (r.kind === 'report') out += '<p class="lab-lc-none">A written report is on file (' + esc(r.topics.join(', ')) + '). No values were read from it, so there are no marks to show.</p>';
+      else {
+        out += r.marked.length ? '<ul class="lab-mks">' + r.marked.map(markedItem).join('') + '</ul>' : '<p class="lab-lc-none">The report marks none of these values High, Low or Flagged.</p>';
+        if (r.rest.length) out += '<details class="lab-lc-rest"' + (r.rest.length <= 12 ? ' open' : '') + '><summary>' + r.rest.length + ' other value' + (r.rest.length === 1 ? '' : 's') + ' the report did not mark High, Low or Flagged</summary><ul class="lab-rest">' +
+          r.rest.map(function (it) { return '<li><span class="lab-rest-n">' + esc(it.name) + '</span> <b>' + esc(it.v) + '</b> <i>' + esc(it.u) + '</i><span class="lab-rest-f">' + (it.f ? 'range on the report ' + esc(it.f) : 'no range printed') + (it.s === 'normal' ? ' &middot; marked In range' : '') + '</span></li>'; }).join('') + '</ul></details>';
+      }
+      out += '</article>';
+    });
+    out += '</div>';
     if (B.other.length) {
       out += '<details class="lab-lt-more" id="lab-latest-other"><summary>' + B.other.length + ' other value' + (B.other.length === 1 ? '' : 's') + ' with no matching KYH test</summary><ul class="lab-flag-list">' +
         B.other.map(function (o) { return '<li><strong>' + esc(o.name) + '</strong> ' + esc(o.v) + ' ' + esc(o.u || '') + (o.s ? ' ' + badge(o.s) : '') + ' <span class="lab-when">' + esc(fmtDate(o.date)) + ' &middot; ' + esc(o.age.label) + (o.f ? ' &middot; report range ' + esc(o.f) : '') + '</span></li>'; }).join('') + '</ul></details>';
@@ -140,7 +169,7 @@
       out += '<details class="lab-lt-more" id="lab-latest-missing"><summary>' + B.missing.length + ' KYH tests with nothing on file' + (vfActive() ? ' in this view' : '') + '</summary><p class="lab-fine">' + B.missing.map(function (m) { return esc(m.test); }).join(' &middot; ') + '</p></details>';
     }
     out += '<p class="lab-fine"><button type="button" class="btn secondary" id="lab-share-kyh">Share with KYH (JSON)</button> A small file with one line per test: the date, the report\'s own marks and the names it marked. No report files, no lab name, no patient details. It covers all your reports, whatever the filters. Import it on the KYH Tests page.</p>';
-    return out + '</div>';
+    return out;
   }
   function uid() { return 'r' + Date.now().toString(36) + Math.floor(Math.random() * 1e4).toString(36); }
 
@@ -181,11 +210,15 @@
       '<div id="lab-keep-list"></div><p id="lab-keep-msg" class="lab-msg" role="status"></p>' +
       '</div>' +
       '<p id="lab-msg" class="lab-msg" role="status"></p>' +
-      (have ? '<h2 class="lab-group lab-step2"><span class="lab-num">3</span> Your reports</h2>' + filterBar(all, nShown, totalTests) + '<p class="lab-fine" style="margin:0 0 10px"><button type="button" class="btn" id="lab-csv">' + (vfActive() ? 'Export the ' + shown.length + ' values shown (CSV)' : 'Export all values (CSV)') + '</button> One row per value, as printed, with the report\'s own mark. Opens in Excel or Sheets.</p><div id="lab-binder"></div>' : '');
+      (have ? '<h2 class="lab-group lab-step2"><span class="lab-num">3</span> Your reports</h2>' + filterBar(all, nShown, totalTests) + tabBar() : '');
     if (!all.length && !labs().reports.length) {
       html += '<p class="lede" style="color:var(--muted);">No lab results saved yet.</p>';
     } else {
-      html += latestBlock(L, res);
+      var latestHtml = latestBlock(L, res), vhtml = '';
+      html += '<section id="tab-reports" role="tabpanel" aria-labelledby="tabbtn-reports"' + (tab === 'reports' ? '' : ' hidden') + '><div id="lab-binder"></div></section>' +
+        '<section id="tab-latest" role="tabpanel" aria-labelledby="tabbtn-latest"' + (tab === 'latest' ? '' : ' hidden') + '>' + (latestHtml || '<p class="lede" style="color:var(--muted);">No values on file to match against the KYH tests yet.</p>') + '</section>';
+      html += '<section id="tab-values" role="tabpanel" aria-labelledby="tabbtn-values"' + (tab === 'values' ? '' : ' hidden') + '>' +
+        '<p class="lab-fine" style="margin:0 0 10px"><button type="button" class="btn" id="lab-csv">' + (vfActive() ? 'Export the ' + shown.length + ' values shown (CSV)' : 'Export all values (CSV)') + '</button> One row per value, as printed, with the report\'s own mark. Opens in Excel or Sheets.</p>';
       if (!nShown && all.length) html += '<p class="lede" style="color:var(--muted);">No test matches these filters.</p>';
       if (pinned.length) {
         html += '<div class="note-block lab-pinned" id="lab-pinned"><span class="k">Pinned by you</span>' + sumTable(pinned) +
@@ -216,7 +249,7 @@
         });
         html += '</div>';
       });
-      html += '<p class="lab-fine">General information, not medical advice. Ranges are the ones printed on your own report. A doctor reads results with your history.</p>';
+      html += '<p class="lab-fine">General information, not medical advice. Ranges are the ones printed on your own report. A doctor reads results with your history.</p></section>';
     }
     main.innerHTML = html;
     var bind = function (id, ev, fn) { var e = document.getElementById(id); if (e) e.addEventListener(ev, fn); };
@@ -226,6 +259,10 @@
     bind('vf-q', 'change', function (e) { vflt.q = e.target.value.trim(); keepRender(); });
     bind('vf-pin', 'change', function (e) { vflt.pin = e.target.checked; keepRender(); });
     bind('vf-clear', 'click', function (e) { e.preventDefault(); vflt = { dates: [], status: '', panel: '', q: '', pin: false }; keepRender(); });
+    Array.prototype.forEach.call(main.querySelectorAll('[data-tab]'), function (t) {
+      t.addEventListener('click', function () { tab = t.getAttribute('data-tab'); keepRender(); var n = document.getElementById('tabbtn-' + tab); if (n) n.focus(); });
+      t.addEventListener('keydown', function (e) { var ids = ['reports', 'latest', 'values'], i = ids.indexOf(tab); if (e.key === 'ArrowRight') i = (i + 1) % 3; else if (e.key === 'ArrowLeft') i = (i + 2) % 3; else return; e.preventDefault(); tab = ids[i]; keepRender(); document.getElementById('tabbtn-' + tab).focus(); });
+    });
     bind('lab-share-kyh', 'click', function () {
       var j = LabBridge.toJson({ reports: labs().reports, results: labs().results }, { version: TOOL_VERSION });
       var a = document.createElement('a'), u = URL.createObjectURL(new Blob([JSON.stringify(j, null, 1)], { type: 'application/json' }));
@@ -319,7 +356,7 @@
       '\n\nYour .kylt files on your computer are not touched. This cannot be undone.';
     if (!window.confirm(t)) return;
     LabBinder.eraseAll().then(function () {
-      state.labs = { reports: [], results: [] }; vflt = { dates: [], status: '', panel: '', q: '', pin: false }; picked = {}; haveFile = {}; savedSig = ''; staged = []; cur = null;
+      state.labs = { reports: [], results: [] }; tab = 'reports'; vflt = { dates: [], status: '', panel: '', q: '', pin: false }; picked = {}; haveFile = {}; savedSig = ''; staged = []; cur = null;
       renderList(); msg('Everything this app kept in this browser was erased.');
     });
   }
