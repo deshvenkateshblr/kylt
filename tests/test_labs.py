@@ -596,6 +596,14 @@ with sync_playwright() as p:
     check(ph.evaluate("() => document.activeElement && document.activeElement.getAttribute('data-f') === 'value' && !document.activeElement.readOnly"), 'phone: Edit makes just that row editable and puts the cursor in the result')
     ph.click('#lab-insp [data-insp=next]'); ph.wait_for_timeout(300)
     check(ph.evaluate("() => [...document.querySelectorAll('#lab-walk-left .lab-vt-row input[type=text]')].every(i => i.readOnly)"), 'phone: moving to another row ends editing')
+    while ph.locator('#lab-walk-ok').count():
+        verify_rows(ph); ph.click('#lab-tick-btn'); ph.wait_for_timeout(150); ph.click('#lab-walk-ok'); ph.wait_for_timeout(450)
+    ph.wait_for_selector('#lab-save')
+    sb = ph.locator('#lab-save').bounding_box(); vh = ph.viewport_size['height']
+    check(sb and sb['y'] >= 0 and sb['y'] + sb['height'] <= vh + 1 and ph.evaluate('() => window.scrollY') == 0, 'phone: on the last step the Save button is on screen without scrolling down', str(sb))
+    ph.mouse.wheel(0, 3000); ph.wait_for_timeout(300)
+    sb = ph.locator('#lab-save').bounding_box()
+    check(sb and sb['y'] + sb['height'] <= vh + 1 and sb['y'] >= 0, 'phone: and it stays on screen while the list is scrolled')
     check(not ph.errs, 'phone: no page errors', str(ph.errs))
     cx.close()
     dk = newpage(b); dk.set_input_files('#lab-file', os.path.join(FX, 'style_a_table.pdf')); dk.wait_for_selector('#lab-walk-ok', timeout=20000)

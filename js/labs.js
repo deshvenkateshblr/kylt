@@ -2,7 +2,7 @@
    Stand-alone: needs only data.labs.js, pdf.js, fflate, labs-binder.js, labs-parse.js. The file is read in this browser and is never
    uploaded. The confirmed values and the original files are kept in this browser (IndexedDB) and travel in a .kylt bundle. */
 (function () {
-  var TOOL_VERSION = '0.13.1';
+  var TOOL_VERSION = '0.13.2';
   var state = { labs: { reports: [], results: [] } };
   var main = document.getElementById('main-content');
   var sex = null; // never set: ranges come only from the report itself
@@ -743,6 +743,7 @@
   function nextAfter(n) { var o = walkOrder(), i = o.indexOf(n); return i >= 0 && i < o.length - 1 ? o[i + 1] : 0; }
   function paintWalk() {
     var w = cur.walk, host = document.getElementById('lab-walk-left'); paintSteps();
+    var spl0 = document.querySelector('.lab-split-walk'); if (spl0) spl0.classList.remove('is-finish');
     if (w.stage === 'finish') return paintFinish();
     var order = walkOrder(); if (!order.length) { openGuess(cur); return; }
     if (order.indexOf(w.page) < 0) w.page = order[0];
@@ -849,6 +850,8 @@
   }
   function paintFinish() {
     var w = cur.walk, host = document.getElementById('lab-walk-left'), d = cur.meta.date || '', order = walkOrder();
+    var spl = document.querySelector('.lab-split-walk'); if (spl) spl.classList.add('is-finish');
+    window.scrollTo(0, 0);
     var todo = order.filter(function (n) { return !w.ok[n]; });
     var keep = cur.rows.filter(savable), by = {}, pord = [];
     keep.forEach(function (r) { var pn = r.panel || 'Other'; if (!by[pn]) { by[pn] = []; pord.push(pn); } by[pn].push(r); });
