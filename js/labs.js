@@ -2,7 +2,7 @@
    Stand-alone: needs only data.labs.js, pdf.js, fflate, labs-binder.js, labs-parse.js. The file is read in this browser and is never
    uploaded. The confirmed values and the original files are kept in this browser (IndexedDB) and travel in a .kylt bundle. */
 (function () {
-  var TOOL_VERSION = '0.13.0';
+  var TOOL_VERSION = '0.13.1';
   var state = { labs: { reports: [], results: [] } };
   var main = document.getElementById('main-content');
   var sex = null; // never set: ranges come only from the report itself
@@ -713,13 +713,13 @@
   function activeRows(n) { var out = []; cur.rows.forEach(function (r, i) { if (r.page === n) out.push(i); }); return out; }
   function openWalk(r) {
     var prev = r.walk;
-    cur = r; cur.scale = 1.15; cur.active = -1; cur.mode = 'walk';
+    cur = r; cur.scale = 1.15; cur.active = -1; cur.editing = -1; cur.mode = 'walk';
     var order = walkOrder();
     cur.walk = { page: prev && order.indexOf(prev.page) >= 0 ? prev.page : order[0], ok: prev ? prev.ok : {}, stage: 'page' };
     main.innerHTML = '<div class="lab-hero lab-hero-tight"><h1 id="lab-walk-h">Check page</h1><p class="lede" id="lab-walk-lede"></p></div>' +
       '<div class="lab-steps" id="lab-steps"></div>' +
       '<div class="lab-split lab-split-walk"><div class="lab-left" id="lab-walk-left"></div>' +
-      '<div class="lab-right"><div class="lab-viewer-bar" id="lab-viewer-bar"></div><div class="lab-canvas-wrap" id="lab-wrap"><canvas id="lab-canvas"></canvas><div id="lab-hl" class="lab-hl" hidden></div></div></div></div>' +
+      '<div class="lab-right"><div class="lab-viewer-bar" id="lab-viewer-bar"></div><div class="lab-canvas-wrap" id="lab-wrap"><canvas id="lab-canvas"></canvas><div id="lab-hl" class="lab-hl" hidden></div></div><div class="lab-insp" id="lab-insp"></div></div></div>' +
       '<datalist id="lab-names">' + (window.LAB_ANALYTES || []).map(function (a) { return '<option value="' + esc(a.name) + '">'; }).join('') + '</datalist>' +
       '<datalist id="lab-panels">' + (window.LAB_TOPICS || []).filter(function (t) { return t.kind === 'values'; }).map(function (t) { return '<option value="' + esc(t.name) + '">'; }).join('') + '</datalist>';
     var bar = document.getElementById('lab-viewer-bar');
@@ -730,7 +730,7 @@
       if (cur.mode !== 'walk' || !cur.vp) return;
       var b = e.target.getBoundingClientRect(), pt = cur.vp.convertToPdfPoint(e.clientX - b.left, e.clientY - b.top), y = pt[1], best = -1, bd = 1e9;
       activeRows(cur.walk.page).forEach(function (i) { var bx = cur.rows[i].box; if (!bx) return; var d = y >= bx.y1 && y <= bx.y2 ? 0 : Math.min(Math.abs(y - bx.y1), Math.abs(y - bx.y2)); if (d < bd) { bd = d; best = i; } });
-      if (best >= 0 && bd < 14) { focusRow(best, false); var el = document.querySelector('#lab-walk-left .lab-vt-row[data-i="' + best + '"]'); if (el) el.scrollIntoView({ block: 'center', behavior: 'smooth' }); }
+      if (best >= 0 && bd < 14) focusRow(best, true);
     });
     paintWalk(); window.scrollTo(0, 0);
   }
@@ -748,7 +748,7 @@
     if (order.indexOf(w.page) < 0) w.page = order[0];
     var n = w.page, idx = activeRows(n), panels = {}, pord = [], pos = order.indexOf(n);
     document.getElementById('lab-walk-h').textContent = 'Check page ' + n;
-    document.getElementById('lab-walk-lede').textContent = 'Results page ' + (pos + 1) + ' of ' + order.length + '. Compare each row with the page on the right, tick the ones that match, fix any that do not, then confirm the page.';
+    document.getElementById('lab-walk-lede').textContent = 'Results page ' + (pos + 1) + ' of ' + order.length + '. Compare each row with the page shown, tick the ones that match, fix any that do not, then confirm the page.';
     idx.forEach(function (i) { var pn = cur.rows[i].panel || 'No panel'; if (!panels[pn]) { panels[pn] = []; pord.push(pn); } panels[pn].push(i); });
     if (cur.active < 0 || !cur.rows[cur.active] || cur.rows[cur.active].page !== n) { var fu = idx.filter(function (i) { return cur.rows[i].on && !cur.rows[i].ok; })[0]; cur.active = fu !== undefined ? fu : (idx[0] !== undefined ? idx[0] : -1); }
     var live = idx.filter(function (i) { return cur.rows[i].on; }), nTick = live.filter(function (i) { return cur.rows[i].ok; }).length;
@@ -764,11 +764,11 @@
         var r = cur.rows[i], iss = r.on ? rowIssues(r) : (r.why ? [r.why] : rowIssues(r));
         html += '<tr class="lab-vt-row' + (r.on ? '' : ' off') + (r.ok && r.on ? ' ok' : '') + (iss.length && !r.ok && r.on ? ' warn' : '') + (i === cur.active ? ' active' : '') + '" data-i="' + i + '">' +
           '<td class="c-ok"><input type="checkbox" data-f="ok"' + (r.ok && !needsCheck(r) ? ' checked' : '') + (r.on && !needsCheck(r) ? '' : ' disabled') + ' aria-label="This row matches the page"' + (needsCheck(r) ? ' title="Check the number against the page first"' : '') + '></td>' +
-          '<td class="c-name"><input type="text" data-f="name" value="' + esc(r.name) + '" title="' + esc(r.name) + '" list="lab-names" aria-label="Test name">' + (iss.length ? '<span class="lab-warn" data-warn title="' + esc(iss.join(' ')) + '">&#9888;</span>' : '<span class="lab-warn" data-warn></span>') + '</td>' +
-          '<td class="c-val"><input type="text" data-f="value" value="' + esc(r.value) + '" inputmode="decimal" aria-label="Result"></td>' +
-          '<td class="c-unit"><input type="text" data-f="unit" value="' + esc(r.unit) + '" aria-label="Unit"></td>' +
-          '<td class="c-ref"><input type="text" data-f="ref" value="' + esc(r.ref) + '" aria-label="Range printed on the report"></td>' +
-          '<td class="c-met"><input type="text" data-f="method" value="' + esc(r.method || '') + '" title="' + esc(r.method || '') + '" aria-label="Method" placeholder="-"></td>' +
+          '<td class="c-name"><input type="text" data-f="name"' + ro(i) + ' value="' + esc(r.name) + '" title="' + esc(r.name) + '" list="lab-names" aria-label="Test name">' + (iss.length ? '<span class="lab-warn" data-warn title="' + esc(iss.join(' ')) + '">&#9888;</span>' : '<span class="lab-warn" data-warn></span>') + '</td>' +
+          '<td class="c-val"><input type="text" data-f="value"' + ro(i) + ' value="' + esc(r.value) + '" inputmode="decimal" aria-label="Result"></td>' +
+          '<td class="c-unit"><input type="text" data-f="unit"' + ro(i) + ' value="' + esc(r.unit) + '" aria-label="Unit"></td>' +
+          '<td class="c-ref"><input type="text" data-f="ref"' + ro(i) + ' value="' + esc(r.ref) + '" aria-label="Range printed on the report"></td>' +
+          '<td class="c-met"><input type="text" data-f="method"' + ro(i) + ' value="' + esc(r.method || '') + '" title="' + esc(r.method || '') + '" aria-label="Method" placeholder="-"></td>' +
           '<td class="c-st" data-st>' + tbadge(r) + '</td>' +
           '<td class="c-x"><button type="button" class="lab-x" data-drop="' + i + '" aria-label="' + (r.on ? 'Remove this row' : 'Restore this row') + '" title="' + (r.on ? 'Remove this row' : 'Restore') + '">' + (r.on ? '&times;' : '&#8634;') + '</button></td></tr>' + vfRow(r, i) + doubtRow(r, i);
       });
@@ -844,6 +844,7 @@
       var nx = nextAfter(n); if (nx) { w.page = nx; cur.flash += ' Now page ' + nx + '.'; } else { w.stage = 'finish'; }
       paintWalk(); window.scrollTo(0, 0);
     });
+    paintInspector();
     showPage(n, cur.active >= 0 && cur.rows[cur.active] ? cur.rows[cur.active].box : null);
   }
   function paintFinish() {
@@ -958,12 +959,48 @@
       row.addEventListener('click', function (e) { if (e.target.tagName === 'INPUT') { if (e.target.getAttribute('data-f') !== 'on') focusRow(i, false); return; } focusRow(i, true); });
     });
   }
+  /* on a phone the list is read-only until you press Edit, so tapping to compare never opens the keyboard */
+  function isPhone() { return window.matchMedia && window.matchMedia('(max-width: 999px)').matches; }
+  function ro(i) { return cur.mode === 'walk' && isPhone() && cur.editing !== i ? ' readonly' : ''; }
+  function setEditing(i) {
+    cur.editing = i;
+    document.querySelectorAll('#lab-walk-left .lab-vt-row').forEach(function (row) {
+      var on = +row.getAttribute('data-i') === i;
+      row.classList.toggle('editing', on);
+      row.querySelectorAll('input[type=text]').forEach(function (inp) { inp.readOnly = isPhone() && !on; });
+    });
+  }
+  function paintInspector() {
+    var h = document.getElementById('lab-insp'); if (!h || cur.mode !== 'walk') return;
+    var w = cur.walk, idx = activeRows(w.page).filter(function (i) { return cur.rows[i].on; }), r = cur.rows[cur.active];
+    if (!r || r.page !== w.page || idx.indexOf(cur.active) < 0) { h.innerHTML = '<span class="lab-insp-hint">Tap a row on the page or in the list to compare it.</span> <button type="button" class="btn secondary" data-insp="start">Start with the first row</button>'; bindInsp(h); return; }
+    var pos = idx.indexOf(cur.active) + 1, nc = needsCheck(r);
+    h.innerHTML = '<div class="lab-insp-top"><span class="lab-insp-n">Row ' + pos + ' of ' + idx.length + (r.ok ? ' &middot; ticked' : '') + '</span>' + (r.status ? tbadge(r) : '') + '</div>' +
+      '<div class="lab-insp-name">' + esc(r.name || '(no name)') + '</div>' +
+      '<div class="lab-insp-val"><b>' + esc(r.value) + '</b> <i>' + esc(r.unit) + '</i><span>' + (r.ref ? 'Range on the report: ' + esc(r.ref) : 'No range read') + '</span></div>' +
+      (nc ? '<div class="lab-insp-warn">Check this number against the page first. The buttons are in the list below.</div>' : '') +
+      '<div class="lab-insp-act"><button type="button" class="btn secondary" data-insp="prev" aria-label="Previous row">&lsaquo;</button><button type="button" class="btn" data-insp="ok"' + (nc ? ' disabled' : '') + '>' + (r.ok ? 'Ticked' : 'Matches the page') + '</button><button type="button" class="btn secondary" data-insp="next" aria-label="Next row">&rsaquo;</button><button type="button" class="btn secondary" data-insp="edit">Edit</button></div>';
+    bindInsp(h);
+  }
+  function bindInsp(h) {
+    h.querySelectorAll('[data-insp]').forEach(function (b) { b.addEventListener('click', function () {
+      var w = cur.walk, idx = activeRows(w.page).filter(function (i) { return cur.rows[i].on; }), at = idx.indexOf(cur.active), a = b.getAttribute('data-insp');
+      var go = function (i) { if (i === undefined) return; focusRow(i, true); };
+      if (a === 'start') go(idx[0]);
+      else if (a === 'prev') go(idx[(at - 1 + idx.length) % idx.length]);
+      else if (a === 'next') go(idx[(at + 1) % idx.length]);
+      else if (a === 'ok') { var cb = document.querySelector('#lab-walk-left .lab-vt-row[data-i="' + cur.active + '"] [data-f=ok]'); if (cb && !cb.disabled && !cb.checked) { cb.checked = true; cb.dispatchEvent(new Event('input', { bubbles: true })); } paintInspector(); }
+      else if (a === 'edit') { var row = document.querySelector('#lab-walk-left .lab-vt-row[data-i="' + cur.active + '"]'); if (!row) return; setEditing(cur.active); row.scrollIntoView({ block: 'nearest' }); var v = row.querySelector('input[data-f=value]'); if (v) { v.focus(); v.select(); } }
+    }); });
+  }
   function focusRow(i, scroll) {
     cur.active = i;
     document.querySelectorAll('#lab-rows .lab-row, #lab-walk-left .lab-vt-row').forEach(function (r) { r.classList.toggle('active', +r.getAttribute('data-i') === i); });
+    if (cur.mode === 'walk' && cur.editing !== i && cur.editing !== undefined && cur.editing >= 0) setEditing(-1);
+    if (cur.mode === 'walk') { paintInspector(); var rowEl = document.querySelector('#lab-walk-left .lab-vt-row[data-i="' + i + '"]'); if (rowEl && isPhone()) rowEl.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); }
     var r = cur.rows[i]; if (cur.kind !== 'pdf' || !r || !r.page) return;
     if (r.page !== cur.page) showPage(r.page, r.box); else highlight(r.box);
-    if (scroll) { var w = document.getElementById('lab-wrap'); if (w && window.matchMedia('(max-width: 899px)').matches) w.scrollIntoView({ block: 'nearest' }); }
+    if (scroll && cur.mode !== 'walk') { var w = document.getElementById('lab-wrap'); if (w && window.matchMedia('(max-width: 899px)').matches) w.scrollIntoView({ block: 'nearest' }); }
   }
 
   /* ---- page preview ---- */

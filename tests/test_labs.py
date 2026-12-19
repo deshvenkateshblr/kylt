@@ -578,6 +578,28 @@ with sync_playwright() as p:
     cbc = [x for x in sj['tests'] if x['test'] == 'CBC'][0]
     check(cbc['marks']['abnormal'] == 1 and cbc['marks']['high'] == 1 and cbc['n'] == 3 and [m['name'] for m in cbc['marked']] == ['RDW', 'White blood cells (TLC)'] and cbc['date'] == ds(9), 'CBC entry: date, the report\'s two marks and the marked names')
     cb.close()
+    # ---- phone: compare one row at a time, no keyboard until Edit ----
+    print('Phone check page')
+    cx = b.new_context(**p.devices['iPhone 13']); ph = cx.new_page(); ph.errs = []; ph.on('pageerror', lambda e: ph.errs.append(str(e)))
+    ph.goto(BASE + 'index.html'); ph.wait_for_selector('#lab-file', state='attached')
+    ph.set_input_files('#lab-file', os.path.join(FX, 'style_a_table.pdf')); ph.wait_for_selector('#lab-walk-ok', timeout=20000); ph.wait_for_timeout(1200)
+    check(ph.locator('#lab-insp').is_visible() and 'row 1 of' in ph.inner_text('#lab-insp').lower(), 'phone: a "this row" panel sits under the page and names the row being compared')
+    check(ph.evaluate("() => [...document.querySelectorAll('#lab-walk-left .lab-vt-row input[type=text]')].every(i => i.readOnly)"), 'phone: the list is read-only, so tapping never opens the keyboard')
+    bb = ph.locator('#lab-canvas').bounding_box()
+    ph.touchscreen.tap(min(bb['x'] + 120, 360), max(bb['y'], 0) + 60); ph.wait_for_timeout(700)
+    check(ph.evaluate("() => !document.activeElement || !/INPUT|TEXTAREA/.test(document.activeElement.tagName)"), 'phone: tapping the page selects a row and does not put anything into edit mode')
+    before = ph.inner_text('#lab-insp .lab-insp-n')
+    ph.click('#lab-insp [data-insp=ok]'); ph.wait_for_timeout(500)
+    after = ph.inner_text('#lab-insp .lab-insp-n')
+    check(ph.locator('#lab-walk-left .lab-vt-row.ok').count() == 1 and before != after and 'ticked' not in after, '"Matches the page" ticks the row and moves to the next one', before + ' -> ' + after)
+    ph.click('#lab-insp [data-insp=edit]'); ph.wait_for_timeout(300)
+    check(ph.evaluate("() => document.activeElement && document.activeElement.getAttribute('data-f') === 'value' && !document.activeElement.readOnly"), 'phone: Edit makes just that row editable and puts the cursor in the result')
+    ph.click('#lab-insp [data-insp=next]'); ph.wait_for_timeout(300)
+    check(ph.evaluate("() => [...document.querySelectorAll('#lab-walk-left .lab-vt-row input[type=text]')].every(i => i.readOnly)"), 'phone: moving to another row ends editing')
+    check(not ph.errs, 'phone: no page errors', str(ph.errs))
+    cx.close()
+    dk = newpage(b); dk.set_input_files('#lab-file', os.path.join(FX, 'style_a_table.pdf')); dk.wait_for_selector('#lab-walk-ok', timeout=20000)
+    check(not dk.locator('#lab-insp').is_visible() and dk.evaluate("() => [...document.querySelectorAll('#lab-walk-left .lab-vt-row input[type=text]')].every(i => !i.readOnly)"), 'desktop: no phone panel, fields stay directly editable')
     # ---- Reset data ----
     print('Reset data')
     cr = b.new_context(viewport={'width': 1200, 'height': 900}, accept_downloads=True); pz = cr.new_page(); msgs = []; answer = {'ok': False}
