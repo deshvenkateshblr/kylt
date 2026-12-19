@@ -7,11 +7,62 @@
 <meta name="robots" content="noindex, follow">
 <meta name="theme-color" content="#1b7164">
 <title>My lab reports</title>
-<link rel="stylesheet" href="labs.css?v=0.13.5">
+<link rel="stylesheet" href="labs.css?v=0.14.0">
 </head>
 <body>
 <header class="lb-head"><div class="lb-head-in"><h1 class="lb-title">My lab reports</h1><span class="lb-sub">Private &middot; read in your browser &middot; nothing is uploaded</span></div></header>
 <main id="main-content"><div class="empty-state">Loading&hellip;</div></main>
+<template id="lab-landing">
+<section class="lp-hero">
+<div class="lp-hero-text">
+<div class="lp-badge"><span class="lp-dot" aria-hidden="true"></span><span><strong>Private by design.</strong> Your reports never leave this browser.</span></div>
+<h2 class="lp-h1">Your lab reports, <em>finally in one place.</em></h2>
+<p class="lp-lede">Add a PDF or a few photos. Check the numbers. Then watch how they move, report after report.</p>
+<div class="lp-cta">
+<label class="lp-btn" for="lab-file">Read my first report &rarr;</label>
+<button type="button" class="lp-btn lp-btn-2" id="lp-open">I have a .kylt file</button>
+</div>
+<p class="lp-micro"><span>No sign-up</span><span>Nothing uploaded</span><span>Free</span></p>
+</div>
+<div class="lp-art" aria-hidden="true">
+<div class="lp-halo"></div>
+<div class="lp-sheet">
+<b>Haemoglobin</b>
+<div class="lp-row"><span>12.6 <i>g/dL</i></span><svg viewBox="0 0 120 22"><rect x="2" y="9" width="116" height="6" rx="3" fill="#e6ebe2"/><rect x="34" y="7" width="50" height="10" rx="2" fill="#e3f0ec" stroke="#1f7a6c"/><circle cx="46" cy="12" r="4.5" fill="#1f7a6c"/></svg></div>
+<b>White blood cells</b>
+<div class="lp-row"><span>12.9 <i>10&sup3;/&micro;L</i></span><svg viewBox="0 0 120 22"><rect x="2" y="9" width="116" height="6" rx="3" fill="#e6ebe2"/><rect x="34" y="7" width="50" height="10" rx="2" fill="#e3f0ec" stroke="#1f7a6c"/><circle cx="98" cy="12" r="4.5" fill="#a8503f"/></svg></div>
+<b>CA-125</b>
+<div class="lp-row"><span>5.2 <i>U/ml</i></span><svg viewBox="0 0 120 22"><rect x="2" y="9" width="116" height="6" rx="3" fill="#e6ebe2"/><rect x="14" y="7" width="70" height="10" rx="2" fill="#e3f0ec" stroke="#1f7a6c"/><circle cx="22" cy="12" r="4.5" fill="#1f7a6c"/></svg></div>
+</div>
+<span class="lp-chip lp-c1">Range bars</span><span class="lp-chip lp-c2">Trends</span>
+</div>
+</section>
+
+<section class="lp-sec" aria-labelledby="lp-how">
+<p class="lp-eyebrow">How it works</p>
+<h2 class="lp-h2" id="lp-how">Four easy steps. About two minutes for a first report.</h2>
+<ol class="lp-journey">
+<li><span class="lp-pin lp-pin-start">1</span><h3>Add</h3><p>A PDF or photos of each page.</p></li>
+<li><span class="lp-pin">2</span><h3>Check</h3><p>Tick each value beside the page.</p></li>
+<li><span class="lp-pin">3</span><h3>Save</h3><p>One <code>.kylt</code> file, yours to keep.</p></li>
+<li><span class="lp-pin lp-pin-end">4</span><h3>See</h3><p>Where each value sits, and how it moves.</p></li>
+</ol>
+</section>
+
+<section class="lp-sec">
+<div class="lp-cards">
+<article class="lp-card lp-g"><span class="lp-ico" aria-hidden="true"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3h9l4 4v14H6z"/><path d="M9 12h7M9 16h5"/></svg></span><h3>It does the typing</h3><p>Numbers are read from your report. You only confirm.</p></article>
+<article class="lp-card lp-a"><span class="lp-ico" aria-hidden="true"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 17l5-6 4 3 6-8"/><path d="M3 21h18"/></svg></span><h3>Spot what moved</h3><p>Every test, newest first, with a bar against your report&rsquo;s own range.</p></article>
+<article class="lp-card lp-t"><span class="lp-ico" aria-hidden="true"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 018 0v3"/></svg></span><h3>Only on your device</h3><p>No account, no upload. Delete everything in one tap.</p></article>
+</div>
+</section>
+
+<section class="lp-promise">
+<div><p class="lp-eyebrow lp-eb-light">Our promise</p><h2 class="lp-h2 lp-h2-light">We never guess what a number means.</h2><p>A value shows as High or Low only when your report marked it. Ranges are the ones printed on your report. General information, not medical advice.</p></div>
+</section>
+
+<p class="lp-eyebrow lp-start" id="lp-start">Ready when you are</p>
+</template>
 <template id="lab-guide">
 <section class="lab-guide" aria-labelledby="lab-guide-h">
 <h2 id="lab-guide-h">How this works</h2>
@@ -31,14 +82,14 @@
 </section>
 </template>
 <footer class="lb-foot"><span>General information, not medical advice. Ranges are the ones printed on your own report. Your values and files stay in this browser. Save a .kylt copy to keep or move them.</span><span class="lb-ver" id="lab-ver"></span></footer>
-<script src="js/data.labs.js?v=0.13.5"></script>
-<script src="js/data.diagnostics.js?v=0.13.5"></script>
+<script src="js/data.labs.js?v=0.14.0"></script>
+<script src="js/data.diagnostics.js?v=0.14.0"></script>
 <script src="vendor/pdf.min.js?v=3.11.174"></script>
 <script src="vendor/fflate.min.js?v=0.8.2"></script>
-<script src="js/labs-binder.js?v=0.13.5"></script>
-<script src="js/labs-parse.js?v=0.13.5"></script>
-<script src="js/labs-ocr.js?v=0.13.5"></script>
-<script src="js/labs-bridge.js?v=0.13.5"></script>
-<script src="js/labs.js?v=0.13.5"></script>
+<script src="js/labs-binder.js?v=0.14.0"></script>
+<script src="js/labs-parse.js?v=0.14.0"></script>
+<script src="js/labs-ocr.js?v=0.14.0"></script>
+<script src="js/labs-bridge.js?v=0.14.0"></script>
+<script src="js/labs.js?v=0.14.0"></script>
 </body>
 </html>

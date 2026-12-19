@@ -154,7 +154,7 @@ with sync_playwright() as p:
     pg.reload(); pg.wait_for_selector('.lab-reports li:not(.lab-month)', timeout=8000)
     check(pg.locator('.lab-reports li:not(.lab-month)').count() == 1 and pg.locator('[data-view]').count() == 1, 'still there after reload (kept in the browser, with its file)')
     pg.click('[data-del] >> nth=0'); pg.wait_for_timeout(500)
-    check('No lab results saved yet' in pg.inner_text('main'), 'removing a report clears it')
+    check(pg.locator('.lp-hero').count() == 1 and pg.locator('.lab-reports li').count() == 0, 'removing a report clears it')
     open_report(pg, 'style_f_echo.pdf')
     check('Echocardiogram' in pg.inner_text('#lab-guess') and pg.locator('#lab-note').count() == 1, 'echo report recognised as a written report')
     pg.fill('#lab-note-date', '2026-03-14'); pg.click('#lab-note'); pg.wait_for_timeout(500)
@@ -634,7 +634,7 @@ with sync_playwright() as p:
     check(pz.locator('.lab-reports li').count() == 0, 'they stay gone after reloading')
     answer['ok'] = True; pz.click('footer #lab-reset'); pz.wait_for_timeout(600)
     check('No reports are stored' in msgs[-1], 'Reset data is available on an empty page too, and says so', msgs[-1][:120])
-    check(pz.locator('.lab-guide-steps li').count() == 4 and pz.locator('.lab-guide-steps svg').count() == 4 and 'never decides' in pz.inner_text('.lab-guide-rules') and pz.locator('details.lab-guide-fold').count() == 0, 'a first-time visitor sees the four-step illustrated guide, open, with what the page will not do')
+    check(pz.locator('.lp-journey li').count() == 4 and pz.locator('.lp-card').count() == 3 and 'never guess' in pz.inner_text('.lp-promise') and pz.locator('details.lab-guide-fold').count() == 0 and pz.locator('#lab-keep').count() == 1, 'a first-time visitor sees the welcome page: four steps, three reasons, the promise, and the actions below')
 
     cr.close()
 
