@@ -2,7 +2,7 @@
    Stand-alone: needs only data.labs.js, pdf.js, fflate, labs-binder.js, labs-parse.js. The file is read in this browser and is never
    uploaded. The confirmed values and the original files are kept in this browser (IndexedDB) and travel in a .kylt bundle. */
 (function () {
-  var TOOL_VERSION = '0.13.3';
+  var TOOL_VERSION = '0.13.5';
   var state = { labs: { reports: [], results: [] } };
   var main = document.getElementById('main-content');
   var sex = null; // never set: ranges come only from the report itself
@@ -115,6 +115,12 @@
       '<label class="lab-vf-chk"><input type="checkbox" id="vf-pin"' + (vflt.pin ? ' checked' : '') + '> Pinned only</label>' +
       '</div><p class="lab-fine" id="vf-count">' + (vfActive() ? 'Showing ' + shownTests + ' of ' + totalTests + ' tests. <a href="#" id="vf-clear">Clear filters</a>' : totalTests + ' tests. Filters use only what the report prints: its dates, its panels and its own marks.') + '</p></div>';
   }
+  /* first-time guide: lives in index.html as a template; open for new users, folded away once there are reports */
+  function guideHtml(have) {
+    var t = document.getElementById('lab-guide'); if (!t) return '';
+    var h = t.innerHTML;
+    return have ? '<details class="lab-guide-fold"><summary>How this works</summary>' + h.replace(/<h2[^>]*>.*?<\/h2>/, '') + '</details>' : h;
+  }
   function tabBar() {
     var T = [['reports', 'Reports'], ['latest', 'Latest by test'], ['values', 'All values']];
     return '<div class="lab-tabs" role="tablist" aria-label="Your reports">' + T.map(function (t) { return '<button type="button" role="tab" class="lab-tab" id="tabbtn-' + t[0] + '" data-tab="' + t[0] + '" aria-selected="' + (tab === t[0]) + '" aria-controls="tab-' + t[0] + '"' + (tab === t[0] ? '' : ' tabindex="-1"') + '>' + t[1] + '</button>'; }).join('') + '</div>';
@@ -127,7 +133,7 @@
     else if (hi !== null) { d0 = Math.min(0, v); d1 = Math.max(hi * 1.6, v + Math.abs(v) * 0.1, hi + 1); }
     else { d0 = Math.min(lo * 0.4, v * 0.9); d1 = Math.max(lo * 1.6, v * 1.1, lo + 1); if (lo >= 0 && v >= 0) d0 = Math.max(0, d0); }
     var W = 320, L = 8, R = W - 8, x = function (n) { return Math.max(L, Math.min(R, L + (n - d0) / (d1 - d0) * (R - L))); };
-    var bx0 = lo === null ? L : x(lo), bx1 = hi === null ? R : x(hi), vx = x(v), tone = it.s === 'low' ? '#8a5a12' : '#9a3a28';
+    var bx0 = lo === null ? L : x(lo), bx1 = hi === null ? R : x(hi), vx = x(v), tone = it.s === 'low' ? '#8a5a12' : it.s === 'normal' ? '#1b7164' : it.s === 'high' || it.s === 'abnormal' ? '#9a3a28' : '#4a5550';
     var fx = function (n) { return String(Math.round(n * 100) / 100); };
     var lbl = (lo === null ? 'below ' + fx(hi) : hi === null ? 'above ' + fx(lo) : fx(lo) + ' to ' + fx(hi));
     return '<svg class="lab-bar" viewBox="0 0 ' + W + ' 40" role="img" aria-label="' + esc(it.name + ': value ' + it.v + ', range printed on the report ' + lbl) + '">' +
@@ -156,7 +162,7 @@
       else {
         out += r.marked.length ? '<ul class="lab-mks">' + r.marked.map(markedItem).join('') + '</ul>' : '<p class="lab-lc-none">The report marks none of these values High, Low or Flagged.</p>';
         if (r.rest.length) out += '<details class="lab-lc-rest"' + (r.rest.length <= 12 ? ' open' : '') + '><summary>' + r.rest.length + ' other value' + (r.rest.length === 1 ? '' : 's') + ' the report did not mark High, Low or Flagged</summary><ul class="lab-rest">' +
-          r.rest.map(function (it) { return '<li><span class="lab-rest-n">' + esc(it.name) + '</span> <b>' + esc(it.v) + '</b> <i>' + esc(it.u) + '</i><span class="lab-rest-f">' + (it.f ? 'range on the report ' + esc(it.f) : 'no range printed') + (it.s === 'normal' ? ' &middot; marked In range' : '') + '</span></li>'; }).join('') + '</ul></details>';
+          r.rest.map(function (it) { return '<li><span class="lab-rest-n">' + esc(it.name) + '</span> <b>' + esc(it.v) + '</b> <i>' + esc(it.u) + '</i><span class="lab-rest-f">' + (it.f ? 'range on the report ' + esc(it.f) : 'no range printed') + (it.s === 'normal' ? ' &middot; marked In range' : '') + '</span>' + rangeBar(it) + '</li>'; }).join('') + '</ul></details>';
       }
       out += '</article>';
     });
@@ -195,6 +201,7 @@
     var have = labs().reports.length;
     var html = '<div class="lab-hero"><h1>My lab reports</h1>' +
       '<p class="lede">Keep your lab reports in one file and see your values over time. Everything is handled in this browser and never uploaded.</p></div>' +
+      guideHtml(have) +
       '<div class="note-block lab-hstep" id="lab-open"><span class="k"><span class="lab-num">1</span> Open your .kylt file</span>' +
       '<p>' + (have ? 'Opening another .kylt file adds its reports to the ones below.' : 'Saved a .kylt file before? Open it to bring back your reports and values. Starting fresh? Go to step 2.') + '</p>' +
       '<button type="button" class="btn" id="lab-open-kylt">Open .kylt file</button>' +

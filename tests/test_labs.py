@@ -553,7 +553,9 @@ with sync_playwright() as p:
     rowt = lambda t: pb.inner_text('.lab-lc[data-test="%s"]' % t)
     cbc = rowt('CBC')
     check('within a month' in cbc and '9 days ago' in cbc and '2' in cbc and 'FLAGGED' in cbc.upper() and 'RDW' in cbc and 'Complete blood count' in cbc, 'CBC: newest date, "within a month", the report\'s two Flagged marks, the kylt panel name', cbc)
-    check(pb.locator('.lab-lc[data-test="CBC"] .lab-mk').count() == 2 and pb.locator('.lab-lc[data-test="CBC"] .lab-bar').count() == 2 and '1 repeat' in cbc and cbc.index('RDW') < cbc.index('White blood cells'), 'CBC: each marked value is one row with a range bar; the repeated RDW is shown once, as High; High comes before Flagged')
+    check(pb.locator('.lab-lc[data-test="CBC"] .lab-mk').count() == 2 and pb.locator('.lab-lc[data-test="CBC"] .lab-mk .lab-bar').count() == 2 and '1 repeat' in cbc and cbc.index('RDW') < cbc.index('White blood cells'), 'CBC: each marked value is one row with a range bar; the repeated RDW is shown once, as High; High comes before Flagged')
+    nrest = pb.locator('.lab-lc[data-test="CBC"] .lab-rest li').count(); nbar = pb.locator('.lab-lc[data-test="CBC"] .lab-rest li .lab-bar').count()
+    check(nrest > 0 and nbar > 0 and nbar <= nrest, 'values the report did not mark High, Low or Flagged also get a bar against the printed range', str((nrest, nbar)))
     pr = pb.evaluate("""() => ['4.00-10.00', '0 \u2013 35', '<19.00', '>= 240', 'Low (desirable): < 200 High: >= 240', 'Deficiency:< 20, Insufficiency:20-29', '10-4', '0.00-0.50 Immuno -'].map(f => LabBridge.parseRange(f))""")
     check(pr[0] == {'lo': 4, 'hi': 10} and pr[1] == {'lo': 0, 'hi': 35} and pr[2] == {'lo': None, 'hi': 19} and pr[3] == {'lo': 240, 'hi': None} and pr[4] is None and pr[5] is None and pr[6] is None and pr[7] == {'lo': 0, 'hi': 0.5}, 'the printed range is read only when it is a plain a-b, <a or >a; wordier ranges are not guessed', str(pr))
     nm = pb.evaluate("""() => ['12.90 #', '22.00 *', '5.1 H', '25.84', '<0.5', 'Pale', '12 abc'].map(v => LabBridge.numOf(v))""")
@@ -632,6 +634,8 @@ with sync_playwright() as p:
     check(pz.locator('.lab-reports li').count() == 0, 'they stay gone after reloading')
     answer['ok'] = True; pz.click('footer #lab-reset'); pz.wait_for_timeout(600)
     check('No reports are stored' in msgs[-1], 'Reset data is available on an empty page too, and says so', msgs[-1][:120])
+    check(pz.locator('.lab-guide-steps li').count() == 4 and pz.locator('.lab-guide-steps svg').count() == 4 and 'never decides' in pz.inner_text('.lab-guide-rules') and pz.locator('details.lab-guide-fold').count() == 0, 'a first-time visitor sees the four-step illustrated guide, open, with what the page will not do')
+
     cr.close()
 
     # ---- pictures and scans are read by OCR, in the browser, from files inside this folder ----
