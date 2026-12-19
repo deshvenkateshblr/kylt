@@ -25,7 +25,7 @@
     ago = days === 0 ? 'today' : days === 1 ? 'yesterday' : days < 14 ? days + ' days ago' : days < 60 ? Math.floor(days / 7) + ' weeks ago' : mo < 24 ? mo + ' months ago' : Math.floor(mo / 12) + ' years ' + (mo % 12 ? (mo % 12) + ' months ' : '') + 'ago';
     return { days: days, label: label, ago: ago };
   }
-  function numOf(v) { var m = /^[<>]?\s*(-?\d[\d,]*(?:\.\d+)?)$/.exec(String(v == null ? '' : v).trim()); return m ? parseFloat(m[1].replace(/,/g, '')) : null; }
+  function numOf(v) { var m = /^[<>]?\s*(-?\d[\d,]*(?:\.\d+)?)\s*(?:[#*]|HH?|LL?|\u2191|\u2193)?$/.exec(String(v == null ? '' : v).trim()); return m ? parseFloat(m[1].replace(/,/g, '')) : null; }
   /* the range as the report printed it, only when it is a plain "a-b", "<a" or ">a"; anything wordier is not guessed at */
   function parseRange(f) {
     f = String(f || '').trim(); var N = '(-?\\d+(?:\\.\\d+)?)', m;

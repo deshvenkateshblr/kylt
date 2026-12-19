@@ -2,7 +2,7 @@
    Stand-alone: needs only data.labs.js, pdf.js, fflate, labs-binder.js, labs-parse.js. The file is read in this browser and is never
    uploaded. The confirmed values and the original files are kept in this browser (IndexedDB) and travel in a .kylt bundle. */
 (function () {
-  var TOOL_VERSION = '0.13.2';
+  var TOOL_VERSION = '0.13.3';
   var state = { labs: { reports: [], results: [] } };
   var main = document.getElementById('main-content');
   var sex = null; // never set: ranges come only from the report itself
@@ -52,7 +52,7 @@
   function pinsOf() { var L = labs(); L.pins = Array.isArray(L.pins) ? L.pins : []; return L.pins; }
   function isPinned(k) { return pinsOf().indexOf(k) >= 0; }
   function pinBtn(k) { var on = isPinned(k); return '<button type="button" class="lab-pin' + (on ? ' on' : '') + '" data-pin="' + esc(k) + '" aria-pressed="' + on + '" title="' + (on ? 'Unpin this test' : 'Pin this test to the top of the summary') + '">' + (on ? '\u2605' : '\u2606') + '</button>'; }
-  function numOf(v) { var m = /^[<>]?\s*(-?\d[\d,]*(?:\.\d+)?)$/.exec(String(v || '').trim()); return m ? parseFloat(m[1].replace(/,/g, '')) : null; }
+  function numOf(v) { var m = /^[<>]?\s*(-?\d[\d,]*(?:\.\d+)?)\s*(?:[#*]|HH?|LL?|\u2191|\u2193)?$/.exec(String(v || '').trim()); return m ? parseFloat(m[1].replace(/,/g, '')) : null; }
   /* what the numbers did between the two latest dates: arithmetic only, no judgement */
   function change(list) {
     if (list.length < 2) return '';

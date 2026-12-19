@@ -556,6 +556,8 @@ with sync_playwright() as p:
     check(pb.locator('.lab-lc[data-test="CBC"] .lab-mk').count() == 2 and pb.locator('.lab-lc[data-test="CBC"] .lab-bar').count() == 2 and '1 repeat' in cbc and cbc.index('RDW') < cbc.index('White blood cells'), 'CBC: each marked value is one row with a range bar; the repeated RDW is shown once, as High; High comes before Flagged')
     pr = pb.evaluate("""() => ['4.00-10.00', '0 \u2013 35', '<19.00', '>= 240', 'Low (desirable): < 200 High: >= 240', 'Deficiency:< 20, Insufficiency:20-29', '10-4', '0.00-0.50 Immuno -'].map(f => LabBridge.parseRange(f))""")
     check(pr[0] == {'lo': 4, 'hi': 10} and pr[1] == {'lo': 0, 'hi': 35} and pr[2] == {'lo': None, 'hi': 19} and pr[3] == {'lo': 240, 'hi': None} and pr[4] is None and pr[5] is None and pr[6] is None and pr[7] == {'lo': 0, 'hi': 0.5}, 'the printed range is read only when it is a plain a-b, <a or >a; wordier ranges are not guessed', str(pr))
+    nm = pb.evaluate("""() => ['12.90 #', '22.00 *', '5.1 H', '25.84', '<0.5', 'Pale', '12 abc'].map(v => LabBridge.numOf(v))""")
+    check(nm == [12.9, 22, 5.1, 25.84, 0.5, None, None], 'a value with the report\'s own mark printed after it still counts as a number; words do not', str(nm))
     check('Flagged' in pb.inner_text('.lab-legend') and 'does not say which way' in pb.inner_text('.lab-legend'), 'the page explains Flagged versus High/Low')
     check('3 values read' in cbc and 'Haemoglobin 13' in cbc and 'Haemoglobin 12' not in cbc, 'only the newest report counts: the older CBC (low) is not mixed in')
     check('within 3 months' in rowt('Lipid Profile') and 'HIGH' in rowt('Lipid Profile').upper(), 'Lipid Profile: within 3 months, the High mark')
