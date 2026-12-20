@@ -709,6 +709,14 @@ with sync_playwright() as p:
     pv.click('#lw-r-del'); pv.wait_for_timeout(600)
     check(pv.locator('.lab-reports li:not(.lab-month)').count() == 0 or pv.locator('.lp-hero').count() == 1, 'removing from the report page returns to the list without it')
     pv.context.close()
+    pc = newpage(b)
+    pf = pc.evaluate("() => [LabParse.panelFor('Non Thyroidal Illness / Secondary', 'ca125'), LabParse.panelFor('Cancer markers', 'ca125'), LabParse.panelFor('Complete Blood Count', 'hb'), LabParse.panelFor('', 'ca125'), LabParse.panelFor('Thyroid Profile Total', 'tsh')]")
+    check(pf[0] == 'CA-125' and pf[1] == 'Cancer markers' and pf[2] == 'Complete Blood Count' and pf[3] == '' and pf[4] == 'Thyroid Profile Total', 'a note under the thyroid table does not become the panel of CA-125; matching headings are kept', str(pf))
+    pc.evaluate("() => LabBinder.saveMeta({labs: {reports: [{id: 'c1', date: '2026-12-09', lab: 'X', n: 2, t: '', pg: 1, h: ''}], results: [{r: 'c1', p: 'Thyroid Profile Total', k: 'tsh', n: 'TSH', v: '2.1', u: 'uIU/mL', f: '0.4-4.0', s: 'normal', d: '2026-12-09'}, {r: 'c1', p: 'Non Thyroidal Illness / Secondary', k: 'ca125', n: 'CA-125', v: '5.20', u: 'U/ml', f: '0-35', s: 'normal', d: '2026-12-09'}], pins: []}})")
+    pc.reload(); pc.wait_for_selector('.lab-tabs'); pc.click('[data-view]'); pc.wait_for_selector('.lw-rep')
+    pn2 = pc.evaluate("() => [...document.querySelectorAll('.lw-panel > summary')].map(x => x.textContent.trim())")
+    check('CA-125' in pn2 and not any('Non Thyroidal' in x for x in pn2), 'a report saved earlier is also listed with CA-125 under its own name', str(pn2))
+    pc.context.close()
     def many(n):
         rs, xs = [], []
         for i in range(n):

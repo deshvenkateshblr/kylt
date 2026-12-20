@@ -2,7 +2,7 @@
    Stand-alone: needs only data.labs.js, pdf.js, fflate, labs-binder.js, labs-parse.js. The file is read in this browser and is never
    uploaded. The confirmed values and the original files are kept in this browser (IndexedDB) and travel in a .kylt bundle. */
 (function () {
-  var TOOL_VERSION = '0.17.0';
+  var TOOL_VERSION = '0.17.1';
   var state = { labs: { reports: [], results: [] } };
   var main = document.getElementById('main-content');
   var sex = null; // never set: ranges come only from the report itself
@@ -66,6 +66,8 @@
       ov.querySelector('#lw-d-no').focus();
     });
   }
+  /* values read before this was fixed may carry a heading from another test; list them under their own test */
+  function tidyPanels() { if (!window.LabParse || !LabParse.panelFor) return; labs().results.forEach(function (x) { if (x.k) x.p = LabParse.panelFor(x.p, x.k); }); }
   function fileInfo() { var L = labs(); if (!L.file || typeof L.file !== 'object') L.file = {}; return L.file; }
   function fmtStamp(ms) {
     if (!ms) return ''; var d = new Date(ms), now = new Date(), same = d.toDateString() === now.toDateString();
@@ -649,6 +651,7 @@
       (Array.isArray(k.labs.pins) ? k.labs.pins : []).slice(0, 200).forEach(function (q) { q = String(q).slice(0, 80); if (q && pinsOf().indexOf(q) < 0) pinsOf().push(q); });
       res.forEach(function (x) { L.results.push({ r: x.r, p: String(x.p || '').slice(0, 40), m: String(x.m || '').slice(0, 60), k: String(x.k || '').slice(0, 40), n: String(x.n || '').slice(0, 80), v: String(x.v || '').slice(0, 30), u: String(x.u || '').slice(0, 30), f: String(x.f || '').slice(0, 120), s: String(x.s || '').slice(0, 12), b: String(x.b || '').slice(0, 40), d: String(x.d || '').slice(0, 10) }); });
       return Promise.all(Object.keys(k.files).filter(function (id) { return ids[id]; }).map(function (id) { return LabBinder.put(id, k.files[id]); })).then(function () {
+        tidyPanels();
         var fi = fileInfo(), L3 = labs(), filePins = Array.isArray(k.labs.pins) ? k.labs.pins.map(String) : [];
         var covered = L3.reports.every(function (r) { return fileIds[r.id] || matched[r.id]; }) && pinsOf().every(function (q) { return filePins.indexOf(q) >= 0; });
         fi.name = String(f.name || 'file.kylt').slice(0, 80); fi.openedAt = Date.now(); fi.sig = covered ? sigAll() : '';
@@ -1467,6 +1470,7 @@
 
   LabBinder.loadMeta().then(function (m) {
     if (m && m.labs) state.labs = m.labs;
+    tidyPanels();
     renderList(); initFooter();
   });
 })();

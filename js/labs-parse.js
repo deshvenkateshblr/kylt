@@ -126,6 +126,18 @@
       return out;
     });
   }
+  /* A value keeps the heading printed above it, unless that heading is clearly about another kind of test than the value is
+     (a note under the thyroid table must not become the panel of CA-125). Then the value is listed under its own test name. */
+  function panelFor(heading, key) {
+    if (!heading || !key) return heading || '';
+    var an = null; ANALYTES.forEach(function (x) { if (x.key === key) an = x; });
+    if (!an) return heading;
+    var n = ' ' + norm(heading) + ' ', hit = topics().filter(function (t) { return t.head.some(function (w) { return w && n.indexOf(w) >= 0; }); });
+    if (!hit.length) return heading;
+    var own = topicOfAnalyte(key);
+    if (!own || hit.some(function (t) { return t.name === own; })) return heading;
+    return an.test || an.name || heading;
+  }
   function topicOfAnalyte(key) {
     var a = null; ANALYTES.forEach(function (x) { if (x.key === key) a = x; });
     if (!a) return '';
@@ -482,7 +494,7 @@
         if (!a && !unit && !rangeLike.test(ref)) return;            // no unit and no real range: an address or id, not a result
         if (/[,;:]$/.test(rawVal) || /\b(floor|road|street|plot|flat|door|building|block|sector|nagar|main|cross|layout|pin ?code|opp|near)\b/i.test(line)) { if (!a) return; }
         var first = r.cells[0], box = { x1: Math.min.apply(null, r.cells.map(function (c) { return c.x; })), x2: Math.max.apply(null, r.cells.map(function (c) { return c.x2; })), y1: r.y - 2, y2: r.y + r.h };
-        var t = { page: pg.page, y: r.y, category: cat, name: name, analyte: a ? a.key : '', value: (parts.value || '').trim(), unit: unit || (a ? a.unit : ''), ref: ref, flag: (parts.flag || '').trim(), method: method.slice(0, 60), box: box };
+        var t = { page: pg.page, y: r.y, category: panelFor(cat, a ? a.key : ''), name: name, analyte: a ? a.key : '', value: (parts.value || '').trim(), unit: unit || (a ? a.unit : ''), ref: ref, flag: (parts.flag || '').trim(), method: method.slice(0, 60), box: box };
         t.ref = cleanRef(t.ref);
         var mk = String(t.value).match(/^([<>]?\s*-?\d[\d,]*(?:\.\d+)?)\s*([#*\u2191\u2193]+|HH|LL|H|L)$/);
         if (mk && !t.flag) { t.value = mk[1].replace(/\s+/g, ''); t.flag = mk[2]; }
@@ -521,6 +533,6 @@
     return { meta: meta, tests: tests, aside: asideN };
   }
 
-  root.LabParse = { isPanelHeading: isPanelHeading, judge: judge, proseRef: proseRef, isUnitOk: isUnitOk, nameFragment: nameFragment, classifyPages: classifyPages, topicOfAnalyte: topicOfAnalyte, guessCols: guessCols, pageScore: pageScore, pickPages: pickPages, rowsFromItems: rowsFromItems, extract: extract, statusFor: statusFor, matchAnalyte: matchAnalyte, norm: norm, isoDate: isoDate };
+  root.LabParse = { panelFor: panelFor, isPanelHeading: isPanelHeading, judge: judge, proseRef: proseRef, isUnitOk: isUnitOk, nameFragment: nameFragment, classifyPages: classifyPages, topicOfAnalyte: topicOfAnalyte, guessCols: guessCols, pageScore: pageScore, pickPages: pickPages, rowsFromItems: rowsFromItems, extract: extract, statusFor: statusFor, matchAnalyte: matchAnalyte, norm: norm, isoDate: isoDate };
   if (typeof module !== 'undefined' && module.exports) module.exports = root.LabParse;
 })(typeof window !== 'undefined' ? window : globalThis);
