@@ -2,7 +2,7 @@
    Stand-alone: needs only data.labs.js, pdf.js, fflate, labs-binder.js, labs-parse.js. The file is read in this browser and is never
    uploaded. The confirmed values and the original files are kept in this browser (IndexedDB) and travel in a .kylt bundle. */
 (function () {
-  var TOOL_VERSION = '0.16.1';
+  var TOOL_VERSION = '0.17.0';
   var state = { labs: { reports: [], results: [] } };
   var main = document.getElementById('main-content');
   var sex = null; // never set: ranges come only from the report itself
@@ -387,45 +387,78 @@
     if (sm) sm.addEventListener('click', function () { selMode = !selMode; if (selMode) { tab = 'reports'; keepRender(); } else { paintFileBar(); paintBinder(); } });
   }
 
-  /* reading a kept file inside the app: a full-screen viewer, so the page you were on stays where it was */
-  function openViewer(id) {
-    var rp = labs().reports.filter(function (x) { return x.id === id; })[0]; if (!rp) return;
-    LabBinder.get(id).then(function (rec) {
-      if (!rec) return;
-      var prev = document.activeElement, urls = [], pdfDoc = null, closed = false, ov = document.createElement('div');
-      ov.className = 'lw-viewer'; ov.setAttribute('role', 'dialog'); ov.setAttribute('aria-modal', 'true'); ov.setAttribute('aria-label', 'Report file');
-      ov.innerHTML = '<div class="lw-v-card"><div class="lw-v-bar"><div class="lw-v-t"><b>' + esc(fmtDate(rp.date)) + '</b>' + (rp.lab ? ' &middot; ' + esc(rp.lab) : '') + '</div><button type="button" class="lp-btn lp-btn-2 lp-btn-sm" id="lw-v-close">Close</button></div><div class="lw-v-body" id="lw-v-body" tabindex="0"><p class="lab-msg">Opening the file&hellip;</p></div></div>';
-      document.body.appendChild(ov); document.body.style.overflow = 'hidden';
-      var body = ov.querySelector('#lw-v-body'), x = ov.querySelector('#lw-v-close');
-      function close() { if (closed) return; closed = true; ov.remove(); document.body.style.overflow = ''; urls.forEach(function (u) { URL.revokeObjectURL(u); }); if (pdfDoc) { try { pdfDoc.destroy(); } catch (e) {} } document.removeEventListener('keydown', onKey, true); if (prev && prev.focus) prev.focus(); }
-      function onKey(e) {
-        if (e.key === 'Escape') { e.preventDefault(); close(); return; }
-        if (e.key === 'Tab') { var a = document.activeElement; if (a === x && !e.shiftKey) { e.preventDefault(); body.focus(); } else if (a === body && e.shiftKey) { e.preventDefault(); x.focus(); } else if (a !== x && a !== body) { e.preventDefault(); x.focus(); } }
-      }
-      document.addEventListener('keydown', onKey, true);
-      x.addEventListener('click', close); ov.addEventListener('click', function (e) { if (e.target === ov) close(); });
-      x.focus();
-      if (/^image\//.test(rec.type || '')) {
-        var u = URL.createObjectURL(new Blob([rec.bytes], { type: rec.type })); urls.push(u); body.innerHTML = '<img class="lw-v-img" alt="The report as kept" src="' + u + '">'; return;
-      }
-      if (!window.pdfjsLib) { body.innerHTML = '<p class="lab-msg">The viewer is not available.</p>'; return; }
-      pdfjsLib.GlobalWorkerOptions.workerSrc = 'vendor/pdf.worker.min.js?v=3.11.174';
-      pdfjsLib.getDocument({ data: new Uint8Array(rec.bytes.slice(0)) }).promise.then(function (pdf) {
-        pdfDoc = pdf; if (closed) { try { pdf.destroy(); } catch (e) {} return; }
-        body.innerHTML = ''; var chain = Promise.resolve(), dpr = window.devicePixelRatio || 1;
-        for (var n = 1; n <= pdf.numPages; n++) (function (n) {
-          chain = chain.then(function () {
-            if (closed) return null;
-            return pdf.getPage(n).then(function (pg) {
-              var w1 = pg.getViewport({ scale: 1 }).width, avail = Math.max(240, Math.min(body.clientWidth - 24, 980)), vp = pg.getViewport({ scale: avail / w1 });
-              var cv = document.createElement('canvas'); cv.className = 'lw-v-page'; cv.width = Math.floor(vp.width * dpr); cv.height = Math.floor(vp.height * dpr); cv.style.width = vp.width + 'px'; cv.style.height = vp.height + 'px';
-              cv.setAttribute('role', 'img'); cv.setAttribute('aria-label', 'Page ' + n + ' of ' + pdf.numPages); body.appendChild(cv);
-              return pg.render({ canvasContext: cv.getContext('2d'), viewport: vp, transform: dpr !== 1 ? [dpr, 0, 0, dpr, 0, 0] : null }).promise;
-            });
+  /* the kept file, drawn page by page into the page itself (no pop-up). Returns a function that stops and cleans up. */
+  function renderFileInto(body, rec) {
+    var urls = [], pdfDoc = null, closed = false;
+    function stop() { closed = true; urls.forEach(function (u) { URL.revokeObjectURL(u); }); urls = []; if (pdfDoc) { try { pdfDoc.destroy(); } catch (e) {} pdfDoc = null; } }
+    if (/^image\//.test(rec.type || '')) { var u = URL.createObjectURL(new Blob([rec.bytes], { type: rec.type })); urls.push(u); body.innerHTML = '<img class="lw-v-img" alt="The report as kept" src="' + u + '">'; return stop; }
+    if (!window.pdfjsLib) { body.innerHTML = '<p class="lab-msg">The page viewer is not available.</p>'; return stop; }
+    body.innerHTML = '<p class="lab-msg">Opening the file&hellip;</p>';
+    pdfjsLib.GlobalWorkerOptions.workerSrc = 'vendor/pdf.worker.min.js?v=3.11.174';
+    pdfjsLib.getDocument({ data: new Uint8Array(rec.bytes.slice(0)) }).promise.then(function (pdf) {
+      if (closed) { try { pdf.destroy(); } catch (e) {} return null; }
+      pdfDoc = pdf; body.innerHTML = ''; var chain = Promise.resolve(), dpr = window.devicePixelRatio || 1;
+      for (var n = 1; n <= pdf.numPages; n++) (function (n) {
+        chain = chain.then(function () {
+          if (closed) return null;
+          return pdf.getPage(n).then(function (pg) {
+            var w1 = pg.getViewport({ scale: 1 }).width, avail = Math.max(240, Math.min(body.clientWidth, 980)), vp = pg.getViewport({ scale: avail / w1 });
+            var cv = document.createElement('canvas'); cv.className = 'lw-v-page'; cv.width = Math.floor(vp.width * dpr); cv.height = Math.floor(vp.height * dpr); cv.style.width = vp.width + 'px'; cv.style.height = vp.height + 'px';
+            cv.setAttribute('role', 'img'); cv.setAttribute('aria-label', 'Page ' + n + ' of ' + pdf.numPages); body.appendChild(cv);
+            return pg.render({ canvasContext: cv.getContext('2d'), viewport: vp, transform: dpr !== 1 ? [dpr, 0, 0, dpr, 0, 0] : null }).promise;
           });
-        })(n);
-        return chain;
-      }).catch(function () { if (!closed) body.innerHTML = '<p class="lab-msg">This file could not be shown here.</p>'; });
+        });
+      })(n);
+      return chain;
+    }).catch(function () { if (!closed) body.innerHTML = '<p class="lab-msg">This file could not be shown here.</p>'; });
+    return stop;
+  }
+  function readAgain(id) {
+    var rp = labs().reports.filter(function (x) { return x.id === id; })[0];
+    LabBinder.get(id).then(function (rec) { if (!rec || !rp) return; startReading(rec.name || 'report', rec.type || 'application/pdf', rec.bytes.slice(0), rp); });
+  }
+  function removeReport(id) {
+    if (!confirm('Remove this report, its values and the kept file from this browser?')) return;
+    var L2 = labs(); L2.reports = L2.reports.filter(function (r) { return r.id !== id; }); L2.results = L2.results.filter(function (r) { return r.r !== id; });
+    LabBinder.del(id).then(function () { persist(); view = 'reports'; renderList(); window.scrollTo(0, 0); });
+  }
+  function restItem(it) {
+    return '<li><span class="lab-rest-n">' + esc(it.name) + '</span> <b>' + esc(it.v) + '</b> <i>' + esc(it.u) + '</i><span class="lab-rest-f">' + (it.f ? 'range on the report ' + esc(it.f) : 'no range printed') + (it.s === 'normal' ? ' &middot; marked In range' : '') + '</span>' + rangeBar(it) + '</li>';
+  }
+
+  /* one report, as a page of its own: its values first, the original file one tap away */
+  var fileStop = null;
+  function openReport(id, which) {
+    var L = labs(), r = L.reports.filter(function (x) { return x.id === id; })[0]; if (!r) return;
+    if (fileStop) { fileStop(); fileStop = null; }
+    LabBinder.keys().then(function (ks) {
+      var hasFile = ks.indexOf(id) >= 0;
+      var rows = L.results.filter(function (x) { return x.r === id; }).map(function (x) { return { name: x.n, v: x.v, u: x.u, f: x.f, s: x.s, p: x.p || 'Other' }; });
+      var rank = { high: 0, low: 1, abnormal: 2 }, marked = rows.filter(function (x) { return rank[x.s] !== undefined; }).sort(function (a, b) { return rank[a.s] - rank[b.s]; }), rest = rows.filter(function (x) { return rank[x.s] === undefined; });
+      var tabNow = which === 'file' && hasFile ? 'file' : 'values';
+      var panels = {}, order = []; rest.forEach(function (x) { if (!panels[x.p]) { panels[x.p] = []; order.push(x.p); } panels[x.p].push(x); });
+      var vals;
+      if (!rows.length) vals = '<p class="lab-lc-none">' + (r.t ? 'This is a written report: ' + esc(r.t) + '. No values were read from it.' : 'No values have been read from this report yet.') + '</p>' + (hasFile && !r.t ? '<p><button type="button" class="lp-btn lp-btn-sm" id="lw-r-read">Read the values now</button></p>' : '');
+      else vals = '<h3 class="lw-sec-h">Marked by the report</h3>' + (marked.length ? '<ul class="lab-mks">' + marked.map(markedItem).join('') + '</ul>' : '<p class="lab-lc-none">The report marks none of these values High, Low or Flagged.</p>') +
+        (rest.length ? '<h3 class="lw-sec-h">Other values</h3>' + order.map(function (pn) { return '<details class="lab-lc-rest lw-panel" open><summary>' + esc(pn) + '</summary><ul class="lab-rest">' + panels[pn].map(restItem).join('') + '</ul></details>'; }).join('') : '') +
+        '<p class="lab-fine lab-legend"><strong>High</strong> and <strong>Low</strong>: the report printed an H, an L or an arrow. <strong>Flagged</strong>: another mark that does not say which way. <strong>In range</strong>: the report printed an in-range mark. Bars show where the value sits against the range the report printed.</p>';
+      main.innerHTML = '<div class="lab-hero lw-rep"><p class="lp-eyebrow">Report</p><h2 class="lw-h1">' + esc(fmtDate(r.date)) + '</h2>' +
+        '<p class="lw-sub">' + (r.lab ? esc(r.lab) : 'Lab not named') + (r.pg ? ' &middot; ' + r.pg + ' page' + (r.pg === 1 ? '' : 's') : '') + (r.ds === 'name' ? ' &middot; date taken from the file name, please check' : '') + '</p>' +
+        '<div class="lw-rep-act">' + (hasFile && !r.t ? '<button type="button" class="lp-btn lp-btn-2 lp-btn-sm" id="lw-r-again">Read again</button>' : '') + (r.a ? '<button type="button" class="lp-btn lp-btn-2 lp-btn-sm" id="lw-r-rr">Reading report</button>' : '') + '<button type="button" class="lw-link lr-del" id="lw-r-del">Remove this report</button></div></div>' +
+        '<div class="lab-tabs" role="tablist" aria-label="This report"><button type="button" role="tab" class="lab-tab" data-rt="values" aria-selected="' + (tabNow === 'values') + '">Values</button>' + (hasFile ? '<button type="button" role="tab" class="lab-tab" data-rt="file" aria-selected="' + (tabNow === 'file') + '">Original file</button>' : '') + '</div>' +
+        '<div id="lw-r-values"' + (tabNow === 'values' ? '' : ' hidden') + '>' + vals + '</div><div id="lw-file"' + (tabNow === 'file' ? '' : ' hidden') + '></div>';
+      var shown = false;
+      function showFile() { if (shown) return; shown = true; LabBinder.get(id).then(function (rec) { if (rec && document.getElementById('lw-file')) fileStop = renderFileInto(document.getElementById('lw-file'), rec); }); }
+      Array.prototype.forEach.call(main.querySelectorAll('[data-rt]'), function (b) { b.addEventListener('click', function () {
+        var f = b.getAttribute('data-rt') === 'file';
+        Array.prototype.forEach.call(main.querySelectorAll('[data-rt]'), function (x) { x.setAttribute('aria-selected', String(x === b)); });
+        document.getElementById('lw-r-values').hidden = f; document.getElementById('lw-file').hidden = !f; if (f) showFile();
+      }); });
+      if (tabNow === 'file') showFile();
+      var on = function (i, fn) { var e = document.getElementById(i); if (e) e.addEventListener('click', fn); };
+      on('lw-r-again', function () { readAgain(id); }); on('lw-r-read', function () { readAgain(id); });
+      on('lw-r-rr', function () { openReadingReport(r.a, function () { openReport(id); }); }); on('lw-r-del', function () { removeReport(id); });
+      window.scrollTo(0, 0);
     });
   }
 
@@ -442,10 +475,10 @@
         var what = (r.t ? r.t + (names.length ? ': ' : '') : '') + names.slice(0, 4).join(', ') + more;
         var inc = (r.n ? r.n + ' values read' : r.t ? 'written report, no values' : 'file only, values not read') + (r.pg ? ' \u00b7 ' + r.pg + ' page' + (r.pg === 1 ? '' : 's') : '');
         return '<li class="lr">' + (selMode ? '<input type="checkbox" class="lr-pick" data-pick="' + esc(r.id) + '" aria-label="Include in the saved file"' + (picked[r.id] !== false ? ' checked' : '') + '>' : '') +
-          '<div class="lr-main"><div class="lr-top"><strong class="lr-date">' + esc(fmtDate(r.date)) + '</strong>' + (r.lab ? '<span class="lr-lab">' + esc(r.lab) + '</span>' : '') + (r.ds === 'name' ? '<span class="lab-when">date from the file name, please check</span>' : '') + '</div>' +
+          '<div class="lr-main" data-open="' + esc(r.id) + '"><div class="lr-top"><strong class="lr-date">' + esc(fmtDate(r.date)) + '</strong>' + (r.lab ? '<span class="lr-lab">' + esc(r.lab) + '</span>' : '') + (r.ds === 'name' ? '<span class="lab-when">date from the file name, please check</span>' : '') + '</div>' +
           (what ? '<div class="lr-what">' + esc(what) + '</div>' : '') + (r.h && !r.n ? '<div class="lr-what">Sections: ' + esc(r.h) + '</div>' : '') +
           '<div class="lr-inc">' + esc(inc) + '</div></div>' +
-          '<div class="lr-act">' + (haveFile[r.id] ? '<button type="button" class="lr-btn lr-primary" data-view="' + esc(r.id) + '">View file</button><button type="button" class="lr-btn" data-read="' + esc(r.id) + '">' + (r.n ? 'Read again' : 'Read values') + '</button>' : '<span class="lab-when">no file kept</span>') +
+          '<div class="lr-act"><button type="button" class="lr-btn lr-primary" data-view="' + esc(r.id) + '">Open</button>' + (haveFile[r.id] ? '<button type="button" class="lr-btn" data-read="' + esc(r.id) + '">' + (r.n ? 'Read again' : 'Read values') + '</button>' : '<span class="lab-when">no file kept</span>') +
           (r.a ? '<button type="button" class="lr-btn" data-rr="' + esc(r.id) + '">Reading report</button>' : '') + '<button type="button" class="lr-btn lr-del" data-del="' + esc(r.id) + '">Remove</button></div></li>';
       };
       var list = function (rs, grouped) {
@@ -468,20 +501,13 @@
       host.innerHTML = out + '<p class="lab-fine">Reports added on another device appear here when you open the .kylt file.</p>';
       var again = function () { paintFileBar(); };
       host.querySelectorAll('[data-pick]').forEach(function (c) { c.addEventListener('change', function () { picked[c.getAttribute('data-pick')] = c.checked; again(); }); });
-      host.querySelectorAll('[data-read]').forEach(function (b) { b.addEventListener('click', function () {
-        var id = b.getAttribute('data-read'), rp = labs().reports.filter(function (x) { return x.id === id; })[0];
-        LabBinder.get(id).then(function (rec) { if (!rec || !rp) return; startReading(rec.name || 'report', rec.type || 'application/pdf', rec.bytes.slice(0), rp); });
-      }); });
+      host.querySelectorAll('[data-read]').forEach(function (b) { b.addEventListener('click', function () { readAgain(b.getAttribute('data-read')); }); });
       host.querySelectorAll('[data-rr]').forEach(function (b) { b.addEventListener('click', function () {
         var rp = labs().reports.filter(function (x) { return x.id === b.getAttribute('data-rr'); })[0]; if (rp && rp.a) openReadingReport(rp.a, renderList);
       }); });
-      host.querySelectorAll('[data-view]').forEach(function (b) { b.addEventListener('click', function () { openViewer(b.getAttribute('data-view')); }); });
-      host.querySelectorAll('[data-del]').forEach(function (b) { b.addEventListener('click', function () {
-        if (!confirm('Remove this report, its values and the kept file from this browser?')) return;
-        var id = b.getAttribute('data-del'), L2 = labs();
-        L2.reports = L2.reports.filter(function (r) { return r.id !== id; }); L2.results = L2.results.filter(function (r) { return r.r !== id; });
-        LabBinder.del(id).then(function () { persist(); renderList(); });
-      }); });
+      host.querySelectorAll('[data-view]').forEach(function (b) { b.addEventListener('click', function () { openReport(b.getAttribute('data-view')); }); });
+      host.querySelectorAll('[data-open]').forEach(function (b) { b.addEventListener('click', function () { openReport(b.getAttribute('data-open')); }); });
+      host.querySelectorAll('[data-del]').forEach(function (b) { b.addEventListener('click', function () { removeReport(b.getAttribute('data-del')); }); });
     });
   }
 
@@ -1427,6 +1453,7 @@
   /* every screen except the main one gets a way back at the top; a note about the date sits under the date field */
   new MutationObserver(function () {
     paintNav();
+    if (fileStop && !document.getElementById('lw-file')) { fileStop(); fileStop = null; }
     if (main.querySelector('.lab-hero') && !document.getElementById('lab-keep') && !main.querySelector('.lab-crumb')) {
       var nav = document.createElement('nav'); nav.className = 'lab-crumb'; nav.setAttribute('aria-label', 'Navigation');
       nav.innerHTML = '<button type="button" class="lab-crumb-btn" id="lab-home">&lsaquo; My lab reports</button>';

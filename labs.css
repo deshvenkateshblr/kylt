@@ -547,3 +547,15 @@ html { scroll-behavior: smooth; }
 .lw-dlg p { margin: 0 0 18px; color: var(--ink-soft); font-size: 15px; }
 .lw-dlg-act { display: flex; flex-wrap: wrap; gap: 10px; justify-content: flex-end; }
 @media (max-width: 480px) { .lw-dlg-act .lp-btn { flex: 1 1 100%; } }
+
+/* ---- one report as a page ---- */
+.lr-main[data-open] { cursor: pointer; }
+.lw-rep { margin-bottom: 14px; }
+.lw-rep .lw-h1 { font-size: clamp(30px, 5vw, 44px); }
+.lw-rep-act { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px; margin-top: 16px; }
+.lw-sec-h { font: 400 22px var(--serif); margin: 26px 0 10px; }
+#lw-r-values, #lw-file { margin-top: 6px; }
+#lw-file { text-align: center; padding-top: 14px; }
+.lw-panel { margin: 0 0 10px; }
+.lw-panel > summary { cursor: pointer; font: 600 14px var(--sans); padding: 8px 0; }
+.lw-v-page, .lw-v-img { display: block; margin: 0 auto 14px; max-width: 100%; background: #fff; box-shadow: 0 2px 14px -4px rgba(0,0,0,.35); }
