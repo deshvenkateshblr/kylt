@@ -362,7 +362,7 @@ with sync_playwright() as p:
     check(len(rows) == 2 and rows == sorted(rows, key=lambda r: r['date']), 'index.csv lists both reports, oldest first', str(rows)[:160])
     check(all(r['file'] in zf.namelist() and int(r['size_bytes']) == len(zf.read(r['file'])) and r['sha256'] == hashlib.sha256(zf.read(r['file'])).hexdigest() for r in rows), 'index.csv size and fingerprint match the files in the bundle')
     check(len(json.loads(zf.read('index.json'))) == 2 and all(int(r['values']) >= 0 for r in rows), 'index.json matches index.csv')
-    check(p2.locator('.lab-month').count() >= 1, 'saved list has month headings')
+    check(p2.locator('.lr-cards .lr').count() >= 1, 'a short list is shown as cards, one per report')
     ctx2 = b.new_context(viewport={'width': 1200, 'height': 900}); p3 = ctx2.new_page(); p3.reqs = []; p3.on('request', lambda r: p3.reqs.append(r.url)); p3.goto(BASE + 'index.html'); p3.wait_for_selector('#lab-kylt-file', state='attached')
     p3.set_input_files('#lab-kylt-file', kp); p3.wait_for_timeout(1200)
     check(p3.locator('.lab-reports li:not(.lab-month)').count() == 2 and p3.locator('[data-view]').count() == 2, 'opening a .kylt on a fresh browser restores reports and files')
@@ -647,6 +647,45 @@ with sync_playwright() as p:
 
     cr.close()
 
+    # ---- the reports screen: .kylt status, the in-app file viewer, and a list that fits its size ----
+    print('Reports screen: .kylt status, viewer, adaptive list')
+    pq = newpage(b, accept_downloads=True)
+    pq.set_input_files('#lab-keep-file', os.path.join(FX, 'style_a_table.pdf')); pq.wait_for_selector('.lab-staged li'); pq.click('#lab-keep-go'); pq.wait_for_selector('.lab-reports li')
+    fb = pq.inner_text('#lab-filebar').lower()
+    check('not saved to a file yet' in fb and 'save .kylt file' in fb and pq.locator('.lw-warn').count() == 1, 'before any save, the screen says the reports are not saved to a file yet')
+    hd = pq.inner_text('.lw-head').lower()
+    check('values' not in hd and 'reports \u00b7' not in hd and 'most recent report' in hd, 'counts of reports and values are not the headline')
+    npg = len(pq.context.pages); pq.click('[data-view]'); pq.wait_for_selector('.lw-v-page', timeout=20000)
+    check(len(pq.context.pages) == npg and pq.locator('.lw-viewer').is_visible() and pq.locator('.lw-v-page').count() >= 1 and pq.evaluate("() => document.activeElement && document.activeElement.id") == 'lw-v-close', 'View file opens inside the app (no new tab), showing the pages, focus on Close')
+    pq.keyboard.press('Escape'); pq.wait_for_timeout(200)
+    check(pq.locator('.lw-viewer').count() == 0 and pq.evaluate("() => document.activeElement && document.activeElement.hasAttribute('data-view')"), 'Escape closes the viewer and returns to the same place')
+    pq.click('[data-view]'); pq.wait_for_selector('.lw-v-page'); pq.click('#lw-v-close'); pq.wait_for_timeout(150)
+    check(pq.locator('.lw-viewer').count() == 0, 'the Close button closes the viewer')
+    with pq.expect_download() as dq: pq.click('#lab-kylt-save')
+    kp = os.path.join('/tmp', 'ocrt_q.kylt'); dq.value.save_as(kp); pq.wait_for_timeout(500)
+    fb = pq.inner_text('#lab-filebar').lower()
+    check(pq.locator('.lw-ok').count() == 1 and 'last saved' in fb and 'today at' in fb and 'save a new copy' in fb, 'after saving, the screen says Saved, when it was saved, and offers a new copy', fb[:160])
+    pq.set_input_files('#lab-keep-file', os.path.join(FX, 'style_f_echo.pdf')); pq.wait_for_selector('.lab-staged li'); pq.fill('[data-sd="0"]', '2026-02-02'); pq.click('#lab-keep-go'); pq.wait_for_timeout(700)
+    fb = pq.inner_text('#lab-filebar').lower()
+    check(pq.locator('.lw-warn').count() == 1 and 'changes not saved' in fb and 'last saved' in fb, 'adding a report afterwards shows Changes not saved, keeping the last-saved time', fb[:160])
+    pq.reload(); pq.wait_for_selector('.lab-tabs'); fb = pq.inner_text('#lab-filebar').lower()
+    check('last saved' in fb and 'changes not saved' in fb, 'the file status survives a reload')
+    p4 = newpage(b); p4.set_input_files('#lab-kylt-file', kp); p4.wait_for_selector('.lab-reports li'); p4.wait_for_timeout(500)
+    fb = p4.inner_text('#lab-filebar').lower()
+    check('opened' in fb and 'ocrt_q.kylt' in fb and p4.locator('.lw-ok').count() == 1, 'opening a .kylt on a fresh browser says which file and when, and that everything is saved', fb[:160])
+    for pgx in (pq, p4): pgx.context.close()
+    def many(n):
+        rs, xs = [], []
+        for i in range(n):
+            d = '%04d-%02d-09' % (2026 - i // 9, 12 - i % 9); rid = 'r%d' % i
+            rs.append({'id': rid, 'date': d, 'lab': 'Lab %d' % i, 'n': 1, 't': '', 'pg': 1, 'h': ''})
+            xs.append({'r': rid, 'p': 'CBC', 'k': 'hb', 'n': 'Haemoglobin', 'v': '12.6', 'u': 'g/dL', 'f': '12.00-15.00', 's': 'normal', 'd': d})
+        return {'r': rs, 's': xs}
+    for n, cards, rows, years, many_dates in ((3, 3, 0, 0, 0), (9, 0, 9, 0, 1), (30, 0, 30, 4, 1)):
+        px = newpage(b); px.evaluate("(d) => LabBinder.saveMeta({labs: {reports: d.r, results: d.s, pins: []}})", many(n)); px.reload(); px.wait_for_selector('.lab-tabs'); px.wait_for_timeout(300)
+        got = (px.locator('.lr-cards .lr').count(), px.locator('.lr-rows .lr').count(), px.locator('details.lr-year').count(), px.locator('details.lab-vf-many').count())
+        check(got == (cards, rows, years, many_dates), '%d reports: the list fits (cards %d, rows %d, year folds %d, date picker folded %d)' % (n, cards, rows, years, many_dates), str(got))
+        px.context.close()
     # ---- pictures and scans are read by OCR, in the browser, from files inside this folder ----
     print('OCR (pictures and scans)')
     EXPECT = [('Haemoglobin', '12.1'), ('Total Leucocyte', '7.2'), ('Platelet', '145'), ('MCV', '78.4'), ('Cholesterol - Total', '214'), ('HDL', '38'), ('LDL', '142'), ('Triglycerides', '180'), ('HbA1c', '5.9')]

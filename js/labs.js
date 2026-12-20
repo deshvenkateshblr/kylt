@@ -2,7 +2,7 @@
    Stand-alone: needs only data.labs.js, pdf.js, fflate, labs-binder.js, labs-parse.js. The file is read in this browser and is never
    uploaded. The confirmed values and the original files are kept in this browser (IndexedDB) and travel in a .kylt bundle. */
 (function () {
-  var TOOL_VERSION = '0.15.0';
+  var TOOL_VERSION = '0.16.0';
   var state = { labs: { reports: [], results: [] } };
   var main = document.getElementById('main-content');
   var sex = null; // never set: ranges come only from the report itself
@@ -40,7 +40,14 @@
   function stat(r) { return LabParse.statusFor(r.value, r.ref, rsex(), r.flag); }
   /* what the person has saved to a .kylt file during this visit: used to warn before Reset data */
   var savedSig = '';
-  function sigAll() { var L = labs(); return L.reports.map(function (r) { return r.id + ':' + (r.date || '') + ':' + (r.n || 0); }).sort().join(',') + '#' + L.results.length; }
+  function sigAll() { var L = labs(); return L.reports.map(function (r) { return r.id + ':' + (r.date || '') + ':' + (r.n || 0); }).sort().join(',') + '#' + L.results.length + '#' + (L.pins || []).slice().sort().join('|'); }
+  /* the .kylt file this browser is working with: when it was opened, when it was last saved, and what it held at that moment */
+  function fileInfo() { var L = labs(); if (!L.file || typeof L.file !== 'object') L.file = {}; return L.file; }
+  function fmtStamp(ms) {
+    if (!ms) return ''; var d = new Date(ms), now = new Date(), same = d.toDateString() === now.toDateString();
+    var t = d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+    return (same ? 'today' : fmtDate(d.getFullYear() + '-' + ('0' + (d.getMonth() + 1)).slice(-2) + '-' + ('0' + d.getDate()).slice(-2))) + ' at ' + t;
+  }
   function persist() { LabBinder.saveMeta({ labs: state.labs }); }
   function analyteByKey(k) { return (window.LAB_ANALYTES || []).filter(function (a) { return a.key === k; })[0] || null; }
   function fmtDate(iso) { if (!iso) return 'undated'; var p = iso.split('-'); var m = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'][(+p[1] || 1) - 1]; return (+p[2]) + ' ' + m + ' ' + p[0]; }
@@ -108,7 +115,7 @@
     var dseen = {}; labs().reports.forEach(function (r) { dseen[r.date || ''] = 1; }); var dates = Object.keys(dseen).sort().reverse();
     var opt = function (v, t) { return '<option value="' + v + '"' + (vflt.status === v ? ' selected' : '') + '>' + t + '</option>'; };
     return '<div class="note-block lab-vfilter" id="lab-vfilter"><span class="k">Show</span><div class="lab-vf-row">' +
-      '<fieldset class="lab-vf-dates"><legend>Report date</legend>' + dates.map(function (d) { return '<label class="lab-vf-d"><input type="checkbox" data-vd="' + esc(d) + '"' + (vflt.dates.indexOf(d) >= 0 ? ' checked' : '') + '> ' + esc(fmtDate(d)) + '</label>'; }).join('') + (dates.length ? '' : '<em>none yet</em>') + '</fieldset>' +
+      ((dates.length > 5 ? '<details class="lab-vf-dates lab-vf-many"' + (vflt.dates.length ? ' open' : '') + '><summary>Report date <b>' + (vflt.dates.length ? vflt.dates.length + ' chosen' : 'all ' + dates.length) + '</b></summary><div class="lab-vf-grid">' + dates.map(function (d) { return '<label class="lab-vf-d"><input type="checkbox" data-vd="' + esc(d) + '"' + (vflt.dates.indexOf(d) >= 0 ? ' checked' : '') + '> ' + esc(fmtDate(d)) + '</label>'; }).join('') + '</div></details>' : '<fieldset class="lab-vf-dates"><legend>Report date</legend>' + dates.map(function (d) { return '<label class="lab-vf-d"><input type="checkbox" data-vd="' + esc(d) + '"' + (vflt.dates.indexOf(d) >= 0 ? ' checked' : '') + '> ' + esc(fmtDate(d)) + '</label>'; }).join('') + '</fieldset>')) +
       '<label>Report marks <select id="vf-status">' + opt('', 'Any') + opt('marked', 'Marked (High, Low, Flagged)') + opt('high', 'High') + opt('low', 'Low') + opt('abnormal', 'Flagged') + opt('normal', 'In range') + opt('none', 'No mark') + '</select></label>' +
       '<label>Test <select id="vf-panel"><option value="">All tests</option>' + Object.keys(panels).sort().map(function (p) { return '<option' + (vflt.panel === p ? ' selected' : '') + '>' + esc(p) + '</option>'; }).join('') + '</select></label>' +
       '<label>Test or lab <input type="search" id="vf-q" value="' + esc(vflt.q) + '" placeholder="e.g. CA-125, lipid" maxlength="40"></label>' +
@@ -133,13 +140,13 @@
       '<div id="lab-keep-list"></div><p id="lab-keep-msg" class="lab-msg" role="status"></p></section>';
   }
   function wsHead(L) {
-    var n = L.reports.length, nv = L.results.length, d = ''; L.reports.forEach(function (r) { if (r.date && r.date > d) d = r.date; });
-    return '<div class="lw-head"><p class="lp-eyebrow">My reports</p><h2 class="lw-h1">Your lab reports</h2><p class="lw-sub">' + n + (n === 1 ? ' report' : ' reports') + ' &middot; ' + nv + (nv === 1 ? ' value' : ' values') + (d ? ' &middot; newest ' + fmtDate(d) : '') + '</p></div>';
+    var d = ''; L.reports.forEach(function (r) { if (r.date && r.date > d) d = r.date; });
+    return '<div class="lw-head"><p class="lp-eyebrow">My reports</p><h2 class="lw-h1">Your lab reports</h2>' + (d ? '<p class="lw-sub">Most recent report: ' + fmtDate(d) + '</p>' : '') + '</div>';
   }
   /* the header: Home, My reports, Privacy. One place decides which screen you are on. */
   function paintNav() {
     var have = labs().reports.length, onHome = !!main.querySelector('.lp'), nr = document.getElementById('nav-reports'), c = document.getElementById('nav-count');
-    if (nr) nr.hidden = !have; if (c) c.textContent = have ? String(have) : '';
+    if (nr) nr.hidden = !have; if (c) c.textContent = '';
     Array.prototype.forEach.call(document.querySelectorAll('.lb-nl'), function (b) {
       var k = b.getAttribute('data-nav'), on = (k === 'home' && onHome) || (k === 'reports' && !onHome);
       if (k === 'privacy') on = false;
@@ -231,7 +238,7 @@
     });
     var have = labs().reports.length;
     var welcome = !have || view === 'home';
-    var html = (welcome ? landingHtml(have) : wsHead(L)) + actionsHtml(have, !welcome) +
+    var html = (welcome ? landingHtml(have) : wsHead(L)) + actionsHtml(have, !welcome) + (!welcome ? '<section class="lw-file" id="lab-filebar" aria-label="Your .kylt file"></section>' : '') +
       '<p id="lab-msg" class="lab-msg" role="status"></p>' +
       (!welcome ? filterBar(all, nShown, totalTests) + tabBar() : '');
     if (welcome) {
@@ -311,11 +318,12 @@
     Array.prototype.forEach.call(document.querySelectorAll('.lp-openk'), function (lpo) { lpo.addEventListener('click', function () { document.getElementById('lab-kylt-file').click(); }); });
     document.getElementById('lab-kylt-file').addEventListener('change', onKylt);
     if (document.getElementById('lab-binder')) paintBinder();
+    paintFileBar();
     document.getElementById('lab-manual').addEventListener('click', function () { openReview({ rows: [], meta: { date: '', lab: '' }, kind: 'none' }); });
   }
 
   /* ================= binder: filter by date and test, save a .kylt, files only ================= */
-  var picked = {}, haveFile = {};
+  var picked = {}, haveFile = {}, selMode = false;
   function testNames(id) { var seen = {}, out = []; labs().results.forEach(function (x) { if (x.r === id && !seen[x.n]) { seen[x.n] = 1; out.push(x.n); } }); return out; }
   function matches(r) {
     if (vflt.dates.length && vflt.dates.indexOf(r.date || '') < 0) return false;
@@ -327,29 +335,114 @@
     return true;
   }
   function monthLabel(k) { if (!k) return 'Undated'; var p = k.split('-'); return ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'][(+p[1] || 1) - 1] + ' ' + p[0]; }
+  /* the .kylt status bar: what file this is, when it was opened, when it was saved, and whether anything changed since */
+  function fileBarHtml() {
+    var L = labs(), fi = fileInfo(), n = L.reports.length, clean = !!fi.sig && fi.sig === sigAll(), never = !fi.savedAt && !fi.name;
+    var pill = clean ? '<span class="lw-pill lw-ok">Saved</span>' : '<span class="lw-pill lw-warn">' + (never ? 'Not saved to a file yet' : 'Changes not saved') + '</span>';
+    var lines = [];
+    if (fi.name) lines.push('Opened <b>' + esc(fi.name) + '</b> ' + esc(fmtStamp(fi.openedAt)));
+    if (fi.savedAt) lines.push('Last saved ' + esc(fmtStamp(fi.savedAt)) + (fi.savedAs ? ' as <b>' + esc(fi.savedAs) + '</b>' : ''));
+    if (never) lines.push('Your reports are kept in this browser only. Save a .kylt file to keep a copy you can open anywhere.');
+    var nSel = selMode ? L.reports.filter(function (r) { return picked[r.id] !== false; }).length : n;
+    return '<div class="lw-file-main">' + pill + '<p class="lw-file-lines">' + lines.join(' <span aria-hidden="true">&middot;</span> ') + '</p></div>' +
+      '<div class="lw-file-act"><button type="button" class="lp-btn lp-btn-sm" id="lab-kylt-save"' + (nSel ? '' : ' disabled') + '>' + (clean ? 'Save a new copy' : 'Save .kylt file') + '</button>' +
+      '<button type="button" class="lw-link" id="lab-zip-save"' + (nSel ? '' : ' disabled') + '>Files only (.zip)</button>' +
+      '<button type="button" class="lw-link" id="lab-selmode" aria-pressed="' + selMode + '">' + (selMode ? 'Include all reports' : 'Choose reports to include') + '</button></div>' +
+      (selMode && nSel < n ? '<p class="lw-file-sel">Saving ' + nSel + ' of ' + n + ' reports. A partial file does not count as a full save.</p>' : '') +
+      '<p id="lab-bmsg" class="lab-msg lw-file-msg" role="status"></p>' +
+      '<p class="lab-fine lw-file-fine">Each save downloads a new copy, usually into Downloads. Keep the newest and replace the old one.</p>';
+  }
+  function chosenReports() { var L = labs(); return selMode ? L.reports.filter(function (r) { return picked[r.id] !== false; }) : L.reports.slice(); }
+  function paintFileBar() {
+    var host = document.getElementById('lab-filebar'); if (!host) return;
+    host.innerHTML = fileBarHtml();
+    var bm = function (t) { var m = document.getElementById('lab-bmsg'); if (m) m.textContent = t; };
+    var sv = document.getElementById('lab-kylt-save'), zp = document.getElementById('lab-zip-save'), sm = document.getElementById('lab-selmode');
+    if (sv) sv.addEventListener('click', function () { saveBundle(chosenReports(), true, bm); });
+    if (zp) zp.addEventListener('click', function () { saveBundle(chosenReports(), false, bm); });
+    if (sm) sm.addEventListener('click', function () { selMode = !selMode; if (selMode) { tab = 'reports'; keepRender(); } else { paintFileBar(); paintBinder(); } });
+  }
+
+  /* reading a kept file inside the app: a full-screen viewer, so the page you were on stays where it was */
+  function openViewer(id) {
+    var rp = labs().reports.filter(function (x) { return x.id === id; })[0]; if (!rp) return;
+    LabBinder.get(id).then(function (rec) {
+      if (!rec) return;
+      var prev = document.activeElement, urls = [], pdfDoc = null, closed = false, ov = document.createElement('div');
+      ov.className = 'lw-viewer'; ov.setAttribute('role', 'dialog'); ov.setAttribute('aria-modal', 'true'); ov.setAttribute('aria-label', 'Report file');
+      ov.innerHTML = '<div class="lw-v-card"><div class="lw-v-bar"><div class="lw-v-t"><b>' + esc(fmtDate(rp.date)) + '</b>' + (rp.lab ? ' &middot; ' + esc(rp.lab) : '') + '</div><button type="button" class="lp-btn lp-btn-2 lp-btn-sm" id="lw-v-close">Close</button></div><div class="lw-v-body" id="lw-v-body" tabindex="0"><p class="lab-msg">Opening the file&hellip;</p></div></div>';
+      document.body.appendChild(ov); document.body.style.overflow = 'hidden';
+      var body = ov.querySelector('#lw-v-body'), x = ov.querySelector('#lw-v-close');
+      function close() { if (closed) return; closed = true; ov.remove(); document.body.style.overflow = ''; urls.forEach(function (u) { URL.revokeObjectURL(u); }); if (pdfDoc) { try { pdfDoc.destroy(); } catch (e) {} } document.removeEventListener('keydown', onKey, true); if (prev && prev.focus) prev.focus(); }
+      function onKey(e) {
+        if (e.key === 'Escape') { e.preventDefault(); close(); return; }
+        if (e.key === 'Tab') { var a = document.activeElement; if (a === x && !e.shiftKey) { e.preventDefault(); body.focus(); } else if (a === body && e.shiftKey) { e.preventDefault(); x.focus(); } else if (a !== x && a !== body) { e.preventDefault(); x.focus(); } }
+      }
+      document.addEventListener('keydown', onKey, true);
+      x.addEventListener('click', close); ov.addEventListener('click', function (e) { if (e.target === ov) close(); });
+      x.focus();
+      if (/^image\//.test(rec.type || '')) {
+        var u = URL.createObjectURL(new Blob([rec.bytes], { type: rec.type })); urls.push(u); body.innerHTML = '<img class="lw-v-img" alt="The report as kept" src="' + u + '">'; return;
+      }
+      if (!window.pdfjsLib) { body.innerHTML = '<p class="lab-msg">The viewer is not available.</p>'; return; }
+      pdfjsLib.GlobalWorkerOptions.workerSrc = 'vendor/pdf.worker.min.js?v=3.11.174';
+      pdfjsLib.getDocument({ data: new Uint8Array(rec.bytes.slice(0)) }).promise.then(function (pdf) {
+        pdfDoc = pdf; if (closed) { try { pdf.destroy(); } catch (e) {} return; }
+        body.innerHTML = ''; var chain = Promise.resolve(), dpr = window.devicePixelRatio || 1;
+        for (var n = 1; n <= pdf.numPages; n++) (function (n) {
+          chain = chain.then(function () {
+            if (closed) return null;
+            return pdf.getPage(n).then(function (pg) {
+              var w1 = pg.getViewport({ scale: 1 }).width, avail = Math.max(240, Math.min(body.clientWidth - 24, 980)), vp = pg.getViewport({ scale: avail / w1 });
+              var cv = document.createElement('canvas'); cv.className = 'lw-v-page'; cv.width = Math.floor(vp.width * dpr); cv.height = Math.floor(vp.height * dpr); cv.style.width = vp.width + 'px'; cv.style.height = vp.height + 'px';
+              cv.setAttribute('role', 'img'); cv.setAttribute('aria-label', 'Page ' + n + ' of ' + pdf.numPages); body.appendChild(cv);
+              return pg.render({ canvasContext: cv.getContext('2d'), viewport: vp, transform: dpr !== 1 ? [dpr, 0, 0, dpr, 0, 0] : null }).promise;
+            });
+          });
+        })(n);
+        return chain;
+      }).catch(function () { if (!closed) body.innerHTML = '<p class="lab-msg">This file could not be shown here.</p>'; });
+    });
+  }
+
+  /* the list of reports adapts to how many there are: a few get roomy cards, a handful get month groups, a long history is folded by year */
   function paintBinder() {
     var host = document.getElementById('lab-binder'); if (!host) return;
     LabBinder.keys().then(function (ks) {
       haveFile = {}; ks.forEach(function (k) { haveFile[k] = 1; });
       var L = labs(), all = L.reports.slice().sort(function (a, b) { return (b.date || '').localeCompare(a.date || ''); });
-      var shown = all.filter(matches);
-      shown.forEach(function (r) { if (!(r.id in picked)) picked[r.id] = true; });
-      var lastMonth = null, nSel = shown.filter(function (r) { return picked[r.id]; }).length;
-      host.innerHTML =
-                '<ul class="lab-reports">' + (shown.length ? shown.map(function (r) {
-          var mk = (r.date || '').slice(0, 7), head = '';
-          if (mk !== lastMonth) { lastMonth = mk; head = '<li class="lab-month" role="presentation">' + esc(monthLabel(mk)) + '</li>'; }
-          var names = testNames(r.id), more = names.length > 4 ? ' +' + (names.length - 4) + ' more' : '';
-          return head + '<li><label class="lab-pick"><input type="checkbox" data-pick="' + esc(r.id) + '"' + (picked[r.id] ? ' checked' : '') + '> <span><strong>' + esc(fmtDate(r.date)) + '</strong>' + (r.ds === 'name' ? ' <span class="lab-when">date from the file name, please check</span>' : '') + '' + (r.lab ? ' &middot; ' + esc(r.lab) : '') + ' &middot; ' + (r.n ? r.n + ' values' : r.t ? 'written report, no values' : 'file only, values not read') + (r.pg ? ' &middot; ' + r.pg + ' page' + (r.pg === 1 ? '' : 's') : '') +
-            '<span class="lab-tests">' + esc(r.t ? r.t + (names.length ? ': ' : '') : '') + esc(names.slice(0, 4).join(', ')) + more + '</span>' + (r.h && !r.n ? '<span class="lab-tests">Sections: ' + esc(r.h) + '</span>' : '') + '</span></label>' +
-            '<span class="lab-li-act">' + (haveFile[r.id] ? '<button type="button" class="btn secondary lab-readbtn" data-read="' + esc(r.id) + '">' + (r.n ? 'Read again' : 'Read values') + '</button> ' : '') + (r.a ? '<button type="button" class="refine-back" data-rr="' + esc(r.id) + '">Reading report</button> ' : '') + (haveFile[r.id] ? '<button type="button" class="refine-back" data-view="' + esc(r.id) + '">View file</button>' : '<span class="lab-when">no file kept</span>') +
-            ' <button type="button" class="refine-back" data-del="' + esc(r.id) + '">Remove</button></span></li>';
-        }).join('') : '<li><span class="lab-when">No report matches these filters.</span></li>') + '</ul>' +
-        '<div class="lab-binder-act"><button type="button" class="btn" id="lab-kylt-save"' + (nSel ? '' : ' disabled') + '>Save ' + nSel + ' as .kylt (values + files)</button> ' +
-        '<button type="button" class="btn secondary" id="lab-zip-save"' + (nSel ? '' : ' disabled') + '>Files only (.zip)</button></div>' +
-        '<p class="lab-fine">A .kylt bundle contains your report files, which show your name and ID. Share it only with people you trust. To share just the numbers, use the values.csv inside the file. The index.csv inside lists every report by date with its file name, size and a fingerprint. Reports added on another device appear here when you open the .kylt.</p>' +
-        '<p id="lab-bmsg" class="lab-msg" role="status"></p>';
-      var again = function () { paintBinder(); };
+      var shown = all.filter(matches), total = all.length;
+      var mode = total <= 6 ? 'cards' : total <= 24 ? 'months' : 'years';
+      var row = function (r) {
+        var names = testNames(r.id), more = names.length > 4 ? ' +' + (names.length - 4) + ' more' : '';
+        var what = (r.t ? r.t + (names.length ? ': ' : '') : '') + names.slice(0, 4).join(', ') + more;
+        var inc = (r.n ? r.n + ' values read' : r.t ? 'written report, no values' : 'file only, values not read') + (r.pg ? ' \u00b7 ' + r.pg + ' page' + (r.pg === 1 ? '' : 's') : '');
+        return '<li class="lr">' + (selMode ? '<input type="checkbox" class="lr-pick" data-pick="' + esc(r.id) + '" aria-label="Include in the saved file"' + (picked[r.id] !== false ? ' checked' : '') + '>' : '') +
+          '<div class="lr-main"><div class="lr-top"><strong class="lr-date">' + esc(fmtDate(r.date)) + '</strong>' + (r.lab ? '<span class="lr-lab">' + esc(r.lab) + '</span>' : '') + (r.ds === 'name' ? '<span class="lab-when">date from the file name, please check</span>' : '') + '</div>' +
+          (what ? '<div class="lr-what">' + esc(what) + '</div>' : '') + (r.h && !r.n ? '<div class="lr-what">Sections: ' + esc(r.h) + '</div>' : '') +
+          '<div class="lr-inc">' + esc(inc) + '</div></div>' +
+          '<div class="lr-act">' + (haveFile[r.id] ? '<button type="button" class="lr-btn lr-primary" data-view="' + esc(r.id) + '">View file</button><button type="button" class="lr-btn" data-read="' + esc(r.id) + '">' + (r.n ? 'Read again' : 'Read values') + '</button>' : '<span class="lab-when">no file kept</span>') +
+          (r.a ? '<button type="button" class="lr-btn" data-rr="' + esc(r.id) + '">Reading report</button>' : '') + '<button type="button" class="lr-btn lr-del" data-del="' + esc(r.id) + '">Remove</button></div></li>';
+      };
+      var list = function (rs, grouped) {
+        var last = null;
+        return '<ul class="lab-reports lr-' + (mode === 'cards' ? 'cards' : 'rows') + '">' + rs.map(function (r) {
+          var head = '', mk = (r.date || '').slice(0, 7);
+          if (grouped && mk !== last) { last = mk; head = '<li class="lab-month" role="presentation">' + esc(monthLabel(mk)) + '</li>'; }
+          return head + row(r);
+        }).join('') + '</ul>';
+      };
+      var out;
+      if (!shown.length) out = '<ul class="lab-reports"><li><span class="lab-when">No report matches these filters.</span></li></ul>';
+      else if (mode === 'cards') out = list(shown, false);
+      else if (mode === 'months') out = list(shown, true);
+      else {
+        var years = {}; shown.forEach(function (r) { var y = (r.date || '').slice(0, 4) || 'Undated'; (years[y] = years[y] || []).push(r); });
+        var ys = Object.keys(years).sort().reverse();
+        out = ys.map(function (y, i) { return '<details class="lr-year"' + (i === 0 || vfActive() ? ' open' : '') + '><summary><span>' + esc(y) + '</span><i>' + years[y].length + '</i></summary>' + list(years[y], true) + '</details>'; }).join('');
+      }
+      host.innerHTML = out + '<p class="lab-fine">Reports added on another device appear here when you open the .kylt file.</p>';
+      var again = function () { paintFileBar(); };
       host.querySelectorAll('[data-pick]').forEach(function (c) { c.addEventListener('change', function () { picked[c.getAttribute('data-pick')] = c.checked; again(); }); });
       host.querySelectorAll('[data-read]').forEach(function (b) { b.addEventListener('click', function () {
         var id = b.getAttribute('data-read'), rp = labs().reports.filter(function (x) { return x.id === id; })[0];
@@ -358,33 +451,26 @@
       host.querySelectorAll('[data-rr]').forEach(function (b) { b.addEventListener('click', function () {
         var rp = labs().reports.filter(function (x) { return x.id === b.getAttribute('data-rr'); })[0]; if (rp && rp.a) openReadingReport(rp.a, renderList);
       }); });
-      host.querySelectorAll('[data-view]').forEach(function (b) { b.addEventListener('click', function () {
-        LabBinder.get(b.getAttribute('data-view')).then(function (rec) { if (!rec) return; var u = URL.createObjectURL(new Blob([rec.bytes], { type: rec.type })); var w = window.open(u, '_blank'); if (!w) location.href = u; setTimeout(function () { URL.revokeObjectURL(u); }, 60000); });
-      }); });
+      host.querySelectorAll('[data-view]').forEach(function (b) { b.addEventListener('click', function () { openViewer(b.getAttribute('data-view')); }); });
       host.querySelectorAll('[data-del]').forEach(function (b) { b.addEventListener('click', function () {
         if (!confirm('Remove this report, its values and the kept file from this browser?')) return;
         var id = b.getAttribute('data-del'), L2 = labs();
         L2.reports = L2.reports.filter(function (r) { return r.id !== id; }); L2.results = L2.results.filter(function (r) { return r.r !== id; });
         LabBinder.del(id).then(function () { persist(); renderList(); });
       }); });
-      var chosen = function () { return shown.filter(function (r) { return picked[r.id]; }); };
-      var bm = function (t) { var m = document.getElementById('lab-bmsg'); if (m) m.textContent = t; };
-      var out = function (withData) { saveBundle(chosen(), withData, bm); };
-      document.getElementById('lab-kylt-save').addEventListener('click', function () { out(true); });
-      document.getElementById('lab-zip-save').addEventListener('click', function () { out(false); });
     });
   }
 
   /* Reset data (application scope, in the footer on every screen): erase everything this app keeps in this browser */
   function resetData() {
-    var L = labs(), n = L.reports.length, saved = savedSig && savedSig === sigAll();
+    var L = labs(), n = L.reports.length, saved = (savedSig || fileInfo().sig) && (savedSig || fileInfo().sig) === sigAll();
     var t = 'Reset data: erase everything this app keeps in this browser?\n\n' +
       '\u2022 ' + n + ' report' + (n === 1 ? '' : 's') + ' and their files\n\u2022 every saved value and reading report\n\n' +
       (n === 0 ? 'No reports are stored right now.' : saved ? 'You saved all of them to a .kylt file in this visit, so you can open it again later.' : 'You have NOT saved all of them to a .kylt file in this visit. Press Cancel, save a .kylt file first, then come back to reset.') +
       '\n\nYour .kylt files on your computer are not touched. This cannot be undone.';
     if (!window.confirm(t)) return;
     LabBinder.eraseAll().then(function () {
-      state.labs = { reports: [], results: [] }; tab = 'reports'; view = 'home'; vflt = { dates: [], status: '', panel: '', q: '', pin: false }; picked = {}; haveFile = {}; savedSig = ''; staged = []; cur = null;
+      state.labs = { reports: [], results: [] }; tab = 'reports'; view = 'home'; vflt = { dates: [], status: '', panel: '', q: '', pin: false }; picked = {}; haveFile = {}; savedSig = ''; selMode = false; staged = []; cur = null;
       renderList(); msg('Everything this app kept in this browser was erased.');
     });
   }
@@ -396,7 +482,7 @@
       var ds = sel.map(function (r) { return r.date || ''; }).filter(Boolean).sort();
       var nm = (withData ? 'lab-binder-' : 'lab-files-') + (ds.length ? ds[0] + (ds.length > 1 && ds[ds.length - 1] !== ds[0] ? '_to_' + ds[ds.length - 1] : '') : 'undated') + (withData ? '.kylt' : '.zip');
       var u = URL.createObjectURL(z.blob), a = document.createElement('a'); a.href = u; a.download = nm; document.body.appendChild(a); a.click(); a.remove(); setTimeout(function () { URL.revokeObjectURL(u); }, 4000);
-      if (withData && sel.length === labs().reports.length) savedSig = sigAll();
+      if (withData && sel.length === labs().reports.length) { savedSig = sigAll(); var fi = fileInfo(); fi.sig = savedSig; fi.savedAt = Date.now(); fi.savedAs = nm; persist(); paintFileBar(); }
       bm('Saved ' + nm + ' with ' + z.count + ' file' + (z.count === 1 ? '' : 's') + (z.missing ? '. ' + z.missing + ' report' + (z.missing === 1 ? ' has' : 's have') + ' no file kept on this device, so only its values are in the list.' : '.'));
     }).catch(function () { bm('Could not build the file. Try fewer reports.'); });
   }
@@ -487,7 +573,7 @@
         var id = uid(); L.reports.push({ id: id, date: s.date, lab: s.lab, n: 0, t: '', pg: s.pg || 0, h: String(s.heads || '').slice(0, 200), ds: s.src || 'typed' });
         return LabBinder.put(id, { name: s.name, type: s.file.type || 'application/pdf', bytes: bytes });
       });
-    })).then(function () { persist(); renderList(); (function (t) { var m = document.getElementById('lab-keep-msg'); if (m) m.textContent = t; })('Added ' + items.length + ' report' + (items.length === 1 ? '' : 's') + ' to your binder. Save it as a .kylt file below to keep a copy, or press Read values on a report to list its results.'); });
+    })).then(function () { persist(); renderList(); (function (t) { var m = document.getElementById('lab-keep-msg'); if (m) m.textContent = t; })('Added ' + items.length + ' report' + (items.length === 1 ? '' : 's') + '. Save a .kylt file to keep a copy, or press Read values on a report to list its results.'); });
   }
 
   function onKylt(e) {
@@ -497,10 +583,12 @@
       var add = (k.labs.reports || []).filter(function (r) { return r && r.id && !have[r.id]; }), ids = {}; add.forEach(function (r) { ids[r.id] = 1; });
       var res = (k.labs.results || []).filter(function (x) { return ids[x.r]; });
       if (L.results.length + res.length > MAX_RESULTS) { msg('That bundle has more values than can be kept in one list.'); return; }
+      var had0 = !L.reports.length;
       add.forEach(function (r) { L.reports.push({ id: String(r.id).slice(0, 30), date: String(r.date || '').slice(0, 10), lab: String(r.lab || '').slice(0, 60), n: +r.n || 0, t: String(r.t || '').slice(0, 120), pg: Math.min(+r.pg || 0, 999), h: String(r.h || '').slice(0, 200), ds: /^(text|name|typed)$/.test(r.ds) ? r.ds : '' }); });
       (Array.isArray(k.labs.pins) ? k.labs.pins : []).slice(0, 200).forEach(function (q) { q = String(q).slice(0, 80); if (q && pinsOf().indexOf(q) < 0) pinsOf().push(q); });
       res.forEach(function (x) { L.results.push({ r: x.r, p: String(x.p || '').slice(0, 40), m: String(x.m || '').slice(0, 60), k: String(x.k || '').slice(0, 40), n: String(x.n || '').slice(0, 80), v: String(x.v || '').slice(0, 30), u: String(x.u || '').slice(0, 30), f: String(x.f || '').slice(0, 120), s: String(x.s || '').slice(0, 12), b: String(x.b || '').slice(0, 40), d: String(x.d || '').slice(0, 10) }); });
       return Promise.all(Object.keys(k.files).filter(function (id) { return ids[id]; }).map(function (id) { return LabBinder.put(id, k.files[id]); })).then(function () {
+        var fi = fileInfo(); fi.name = String(f.name || 'file.kylt').slice(0, 80); fi.openedAt = Date.now(); if (had0) fi.sig = sigAll();
         persist(); renderList();
         msg('Added ' + add.length + ' report' + (add.length === 1 ? '' : 's') + ' from the bundle' + (add.length < (k.labs.reports || []).length ? ' (the rest were already here)' : '') + '. They are kept in this browser; save a .kylt copy to back them up.');
       });
