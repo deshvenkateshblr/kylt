@@ -2,13 +2,13 @@
    Stand-alone: needs only data.labs.js, pdf.js, fflate, labs-binder.js, labs-parse.js. The file is read in this browser and is never
    uploaded. The confirmed values and the original files are kept in this browser (IndexedDB) and travel in a .kylt bundle. */
 (function () {
-  var TOOL_VERSION = '0.17.1';
+  var TOOL_VERSION = '0.17.2';
   var state = { labs: { reports: [], results: [] } };
   var main = document.getElementById('main-content');
   var sex = null; // never set: ranges come only from the report itself
   function rsex() { return (cur && cur.meta && cur.meta.sex) || null; }
   function esc(s) { return String(s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
-  var STATUS = { normal: 'In range', borderline: 'Borderline', low: 'Low', high: 'High', abnormal: 'Flagged', '': 'No mark' };
+  var STATUS = { normal: 'In range', borderline: 'Borderline', low: 'Low', high: 'High', abnormal: 'Highlighted', '': 'Not highlighted' };
   var MAX_RESULTS = 1400;
   var cur = null;   // report being reviewed: { rows, meta, pdf, page, scale, kind, imgUrl }
 
@@ -142,11 +142,11 @@
     var opt = function (v, t) { return '<option value="' + v + '"' + (vflt.status === v ? ' selected' : '') + '>' + t + '</option>'; };
     return '<div class="note-block lab-vfilter" id="lab-vfilter"><span class="k">Show</span><div class="lab-vf-row">' +
       ((dates.length > 5 ? '<details class="lab-vf-dates lab-vf-many"' + (vflt.dates.length ? ' open' : '') + '><summary>Report date <b>' + (vflt.dates.length ? vflt.dates.length + ' chosen' : 'all ' + dates.length) + '</b></summary><div class="lab-vf-grid">' + dates.map(function (d) { return '<label class="lab-vf-d"><input type="checkbox" data-vd="' + esc(d) + '"' + (vflt.dates.indexOf(d) >= 0 ? ' checked' : '') + '> ' + esc(fmtDate(d)) + '</label>'; }).join('') + '</div></details>' : '<fieldset class="lab-vf-dates"><legend>Report date</legend>' + dates.map(function (d) { return '<label class="lab-vf-d"><input type="checkbox" data-vd="' + esc(d) + '"' + (vflt.dates.indexOf(d) >= 0 ? ' checked' : '') + '> ' + esc(fmtDate(d)) + '</label>'; }).join('') + '</fieldset>')) +
-      '<label>Report marks <select id="vf-status">' + opt('', 'Any') + opt('marked', 'Marked (High, Low, Flagged)') + opt('high', 'High') + opt('low', 'Low') + opt('abnormal', 'Flagged') + opt('normal', 'In range') + opt('none', 'No mark') + '</select></label>' +
+      '<label>On the report <select id="vf-status">' + opt('', 'Any') + opt('marked', 'Highlighted (High, Low or other)') + opt('high', 'High') + opt('low', 'Low') + opt('abnormal', 'Highlighted, no direction') + opt('normal', 'In range') + opt('none', 'Not highlighted') + '</select></label>' +
       '<label>Test <select id="vf-panel"><option value="">All tests</option>' + Object.keys(panels).sort().map(function (p) { return '<option' + (vflt.panel === p ? ' selected' : '') + '>' + esc(p) + '</option>'; }).join('') + '</select></label>' +
       '<label>Test or lab <input type="search" id="vf-q" value="' + esc(vflt.q) + '" placeholder="e.g. CA-125, lipid" maxlength="40"></label>' +
       '<label class="lab-vf-chk"><input type="checkbox" id="vf-pin"' + (vflt.pin ? ' checked' : '') + '> Pinned only</label>' +
-      '</div><p class="lab-fine" id="vf-count">' + (vfActive() ? 'Showing ' + shownTests + ' of ' + totalTests + ' tests. <a href="#" id="vf-clear">Clear filters</a>' : totalTests + ' tests. Filters use only what the report prints: its dates, its panels and its own marks.') + '</p></div>';
+      '</div><p class="lab-fine" id="vf-count">' + (vfActive() ? 'Showing ' + shownTests + ' of ' + totalTests + ' tests. <a href="#" id="vf-clear">Clear filters</a>' : totalTests + ' tests. Filters use only what the report prints: its dates, its panels and the way it highlights values.') + '</p></div>';
   }
   function landingHtml(have) {
     var t = document.getElementById('lab-landing'); if (!t) return '';
@@ -211,22 +211,22 @@
   }
   function markedItem(it) {
     return '<li class="lab-mk"><div class="lab-mk-t"><strong>' + esc(it.name) + '</strong> ' + badge(it.s) + '<div class="lab-mk-v"><b>' + esc(it.v) + '</b> <i>' + esc(it.u) + '</i></div></div>' +
-      '<div class="lab-mk-r">' + (it.f ? 'Range on the report: ' + esc(it.f) : 'No range printed') + '</div><div class="lab-mk-b">' + rangeBar(it) + '</div></li>';
+      '<div class="lab-mk-r">' + (it.f ? 'The report&rsquo;s range: ' + esc(it.f) : 'No range printed') + '</div><div class="lab-mk-b">' + rangeBar(it) + '</div></li>';
   }
   /* the bridge to KYH: the latest report per KYH test, with when it was done and the report's own marks */
   function latestBlock(L, res) {
     if (!window.LabBridge || !window.DIAG) return '';
     var B = LabBridge.latest({ reports: L.reports.filter(matches), results: res }, { noReports: !!(vflt.panel || vflt.pin || vflt.status) }), out = '';
     if (!B.rows.length && !B.other.length) return '';
-    out += '<p class="lab-fine lab-legend"><strong>High</strong> and <strong>Low</strong>: the report printed an H, an L or an arrow. <strong>Flagged</strong>: the report printed another mark (such as #, *, A, Abnormal or Critical) that does not say which way. <strong>In range</strong>: the report printed an in-range mark. Bars show the range the report printed and where the value sits; nothing is worked out.</p><div class="lab-lcs">';
+    out += '<p class="lab-fine lab-legend"><strong>High</strong> and <strong>Low</strong>: the report showed an H, an L or an arrow. <strong>Highlighted</strong>: the report put another symbol next to the value (such as #, * or &ldquo;Abnormal&rdquo;) without saying which way. <strong>In range</strong>: the report said so itself. This page never decides what a result means; the bars only show where each value sits within the range printed on your report.</p><div class="lab-lcs">';
     B.rows.forEach(function (r) {
       out += '<article class="lab-lc" data-test="' + esc(r.test) + '"><header class="lab-lc-h"><h3>' + esc(r.test) + '</h3><div class="lab-lc-w"><b>' + esc(fmtDate(r.date)) + '</b><span>' + esc(r.age.label) + (r.age.ago ? ' &middot; ' + esc(r.age.ago) : '') + '</span></div></header>' +
         '<div class="lab-lc-sub">' + (r.panels.length ? 'On the report as: ' + esc(r.panels.join(', ')) + ' &middot; ' : '') + (r.kind === 'report' ? 'written report' : r.n + (r.n === 1 ? ' value' : ' values') + ' read' + (r.lab ? ' (' + esc(r.lab) + ')' : '') + (r.dups ? ' &middot; ' + r.dups + ' repeat' + (r.dups === 1 ? '' : 's') + ' of the same test on this date shown once' : '')) + '</div>';
-      if (r.kind === 'report') out += '<p class="lab-lc-none">A written report is on file (' + esc(r.topics.join(', ')) + '). No values were read from it, so there are no marks to show.</p>';
+      if (r.kind === 'report') out += '<p class="lab-lc-none">A written report is on file (' + esc(r.topics.join(', ')) + '). No values were read from it, so there is nothing highlighted to show.</p>';
       else {
-        out += r.marked.length ? '<ul class="lab-mks">' + r.marked.map(markedItem).join('') + '</ul>' : '<p class="lab-lc-none">The report marks none of these values High, Low or Flagged.</p>';
-        if (r.rest.length) out += '<details class="lab-lc-rest"' + (r.rest.length <= 12 ? ' open' : '') + '><summary>' + r.rest.length + ' other value' + (r.rest.length === 1 ? '' : 's') + ' the report did not mark High, Low or Flagged</summary><ul class="lab-rest">' +
-          r.rest.map(function (it) { return '<li><span class="lab-rest-n">' + esc(it.name) + '</span> <b>' + esc(it.v) + '</b> <i>' + esc(it.u) + '</i><span class="lab-rest-f">' + (it.f ? 'range on the report ' + esc(it.f) : 'no range printed') + (it.s === 'normal' ? ' &middot; marked In range' : '') + '</span>' + rangeBar(it) + '</li>'; }).join('') + '</ul></details>';
+        out += r.marked.length ? '<ul class="lab-mks">' + r.marked.map(markedItem).join('') + '</ul>' : '<p class="lab-lc-none">Nothing is highlighted on this report.</p>';
+        if (r.rest.length) out += '<details class="lab-lc-rest"' + (r.rest.length <= 12 ? ' open' : '') + '><summary>' + r.rest.length + ' other result' + (r.rest.length === 1 ? '' : 's') + ' &middot; not highlighted on the report</summary><ul class="lab-rest">' +
+          r.rest.map(function (it) { return '<li><span class="lab-rest-n">' + esc(it.name) + '</span> <b>' + esc(it.v) + '</b> <i>' + esc(it.u) + '</i><span class="lab-rest-f">' + (it.f ? 'the report&rsquo;s range ' + esc(it.f) : 'no range printed') + (it.s === 'normal' ? ' &middot; in range' : '') + '</span>' + rangeBar(it) + '</li>'; }).join('') + '</ul></details>';
       }
       out += '</article>';
     });
@@ -283,7 +283,7 @@
       }
       if (flagged.length) {
         html += '<div class="note-block lab-flagged" id="lab-flagged"><span class="k">Marked on the report</span>' + sumTable(flagged) +
-          '<p class="lab-fine">These are the latest values the report itself marks. They are not a diagnosis.</p></div>';
+          '<p class="lab-fine">These are the latest results the report itself highlights. They are not a diagnosis.</p></div>';
       }
       if (moved.length) {
         html += '<details class="note-block lab-unmarked" id="lab-moved"><summary>' + moved.length + ' test' + (moved.length === 1 ? ' has' : 's have') + ' a different number from the earlier date</summary>' +
@@ -291,7 +291,7 @@
       }
       if (unmarked.length) {
         html += '<details class="note-block lab-unmarked" id="lab-unmarked"><summary>' + unmarked.length + ' latest value' + (unmarked.length === 1 ? ' has' : 's have') + ' no mark on the report, so ' + (unmarked.length === 1 ? 'it is' : 'they are') + ' not listed above</summary>' +
-          '<p class="lab-fine">The list above only shows values the report itself marks (High, Low, flagged). These carry no mark. They are shown here as printed, with the range on the report, so you can look at them yourself.</p>' + sumTable(unmarked) + '</details>';
+          '<p class="lab-fine">The list above shows only the results the report highlighted (High, Low or another symbol). These were not highlighted. They are shown as printed, with the range from your report, so you can look at them yourself.</p>' + sumTable(unmarked) + '</details>';
       }
       Object.keys(groups).sort().forEach(function (g) {
         html += '<h2 class="lab-group">' + esc(g) + '</h2><div class="lab-cards">';
@@ -425,7 +425,7 @@
     LabBinder.del(id).then(function () { persist(); view = 'reports'; renderList(); window.scrollTo(0, 0); });
   }
   function restItem(it) {
-    return '<li><span class="lab-rest-n">' + esc(it.name) + '</span> <b>' + esc(it.v) + '</b> <i>' + esc(it.u) + '</i><span class="lab-rest-f">' + (it.f ? 'range on the report ' + esc(it.f) : 'no range printed') + (it.s === 'normal' ? ' &middot; marked In range' : '') + '</span>' + rangeBar(it) + '</li>';
+    return '<li><span class="lab-rest-n">' + esc(it.name) + '</span> <b>' + esc(it.v) + '</b> <i>' + esc(it.u) + '</i><span class="lab-rest-f">' + (it.f ? 'the report&rsquo;s range ' + esc(it.f) : 'no range printed') + (it.s === 'normal' ? ' &middot; in range' : '') + '</span>' + rangeBar(it) + '</li>';
   }
 
   /* one report, as a page of its own: its values first, the original file one tap away */
@@ -441,9 +441,9 @@
       var panels = {}, order = []; rest.forEach(function (x) { if (!panels[x.p]) { panels[x.p] = []; order.push(x.p); } panels[x.p].push(x); });
       var vals;
       if (!rows.length) vals = '<p class="lab-lc-none">' + (r.t ? 'This is a written report: ' + esc(r.t) + '. No values were read from it.' : 'No values have been read from this report yet.') + '</p>' + (hasFile && !r.t ? '<p><button type="button" class="lp-btn lp-btn-sm" id="lw-r-read">Read the values now</button></p>' : '');
-      else vals = '<h3 class="lw-sec-h">Marked by the report</h3>' + (marked.length ? '<ul class="lab-mks">' + marked.map(markedItem).join('') + '</ul>' : '<p class="lab-lc-none">The report marks none of these values High, Low or Flagged.</p>') +
-        (rest.length ? '<h3 class="lw-sec-h">Other values</h3>' + order.map(function (pn) { return '<details class="lab-lc-rest lw-panel" open><summary>' + esc(pn) + '</summary><ul class="lab-rest">' + panels[pn].map(restItem).join('') + '</ul></details>'; }).join('') : '') +
-        '<p class="lab-fine lab-legend"><strong>High</strong> and <strong>Low</strong>: the report printed an H, an L or an arrow. <strong>Flagged</strong>: another mark that does not say which way. <strong>In range</strong>: the report printed an in-range mark. Bars show where the value sits against the range the report printed.</p>';
+      else vals = '<h3 class="lw-sec-h">Highlighted on the report</h3>' + (marked.length ? '<ul class="lab-mks">' + marked.map(markedItem).join('') + '</ul>' : '<p class="lab-lc-none">Nothing is highlighted on this report.</p>') +
+        (rest.length ? '<h3 class="lw-sec-h">Everything else</h3>' + order.map(function (pn) { return '<details class="lab-lc-rest lw-panel" open><summary>' + esc(pn) + '</summary><ul class="lab-rest">' + panels[pn].map(restItem).join('') + '</ul></details>'; }).join('') : '') +
+        '<p class="lab-fine lab-legend"><strong>High</strong> and <strong>Low</strong>: the report showed an H, an L or an arrow. <strong>Highlighted</strong>: the report put another symbol next to the value (such as #, * or &ldquo;Abnormal&rdquo;) without saying which way. <strong>In range</strong>: the report said so itself. This page never decides what a result means; the bars only show where each value sits within the range printed on your report.</p>';
       main.innerHTML = '<div class="lab-hero lw-rep"><p class="lp-eyebrow">Report</p><h2 class="lw-h1">' + esc(fmtDate(r.date)) + '</h2>' +
         '<p class="lw-sub">' + (r.lab ? esc(r.lab) : 'Lab not named') + (r.pg ? ' &middot; ' + r.pg + ' page' + (r.pg === 1 ? '' : 's') : '') + (r.ds === 'name' ? ' &middot; date taken from the file name, please check' : '') + '</p>' +
         '<div class="lw-rep-act">' + (hasFile && !r.t ? '<button type="button" class="lp-btn lp-btn-2 lp-btn-sm" id="lw-r-again">Read again</button>' : '') + (r.a ? '<button type="button" class="lp-btn lp-btn-2 lp-btn-sm" id="lw-r-rr">Reading report</button>' : '') + '<button type="button" class="lw-link lr-del" id="lw-r-del">Remove this report</button></div></div>' +
@@ -886,7 +886,7 @@
     if (!String(r.name).trim()) out.push('No test name.');
     else if (!a) out.push('Not a test we know. Check the spelling; you can keep it as printed.');
     if (!String(r.value).trim()) out.push('No result.');
-    if (r.doubt && String(r.value) === String(r.doubt)) { var v = String(r.doubt).replace(/\s*[#*]+\s*$/, ''), cs = []; for (var k = 1; k < v.length; k++) cs.push(v.slice(0, k) + '.' + v.slice(k)); out.push('The picture reads “' + v + '” but the printed range is ' + (r.ref || 'shown') + ', so a decimal point may have been lost in reading (' + cs.join(', ') + '?). Check the page and correct the value. The status shown is only what the report itself marks.'); }
+    if (r.doubt && String(r.value) === String(r.doubt)) { var v = String(r.doubt).replace(/\s*[#*]+\s*$/, ''), cs = []; for (var k = 1; k < v.length; k++) cs.push(v.slice(0, k) + '.' + v.slice(k)); out.push('The picture reads “' + v + '” but the printed range is ' + (r.ref || 'shown') + ', so a decimal point may have been lost in reading (' + cs.join(', ') + '?). Check the page and correct the value. The status shown is only what the report itself shows.'); }
     if (a && a.unit && r.unit && normUnit(r.unit) !== normUnit(a.unit)) out.push('The unit differs from the usual one (' + a.unit + ').');
     if (!String(r.ref).trim()) out.push('No printed range, so no status is given.');
     return out;

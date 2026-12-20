@@ -10,7 +10,7 @@
   /* upper limit in days -> label. Plain date arithmetic. */
   var BUCKETS = [[7, 'this week'], [31, 'within a month'], [92, 'within 3 months'], [183, 'within 6 months'], [366, 'within a year'], [731, 'within 2 years']];
   var ORDER = ['high', 'low', 'abnormal', 'normal'];
-  var WORD = { high: 'High', low: 'Low', abnormal: 'Flagged', normal: 'In range', none: 'No mark' };
+  var WORD = { high: 'High', low: 'Low', abnormal: 'Highlighted', normal: 'In range', none: 'Not highlighted' };
 
   function todayIso() { var d = new Date(); return d.getFullYear() + '-' + ('0' + (d.getMonth() + 1)).slice(-2) + '-' + ('0' + d.getDate()).slice(-2); }
   function utc(iso) { var m = /^(\d{4})-(\d{2})-(\d{2})/.exec(iso || ''); return m ? Date.UTC(+m[1], +m[2] - 1, +m[3]) : NaN; }
@@ -47,8 +47,8 @@
       var names = l.slice(0, 3).map(function (m) { return m.name; }).join(', ');
       parts.push(l.length + ' ' + WORD[s] + ' (' + names + (l.length > 3 ? ' +' + (l.length - 3) + ' more' : '') + ')');
     });
-    bits.push(parts.length ? 'The report marks: ' + parts.join('; ') + '.' : 'The report marks none of them.');
-    if (row.marks.none && parts.length) bits.push(row.marks.none + ' with no mark.');
+    bits.push(parts.length ? 'The report highlights: ' + parts.join('; ') + '.' : 'The report highlights none of them.');
+    if (row.marks.none && parts.length) bits.push(row.marks.none + ' not highlighted.');
     return bits.join(' ');
   }
   /* state = { reports: [...], results: [...] } as stored; opts = { today, diag, analytes, topics } */
