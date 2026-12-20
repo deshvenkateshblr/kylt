@@ -635,6 +635,7 @@ with sync_playwright() as p:
     answer['ok'] = True; pz.click('footer #lab-reset'); pz.wait_for_timeout(600)
     check('No reports are stored' in msgs[-1], 'Reset data is available on an empty page too, and says so', msgs[-1][:120])
     check(pz.locator('.lp-journey li').count() == 4 and pz.locator('.lp-card').count() == 3 and 'never guess' in pz.inner_text('.lp-promise') and pz.locator('details.lab-guide-fold').count() == 0 and pz.locator('#lab-keep').count() == 1, 'a first-time visitor sees the welcome page: four steps, three reasons, the promise, and the actions below')
+    check(pz.locator('a[href="#lp-data"]').count() == 1 and pz.locator('#lp-data').count() == 1 and 'never sent anywhere' in pz.inner_text('#lp-data') and pz.locator('.lb-logo').get_attribute('src').startswith('assets/kylt-logo.png') and pz.evaluate("() => document.querySelector('.lb-logo').naturalWidth") > 0 and pz.evaluate("() => document.querySelector('link[rel=icon]').getAttribute('href')") == 'assets/favicon.png', 'the welcome page has a privacy button and section, and the KYLT logo and icon load')
 
     cr.close()
 

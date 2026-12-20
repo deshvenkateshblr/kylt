@@ -2,7 +2,7 @@
    Stand-alone: needs only data.labs.js, pdf.js, fflate, labs-binder.js, labs-parse.js. The file is read in this browser and is never
    uploaded. The confirmed values and the original files are kept in this browser (IndexedDB) and travel in a .kylt bundle. */
 (function () {
-  var TOOL_VERSION = '0.14.0';
+  var TOOL_VERSION = '0.14.1';
   var state = { labs: { reports: [], results: [] } };
   var main = document.getElementById('main-content');
   var sex = null; // never set: ranges come only from the report itself
@@ -288,7 +288,7 @@
     document.getElementById('lab-file').addEventListener('change', onFile);
     document.getElementById('lab-keep-file').addEventListener('change', onKeepFiles); paintKeep();
     document.getElementById('lab-open-kylt').addEventListener('click', function () { document.getElementById('lab-kylt-file').click(); });
-    var lpo = document.getElementById('lp-open'); if (lpo) lpo.addEventListener('click', function () { document.getElementById('lab-kylt-file').click(); });
+    Array.prototype.forEach.call(document.querySelectorAll('.lp-openk'), function (lpo) { lpo.addEventListener('click', function () { document.getElementById('lab-kylt-file').click(); }); });
     document.getElementById('lab-kylt-file').addEventListener('change', onKylt);
     if (document.getElementById('lab-binder')) paintBinder();
     document.getElementById('lab-manual').addEventListener('click', function () { openReview({ rows: [], meta: { date: '', lab: '' }, kind: 'none' }); });

@@ -7,10 +7,12 @@
 <meta name="robots" content="noindex, follow">
 <meta name="theme-color" content="#1b7164">
 <title>My lab reports</title>
-<link rel="stylesheet" href="labs.css?v=0.14.0">
+<link rel="icon" type="image/png" href="assets/favicon.png">
+<link rel="apple-touch-icon" href="assets/apple-touch-icon.png">
+<link rel="stylesheet" href="labs.css?v=0.14.1">
 </head>
 <body>
-<header class="lb-head"><div class="lb-head-in"><h1 class="lb-title">My lab reports</h1><span class="lb-sub">Private &middot; read in your browser &middot; nothing is uploaded</span></div></header>
+<header class="lb-head"><div class="lb-head-in"><h1 class="lb-title"><img class="lb-logo" src="assets/kylt-logo.png?v=0.14.1" width="480" height="129" alt="KYLT, my lab reports"></h1><span class="lb-sub">Private &middot; read in your browser &middot; nothing is uploaded</span></div></header>
 <main id="main-content"><div class="empty-state">Loading&hellip;</div></main>
 <template id="lab-landing">
 <section class="lp-hero">
@@ -20,7 +22,8 @@
 <p class="lp-lede">Add a PDF or a few photos. Check the numbers. Then watch how they move, report after report.</p>
 <div class="lp-cta">
 <label class="lp-btn" for="lab-file">Read my first report &rarr;</label>
-<button type="button" class="lp-btn lp-btn-2" id="lp-open">I have a .kylt file</button>
+<button type="button" class="lp-btn lp-btn-2 lp-openk" id="lp-open">I have a .kylt file</button>
+<a class="lp-btn lp-btn-3" href="#lp-data">How your data stays private</a>
 </div>
 <p class="lp-micro"><span>No sign-up</span><span>Nothing uploaded</span><span>Free</span></p>
 </div>
@@ -61,6 +64,27 @@
 <div><p class="lp-eyebrow lp-eb-light">Our promise</p><h2 class="lp-h2 lp-h2-light">We never guess what a number means.</h2><p>A value shows as High or Low only when your report marked it. Ranges are the ones printed on your report. General information, not medical advice.</p></div>
 </section>
 
+<section class="lp-sec" id="lp-data" aria-labelledby="lp-data-h">
+<p class="lp-eyebrow">Your data</p>
+<h2 class="lp-h2" id="lp-data-h">Your reports stay on your device. Always.</h2>
+<div class="lp-data">
+<div class="lp-panel">
+<h3>Private by design</h3>
+<ul>
+<li><span>Reports are read <b>in this browser</b>. The reading tools are part of the page, so your files are never sent anywhere.</span></li>
+<li><span>No account and no cookies. The page asks the server for one thing only: its own version number.</span></li>
+<li><span>Your reports are kept in this browser until you tap <b>Reset data</b>. Save a <b>.kylt</b> file to carry them to another device.</span></li>
+<li><span>A .kylt file holds your lab values, so keep it private. Nobody else has a copy, so we cannot recover it for you.</span></li>
+</ul>
+</div>
+<div class="lp-panel lp-filecard" aria-label="Your file">
+<svg viewBox="0 0 96 112" width="84" aria-hidden="true"><path d="M10 6h50l26 26v70a6 6 0 0 1-6 6H10a6 6 0 0 1-6-6V12a6 6 0 0 1 6-6z" fill="#fff" stroke="#182620" stroke-width="3"/><path d="M60 6v26h26" fill="#e3f0ec" stroke="#182620" stroke-width="3" stroke-linejoin="round"/><text x="45" y="76" font-size="19" font-weight="700" text-anchor="middle" fill="#1f7a6c" font-family="ui-monospace,Menlo,monospace">.kylt</text></svg>
+<p class="lp-filecard-line">One small file. Just your reports.</p>
+<div class="lp-filecard-act"><label class="lp-btn lp-btn-sm" for="lab-file">Read a report</label><button type="button" class="lp-btn lp-btn-2 lp-btn-sm lp-openk">Open a .kylt file</button></div>
+</div>
+</div>
+</section>
+
 <p class="lp-eyebrow lp-start" id="lp-start">Ready when you are</p>
 </template>
 <template id="lab-guide">
@@ -82,14 +106,14 @@
 </section>
 </template>
 <footer class="lb-foot"><span>General information, not medical advice. Ranges are the ones printed on your own report. Your values and files stay in this browser. Save a .kylt copy to keep or move them.</span><span class="lb-ver" id="lab-ver"></span></footer>
-<script src="js/data.labs.js?v=0.14.0"></script>
-<script src="js/data.diagnostics.js?v=0.14.0"></script>
+<script src="js/data.labs.js?v=0.14.1"></script>
+<script src="js/data.diagnostics.js?v=0.14.1"></script>
 <script src="vendor/pdf.min.js?v=3.11.174"></script>
 <script src="vendor/fflate.min.js?v=0.8.2"></script>
-<script src="js/labs-binder.js?v=0.14.0"></script>
-<script src="js/labs-parse.js?v=0.14.0"></script>
-<script src="js/labs-ocr.js?v=0.14.0"></script>
-<script src="js/labs-bridge.js?v=0.14.0"></script>
-<script src="js/labs.js?v=0.14.0"></script>
+<script src="js/labs-binder.js?v=0.14.1"></script>
+<script src="js/labs-parse.js?v=0.14.1"></script>
+<script src="js/labs-ocr.js?v=0.14.1"></script>
+<script src="js/labs-bridge.js?v=0.14.1"></script>
+<script src="js/labs.js?v=0.14.1"></script>
 </body>
 </html>

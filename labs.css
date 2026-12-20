@@ -445,3 +445,22 @@ input, select, textarea, button { font-family: inherit; }
   .lp-cards { grid-template-columns: minmax(0, 1fr); }
   .lp-btn { flex: 1 1 100%; }
 }
+
+/* logo, privacy section */
+html { scroll-behavior: smooth; }
+@media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
+.lb-title { font-style: normal; line-height: 0; }
+.lb-logo { height: 34px; width: auto; display: block; }
+.lp-btn-3 { background: transparent; color: var(--teal-deep); border-color: transparent; text-decoration: underline; text-underline-offset: 4px; padding-inline: 14px; text-decoration-thickness: 1px; }
+.lp-btn-3:hover { background: var(--teal-soft); border-color: transparent; color: var(--ink); box-shadow: none; }
+.lp-btn-sm { padding: 12px 20px; font-size: 11.5px; }
+.lp-data { display: grid; grid-template-columns: 1.4fr 1fr; gap: 18px; align-items: stretch; }
+.lp-panel { background: #fff; border: 1px solid var(--ink); padding: 28px; min-width: 0; }
+.lp-panel h3 { font: 400 22px var(--serif); margin: 0 0 14px; }
+.lp-panel ul { margin: 0; padding: 0; list-style: none; display: grid; gap: 10px; font-size: 15px; color: var(--ink-soft); }
+.lp-panel li { display: flex; gap: 12px; }
+.lp-panel li::before { content: "\2713"; color: var(--teal); font-weight: 700; }
+.lp-filecard { display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; gap: 14px; background: var(--teal-soft); }
+.lp-filecard-line { margin: 0; font: 19px var(--serif); }
+.lp-filecard-act { display: flex; flex-wrap: wrap; gap: 10px; justify-content: center; }
+@media (max-width: 760px) { .lp-data { grid-template-columns: minmax(0, 1fr); } .lp-btn-3 { flex: 1 1 100%; } }
