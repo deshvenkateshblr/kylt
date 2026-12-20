@@ -539,3 +539,11 @@ html { scroll-behavior: smooth; }
 .lw-v-body { flex: 1; overflow: auto; padding: 14px 12px 28px; text-align: center; -webkit-overflow-scrolling: touch; }
 .lw-v-page, .lw-v-img { display: block; margin: 0 auto 14px; max-width: 100%; background: #fff; box-shadow: 0 2px 14px -4px rgba(0,0,0,.35); }
 @media (max-width: 760px) { .lw-viewer { padding: 0; } .lw-v-card { border-radius: 0; } }
+
+/* small choice dialog */
+.lw-dlg-wrap { align-items: center; }
+.lw-dlg { background: #fff; width: min(440px, 92vw); border-radius: 12px; padding: 24px; box-shadow: 0 30px 80px -20px rgba(0,0,0,.6); }
+.lw-dlg h2 { font: 400 24px var(--serif); margin: 0 0 8px; }
+.lw-dlg p { margin: 0 0 18px; color: var(--ink-soft); font-size: 15px; }
+.lw-dlg-act { display: flex; flex-wrap: wrap; gap: 10px; justify-content: flex-end; }
+@media (max-width: 480px) { .lw-dlg-act .lp-btn { flex: 1 1 100%; } }

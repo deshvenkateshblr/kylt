@@ -674,6 +674,28 @@ with sync_playwright() as p:
     fb = p4.inner_text('#lab-filebar').lower()
     check('opened' in fb and 'ocrt_q.kylt' in fb and p4.locator('.lw-ok').count() == 1, 'opening a .kylt on a fresh browser says which file and when, and that everything is saved', fb[:160])
     for pgx in (pq, p4): pgx.context.close()
+    # opened a .kylt and changed nothing: it is not "unsaved"
+    pn = newpage(b, accept_downloads=True)
+    load(pn, 'style_a_table.pdf'); pn.click('#lab-save'); pn.wait_for_selector('.lab-reports li'); pn.wait_for_timeout(500)
+    with pn.expect_download() as dn: pn.click('#lab-kylt-save')
+    kp2 = '/tmp/ocrt_n.kylt'; dn.value.save_as(kp2); pn.wait_for_timeout(300)
+    pn.goto(BASE + 'index.html'); pn.wait_for_selector('#lab-kylt-file', state='attached'); pn.click('.lb-title'); pn.click('[data-nav=reports]'); pn.wait_for_selector('#lab-kylt-file', state='attached')
+    pn.set_input_files('#lab-kylt-file', kp2); pn.wait_for_timeout(1200)
+    fb = pn.inner_text('#lab-filebar').lower()
+    check(pn.locator('.lw-ok').count() == 1 and 'opened' in fb and 'ocrt_n.kylt' in fb and 'changes not saved' not in fb, 'opening a .kylt whose reports are already here, with no change, says all saved', fb[:200])
+    check(pn.locator('.lab-reports li:not(.lab-month)').count() == 1, 'opening the same file again adds nothing twice')
+    # the same report read twice (for example once from the PDF, once from a picture of it) is not added twice unless you say so
+    load(pn, 'style_a_table.pdf'); pn.click('#lab-save'); pn.wait_for_selector('.lw-dlg', timeout=8000)
+    check('already have this report' in pn.inner_text('.lw-dlg').lower(), 'saving the same date and values again asks first')
+    pn.click('#lw-d-no'); pn.wait_for_selector('.lab-reports li'); pn.wait_for_timeout(300)
+    check(pn.locator('.lab-reports li:not(.lab-month)').count() == 1 and 'not added' in pn.inner_text('#lab-msg').lower(), 'Do not add it keeps the single copy and says so')
+    load(pn, 'style_a_table.pdf'); pn.click('#lab-save'); pn.wait_for_selector('.lw-dlg'); pn.click('#lw-d-yes'); pn.wait_for_selector('.lab-reports li'); pn.wait_for_timeout(500)
+    check(pn.locator('.lab-reports li:not(.lab-month)').count() == 2, 'Add it anyway does add it')
+    # a different report on the same date is not a duplicate
+    load(pn, 'style_b_flags.pdf')
+    pn.fill('#lab-date', '2026-03-12'); pn.click('#lab-save'); pn.wait_for_timeout(900)
+    check(pn.locator('.lw-dlg').count() == 0, 'a different report on the same date is never flagged as a duplicate')
+    pn.context.close()
     def many(n):
         rs, xs = [], []
         for i in range(n):
