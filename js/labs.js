@@ -2,7 +2,7 @@
    Stand-alone: needs only data.labs.js, pdf.js, fflate, labs-binder.js, labs-parse.js. The file is read in this browser and is never
    uploaded. The confirmed values and the original files are kept in this browser (IndexedDB) and travel in a .kylt bundle. */
 (function () {
-  var TOOL_VERSION = '0.17.2';
+  var TOOL_VERSION = '0.17.3';
   var state = { labs: { reports: [], results: [] } };
   var main = document.getElementById('main-content');
   var sex = null; // never set: ranges come only from the report itself
@@ -225,14 +225,14 @@
       if (r.kind === 'report') out += '<p class="lab-lc-none">A written report is on file (' + esc(r.topics.join(', ')) + '). No values were read from it, so there is nothing highlighted to show.</p>';
       else {
         out += r.marked.length ? '<ul class="lab-mks">' + r.marked.map(markedItem).join('') + '</ul>' : '<p class="lab-lc-none">Nothing is highlighted on this report.</p>';
-        if (r.rest.length) out += '<details class="lab-lc-rest"' + (r.rest.length <= 12 ? ' open' : '') + '><summary>' + r.rest.length + ' other result' + (r.rest.length === 1 ? '' : 's') + ' &middot; not highlighted on the report</summary><ul class="lab-rest">' +
+        if (r.rest.length) out += '<details class="lab-lc-rest"' + (r.rest.length <= 12 ? ' open' : '') + '><summary>Other results &middot; not highlighted on the report</summary><ul class="lab-rest">' +
           r.rest.map(function (it) { return '<li><span class="lab-rest-n">' + esc(it.name) + '</span> <b>' + esc(it.v) + '</b> <i>' + esc(it.u) + '</i><span class="lab-rest-f">' + (it.f ? 'the report&rsquo;s range ' + esc(it.f) : 'no range printed') + (it.s === 'normal' ? ' &middot; in range' : '') + '</span>' + rangeBar(it) + '</li>'; }).join('') + '</ul></details>';
       }
       out += '</article>';
     });
     out += '</div>';
     if (B.other.length) {
-      out += '<details class="lab-lt-more" id="lab-latest-other"><summary>' + B.other.length + ' other value' + (B.other.length === 1 ? '' : 's') + ' with no matching KYH test</summary><ul class="lab-flag-list">' +
+      out += '<details class="lab-lt-more" id="lab-latest-other"><summary>Other results with no matching KYH test</summary><ul class="lab-flag-list">' +
         B.other.map(function (o) { return '<li><strong>' + esc(o.name) + '</strong> ' + esc(o.v) + ' ' + esc(o.u || '') + (o.s ? ' ' + badge(o.s) : '') + ' <span class="lab-when">' + esc(fmtDate(o.date)) + ' &middot; ' + esc(o.age.label) + (o.f ? ' &middot; report range ' + esc(o.f) : '') + '</span></li>'; }).join('') + '</ul></details>';
     }
     if (B.missing.length) {
