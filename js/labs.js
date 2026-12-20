@@ -2,7 +2,7 @@
    Stand-alone: needs only data.labs.js, pdf.js, fflate, labs-binder.js, labs-parse.js. The file is read in this browser and is never
    uploaded. The confirmed values and the original files are kept in this browser (IndexedDB) and travel in a .kylt bundle. */
 (function () {
-  var TOOL_VERSION = '0.14.1';
+  var TOOL_VERSION = '0.14.2';
   var state = { labs: { reports: [], results: [] } };
   var main = document.getElementById('main-content');
   var sex = null; // never set: ranges come only from the report itself
@@ -78,7 +78,7 @@
     return h + '</div>';
   }
   /* filters on the values shown on the first page: dates and panel and name pick which rows count; the status picks which tests show, by their latest value */
-  var tab = 'reports';
+  var tab = 'reports', welcome = false;
   var vflt = { dates: [], status: '', panel: '', q: '', pin: false };
   function vfActive() { return !!(vflt.dates.length || vflt.status || vflt.panel || vflt.q || vflt.pin); }
   function keepRender() {
@@ -116,12 +116,6 @@
       '</div><p class="lab-fine" id="vf-count">' + (vfActive() ? 'Showing ' + shownTests + ' of ' + totalTests + ' tests. <a href="#" id="vf-clear">Clear filters</a>' : totalTests + ' tests. Filters use only what the report prints: its dates, its panels and its own marks.') + '</p></div>';
   }
   function landingHtml() { var t = document.getElementById('lab-landing'); return t ? '<div class="lp">' + t.innerHTML + '</div>' : ''; }
-  /* first-time guide: lives in index.html as a template; open for new users, folded away once there are reports */
-  function guideHtml(have) {
-    var t = document.getElementById('lab-guide'); if (!t) return '';
-    var h = t.innerHTML;
-    return have ? '<details class="lab-guide-fold"><summary>How this works</summary>' + h.replace(/<h2[^>]*>.*?<\/h2>/, '') + '</details>' : h;
-  }
   function tabBar() {
     var T = [['reports', 'Reports'], ['latest', 'Latest by test'], ['values', 'All values']];
     return '<div class="lab-tabs" role="tablist" aria-label="Your reports">' + T.map(function (t) { return '<button type="button" role="tab" class="lab-tab" id="tabbtn-' + t[0] + '" data-tab="' + t[0] + '" aria-selected="' + (tab === t[0]) + '" aria-controls="tab-' + t[0] + '"' + (tab === t[0] ? '' : ' tabindex="-1"') + '>' + t[1] + '</button>'; }).join('') + '</div>';
@@ -200,8 +194,10 @@
       if (list.length > 1 && change(list) && !/^same/.test(change(list))) moved.push({ a: a, r: list[0], list: list, k: k });
     });
     var have = labs().reports.length;
-    var html = (have ? '<div class="lab-hero"><h1>My lab reports</h1>' +
-      '<p class="lede">Keep your lab reports in one file and see your values over time. Everything is handled in this browser and never uploaded.</p></div>' + guideHtml(true) : landingHtml()) +
+    var html = (have && !welcome ? '<div class="lab-hero"><h1>My lab reports</h1>' +
+      '<p class="lede">Keep your lab reports in one file and see your values over time. Everything is handled in this browser and never uploaded.</p>' +
+      '<p class="lab-fine" style="margin:0"><button type="button" class="btn link" id="lab-welcome">Welcome page: how this works and how your data stays private</button></p></div>' :
+      (have ? '<div class="lp-back"><button type="button" class="lp-btn lp-btn-sm" id="lp-back">&larr; Back to my reports (' + have + ')</button></div>' : '') + landingHtml()) +
       '<div class="note-block lab-hstep" id="lab-open"><span class="k"><span class="lab-num">1</span> Open your .kylt file</span>' +
       '<p>' + (have ? 'Opening another .kylt file adds its reports to the ones below.' : 'Saved a .kylt file before? Open it to bring back your reports and values. Starting fresh? Go to step 2.') + '</p>' +
       '<button type="button" class="btn" id="lab-open-kylt">Open .kylt file</button>' +
@@ -217,8 +213,9 @@
       '<div id="lab-keep-list"></div><p id="lab-keep-msg" class="lab-msg" role="status"></p>' +
       '</div>' +
       '<p id="lab-msg" class="lab-msg" role="status"></p>' +
-      (have ? '<h2 class="lab-group lab-step2"><span class="lab-num">3</span> Your reports</h2>' + filterBar(all, nShown, totalTests) + tabBar() : '');
-    if (!all.length && !labs().reports.length) {
+      (have && !welcome ? '<h2 class="lab-group lab-step2"><span class="lab-num">3</span> Your reports</h2>' + filterBar(all, nShown, totalTests) + tabBar() : '');
+    if (welcome && have) {
+    } else if (!all.length && !labs().reports.length) {
       if (have) html += '<p class="lede" style="color:var(--muted);">No lab results saved yet.</p>';
     } else {
       var latestHtml = latestBlock(L, res), vhtml = '';
@@ -288,6 +285,9 @@
     document.getElementById('lab-file').addEventListener('change', onFile);
     document.getElementById('lab-keep-file').addEventListener('change', onKeepFiles); paintKeep();
     document.getElementById('lab-open-kylt').addEventListener('click', function () { document.getElementById('lab-kylt-file').click(); });
+    bind('lab-welcome', 'click', function () { welcome = true; renderList(); window.scrollTo(0, 0); });
+    bind('lp-back', 'click', function () { welcome = false; renderList(); window.scrollTo(0, 0); });
+    ['lab-kylt-file', 'lab-file', 'lab-keep-file'].forEach(function (id) { bind(id, 'change', function () { welcome = false; }); });
     Array.prototype.forEach.call(document.querySelectorAll('.lp-openk'), function (lpo) { lpo.addEventListener('click', function () { document.getElementById('lab-kylt-file').click(); }); });
     document.getElementById('lab-kylt-file').addEventListener('change', onKylt);
     if (document.getElementById('lab-binder')) paintBinder();
@@ -364,7 +364,7 @@
       '\n\nYour .kylt files on your computer are not touched. This cannot be undone.';
     if (!window.confirm(t)) return;
     LabBinder.eraseAll().then(function () {
-      state.labs = { reports: [], results: [] }; tab = 'reports'; vflt = { dates: [], status: '', panel: '', q: '', pin: false }; picked = {}; haveFile = {}; savedSig = ''; staged = []; cur = null;
+      state.labs = { reports: [], results: [] }; tab = 'reports'; welcome = false; vflt = { dates: [], status: '', panel: '', q: '', pin: false }; picked = {}; haveFile = {}; savedSig = ''; staged = []; cur = null;
       renderList(); msg('Everything this app kept in this browser was erased.');
     });
   }
@@ -1248,7 +1248,7 @@
   /* ================= moving around: a way back to the main page from every screen, and which version this is ================= */
   function goHome() {
     if (cur && !document.getElementById('lab-keep') && !confirm('Leave without saving? What you have checked on this report has not been saved yet.')) return;
-    renderList(); window.scrollTo(0, 0);
+    welcome = false; renderList(); window.scrollTo(0, 0);
   }
   function refreshNow() {
     if (cur && !confirm('Refresh now? A report you are checking and have not saved will be lost. Reports already saved stay in this browser.')) return;

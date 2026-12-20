@@ -9,10 +9,10 @@
 <title>My lab reports</title>
 <link rel="icon" type="image/png" href="assets/favicon.png">
 <link rel="apple-touch-icon" href="assets/apple-touch-icon.png">
-<link rel="stylesheet" href="labs.css?v=0.14.1">
+<link rel="stylesheet" href="labs.css?v=0.14.2">
 </head>
 <body>
-<header class="lb-head"><div class="lb-head-in"><h1 class="lb-title"><img class="lb-logo" src="assets/kylt-logo.png?v=0.14.1" width="480" height="129" alt="KYLT, my lab reports"></h1><span class="lb-sub">Private &middot; read in your browser &middot; nothing is uploaded</span></div></header>
+<header class="lb-head"><div class="lb-head-in"><h1 class="lb-title"><img class="lb-logo" src="assets/kylt-logo.png?v=0.14.2" width="480" height="129" alt="KYLT, my lab reports"></h1><span class="lb-sub">Private &middot; read in your browser &middot; nothing is uploaded</span></div></header>
 <main id="main-content"><div class="empty-state">Loading&hellip;</div></main>
 <template id="lab-landing">
 <section class="lp-hero">
@@ -87,33 +87,15 @@
 
 <p class="lp-eyebrow lp-start" id="lp-start">Ready when you are</p>
 </template>
-<template id="lab-guide">
-<section class="lab-guide" aria-labelledby="lab-guide-h">
-<h2 id="lab-guide-h">How this works</h2>
-<p class="lab-guide-lede">Four steps, all inside this browser. Your reports are never uploaded.</p>
-<ol class="lab-guide-steps">
-<li><svg viewBox="0 0 120 90" role="img" aria-label="A lab report page with a magnifier"><rect x="26" y="8" width="56" height="74" rx="3" fill="#fff" stroke="#182620" stroke-width="2"/><g stroke="#c9d1c6" stroke-width="3" stroke-linecap="round"><path d="M35 22h38M35 32h30M35 42h38M35 52h26"/></g><circle cx="84" cy="56" r="16" fill="#e3f0ec" fill-opacity=".85" stroke="#1b7164" stroke-width="3"/><path d="M96 68l14 14" stroke="#1b7164" stroke-width="5" stroke-linecap="round"/></svg>
-<h3>1. Read a report</h3><p>Choose a PDF, or photos of every page. The page reads the numbers on your device.</p></li>
-<li><svg viewBox="0 0 120 90" role="img" aria-label="A page beside a list of values with ticks"><rect x="8" y="10" width="44" height="70" rx="3" fill="#fff" stroke="#182620" stroke-width="2"/><g stroke="#c9d1c6" stroke-width="3" stroke-linecap="round"><path d="M15 24h30M15 34h24M15 44h30M15 54h20"/></g><rect x="62" y="14" width="50" height="14" rx="2" fill="#e3f0ec" stroke="#1b7164"/><rect x="62" y="38" width="50" height="14" rx="2" fill="#fff" stroke="#d7ddd2"/><rect x="62" y="62" width="50" height="14" rx="2" fill="#fff" stroke="#d7ddd2"/><path d="M67 21l4 4 7-8" fill="none" stroke="#1b7164" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
-<h3>2. Check each value</h3><p>Compare each row with the page and tick it. Numbers the reader is unsure of must be confirmed by you.</p></li>
-<li><svg viewBox="0 0 120 90" role="img" aria-label="A file being saved to your device"><path d="M30 8h44l16 16v58H30z" fill="#fff" stroke="#182620" stroke-width="2" stroke-linejoin="round"/><path d="M74 8v16h16" fill="none" stroke="#182620" stroke-width="2"/><text x="60" y="58" font-size="15" font-weight="700" text-anchor="middle" fill="#1b7164" font-family="ui-monospace,Menlo,monospace">.kylt</text><path d="M60 66v10m-6-5l6 6 6-6" fill="none" stroke="#1b7164" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg>
-<h3>3. Save a .kylt file</h3><p>It holds your reports and values. Keep it, and open it next time to carry on. Clearing browser data removes what is stored here.</p></li>
-<li><svg viewBox="0 0 120 90" role="img" aria-label="A range bar with a value marker"><rect x="12" y="38" width="96" height="14" rx="2" fill="#f3f5f0" stroke="#d7ddd2"/><rect x="40" y="38" width="38" height="14" fill="#e3f0ec" stroke="#1b7164"/><line x1="94" y1="28" x2="94" y2="62" stroke="#9a3a28" stroke-width="3"/><circle cx="94" cy="45" r="5" fill="#9a3a28"/><text x="94" y="22" font-size="11" font-weight="700" text-anchor="middle" fill="#9a3a28">12.9</text><text x="40" y="70" font-size="9" text-anchor="middle" fill="#5a665e">4</text><text x="78" y="70" font-size="9" text-anchor="middle" fill="#5a665e">10</text></svg>
-<h3>4. See where you stand</h3><p>Values sit on a bar against the range your report printed, with trends across dates.</p></li>
-</ol>
-<div class="lab-guide-rules"><b>What this page will not do:</b> it never decides what a value means. A value is High, Low or Flagged only when the report itself marked it. Ranges are the ones printed on your report. It is general information, not medical advice.</div>
-<p class="lab-fine">Tip: read one report at a time and keep every page of it together. Use a flat, well-lit photo if you are not using a PDF.</p>
-</section>
-</template>
 <footer class="lb-foot"><span>General information, not medical advice. Ranges are the ones printed on your own report. Your values and files stay in this browser. Save a .kylt copy to keep or move them.</span><span class="lb-ver" id="lab-ver"></span></footer>
-<script src="js/data.labs.js?v=0.14.1"></script>
-<script src="js/data.diagnostics.js?v=0.14.1"></script>
+<script src="js/data.labs.js?v=0.14.2"></script>
+<script src="js/data.diagnostics.js?v=0.14.2"></script>
 <script src="vendor/pdf.min.js?v=3.11.174"></script>
 <script src="vendor/fflate.min.js?v=0.8.2"></script>
-<script src="js/labs-binder.js?v=0.14.1"></script>
-<script src="js/labs-parse.js?v=0.14.1"></script>
-<script src="js/labs-ocr.js?v=0.14.1"></script>
-<script src="js/labs-bridge.js?v=0.14.1"></script>
-<script src="js/labs.js?v=0.14.1"></script>
+<script src="js/labs-binder.js?v=0.14.2"></script>
+<script src="js/labs-parse.js?v=0.14.2"></script>
+<script src="js/labs-ocr.js?v=0.14.2"></script>
+<script src="js/labs-bridge.js?v=0.14.2"></script>
+<script src="js/labs.js?v=0.14.2"></script>
 </body>
 </html>
