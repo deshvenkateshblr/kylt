@@ -2,7 +2,7 @@
    Stand-alone: needs only data.labs.js, pdf.js, fflate, labs-binder.js, labs-parse.js. The file is read in this browser and is never
    uploaded. The confirmed values and the original files are kept in this browser (IndexedDB) and travel in a .kylt bundle. */
 (function () {
-  var TOOL_VERSION = '0.17.3';
+  var TOOL_VERSION = '0.18.0';
   var state = { labs: { reports: [], results: [] } };
   var main = document.getElementById('main-content');
   var sex = null; // never set: ranges come only from the report itself
@@ -52,6 +52,19 @@
   function dupOf(date, sig, exceptId, resultsList) {
     if (!sig) return null; var L = labs(), list = resultsList || L.results;
     return L.reports.filter(function (r) { return r.id !== exceptId && r.date === date && r.n > 0 && valSig(list.filter(function (x) { return x.r === r.id; })) === sig; })[0] || null;
+  }
+  function askOptions(title, body, options) {
+    return new Promise(function (res) {
+      var prev = document.activeElement, ov = document.createElement('div');
+      ov.className = 'lw-viewer lw-dlg-wrap'; ov.setAttribute('role', 'dialog'); ov.setAttribute('aria-modal', 'true'); ov.setAttribute('aria-label', title);
+      ov.innerHTML = '<div class="lw-dlg lw-dlg-wide"><h2>' + esc(title) + '</h2><p>' + body + '</p><div class="lw-opts">' + options.map(function (o, i) { return '<button type="button" class="lw-opt' + (o.primary ? ' lw-opt-1' : '') + '" data-i="' + i + '"><b>' + esc(o.label) + '</b><span>' + esc(o.text) + '</span></button>'; }).join('') + '</div><div class="lw-dlg-act"><button type="button" class="lw-link" data-i="-1">Cancel</button></div></div>';
+      document.body.appendChild(ov);
+      function done(v) { document.removeEventListener('keydown', key, true); ov.remove(); if (prev && prev.focus) prev.focus(); res(v); }
+      function key(e) { if (e.key === 'Escape') { e.preventDefault(); done(-1); } }
+      document.addEventListener('keydown', key, true);
+      Array.prototype.forEach.call(ov.querySelectorAll('[data-i]'), function (b) { b.addEventListener('click', function () { done(+b.getAttribute('data-i')); }); });
+      ov.querySelector('.lw-opt').focus();
+    });
   }
   function askChoice(title, body, yes, no) {
     return new Promise(function (res) {
@@ -471,6 +484,7 @@
       haveFile = {}; ks.forEach(function (k) { haveFile[k] = 1; });
       var L = labs(), all = L.reports.slice().sort(function (a, b) { return (b.date || '').localeCompare(a.date || ''); });
       var shown = all.filter(matches), total = all.length;
+      var unread = all.filter(function (r) { return !r.n && !r.t && haveFile[r.id]; });
       var mode = total <= 6 ? 'cards' : total <= 24 ? 'months' : 'years';
       var row = function (r) {
         var names = testNames(r.id), more = names.length > 4 ? ' +' + (names.length - 4) + ' more' : '';
@@ -500,7 +514,7 @@
         var ys = Object.keys(years).sort().reverse();
         out = ys.map(function (y, i) { return '<details class="lr-year"' + (i === 0 || vfActive() ? ' open' : '') + '><summary><span>' + esc(y) + '</span><i>' + years[y].length + '</i></summary>' + list(years[y], true) + '</details>'; }).join('');
       }
-      host.innerHTML = out + '<p class="lab-fine">Reports added on another device appear here when you open the .kylt file.</p>';
+      host.innerHTML = (unread.length ? '<div class="lw-queue"><span>Some reports you added have not been read yet.</span><button type="button" class="lp-btn lp-btn-sm" id="lw-next">Read the next one</button></div>' : '') + out + '<p class="lab-fine">Reports added on another device appear here when you open the .kylt file.</p>';
       var again = function () { paintFileBar(); };
       host.querySelectorAll('[data-pick]').forEach(function (c) { c.addEventListener('change', function () { picked[c.getAttribute('data-pick')] = c.checked; again(); }); });
       host.querySelectorAll('[data-read]').forEach(function (b) { b.addEventListener('click', function () { readAgain(b.getAttribute('data-read')); }); });
@@ -508,6 +522,7 @@
         var rp = labs().reports.filter(function (x) { return x.id === b.getAttribute('data-rr'); })[0]; if (rp && rp.a) openReadingReport(rp.a, renderList);
       }); });
       host.querySelectorAll('[data-view]').forEach(function (b) { b.addEventListener('click', function () { openReport(b.getAttribute('data-view')); }); });
+      var nx = document.getElementById('lw-next'); if (nx) nx.addEventListener('click', function () { readAgain(unread[0].id); });
       host.querySelectorAll('[data-open]').forEach(function (b) { b.addEventListener('click', function () { openReport(b.getAttribute('data-open')); }); });
       host.querySelectorAll('[data-del]').forEach(function (b) { b.addEventListener('click', function () { removeReport(b.getAttribute('data-del')); }); });
     });
@@ -590,12 +605,24 @@
   }
   function onKeepFiles(e) {
     var fs = Array.prototype.slice.call(e.target.files || []); e.target.value = ''; if (!fs.length) return;
-    var km = document.getElementById('lab-keep-msg'); if (km) km.textContent = 'Looking for the date and section headings in each file…';
-    Promise.all(fs.map(function (f) { return scanPdf(f, function (t) { if (km) km.textContent = t; }).then(function (m) {
-      var d = m.date || '';
-      return { file: f, name: f.name, date: d, src: m.date ? 'text' : '', lab: m.lab || '', pg: m.pages || 0, heads: (m.heads || []).join(' · '), noText: !!m.noText, guessed: !!d, ocr: !!m.ocr };
-    }); })).then(function (items) {
-      staged = staged.concat(items); if (km) km.textContent = ''; paintKeep();
+    stageFiles(fs);
+  }
+  /* one file at a time, with progress: reading the dates of many pictures all at once would freeze the page */
+  function stageFiles(fs) {
+    var km = function (t) { var m = document.getElementById('lab-keep-msg'); if (m) m.textContent = t; }, out = [], chain = Promise.resolve();
+    fs.forEach(function (f, i) {
+      chain = chain.then(function () {
+        var pre = fs.length > 1 ? 'File ' + (i + 1) + ' of ' + fs.length + ': ' : '';
+        km(pre + 'looking for the date and section headings\u2026');
+        return scanPdf(f, function (t) { km(pre + t); }).then(function (m) {
+          var d = m.date || '';
+          out.push({ file: f, name: f.name, date: d, src: m.date ? 'text' : '', lab: m.lab || '', pg: m.pages || 0, heads: (m.heads || []).join(' \u00b7 '), noText: !!m.noText, guessed: !!d, ocr: !!m.ocr });
+        }, function () { out.push({ file: f, name: f.name, date: '', src: '', lab: '', pg: 0, heads: '', noText: true, guessed: false, ocr: false }); });
+      });
+    });
+    return chain.then(function () {
+      staged = staged.concat(out); km(''); paintKeep();
+      var h = document.getElementById('lab-keep-list'); if (h && h.scrollIntoView) h.scrollIntoView({ block: 'start' });
     });
   }
   function paintKeep() {
@@ -607,7 +634,7 @@
         '<button type="button" class="refine-back" data-sx="' + i + '">Remove</button>' +
         '<label class="lab-sh">Sections found <input type="text" data-sh="' + i + '" value="' + esc(s.heads) + '" maxlength="200" placeholder="' + (s.noText ? 'none: a scan or photo has no text to read' : 'none found') + '"></label>' +
         (!s.date ? '<span class="lab-when">' + (s.noText ? 'The picture could not be read: please type the date.' : 'No date found in the report: please type it.') + '</span>' : s.guessed && s.date ? '<span class="lab-when">' + (s.ocr ? 'date read from the picture (OCR), please check it carefully' : 'date read from the report text, please check') + '</span>' : '') + '</li>';
-    }).join('') + '</ul><button type="button" class="btn" id="lab-keep-go">Add ' + staged.length + ' report' + (staged.length === 1 ? '' : 's') + ' to my binder</button>' : '';
+    }).join('') + '</ul><button type="button" class="lp-btn lp-btn-sm" id="lab-keep-go">Add ' + (staged.length === 1 ? 'this report' : 'these ' + staged.length + ' reports') + '</button>' : '';
     host.querySelectorAll('[data-sd]').forEach(function (inp) { inp.addEventListener('change', function () { var s = staged[+inp.getAttribute('data-sd')]; s.date = inp.value; s.guessed = false; s.src = 'typed'; }); });
     host.querySelectorAll('[data-sl]').forEach(function (inp) { inp.addEventListener('change', function () { staged[+inp.getAttribute('data-sl')].lab = inp.value.trim().slice(0, 60); }); });
     host.querySelectorAll('[data-sh]').forEach(function (inp) { inp.addEventListener('change', function () { staged[+inp.getAttribute('data-sh')].heads = inp.value.trim().slice(0, 200); }); });
@@ -662,7 +689,13 @@
   }
 
   /* ================= reading a file ================= */
-  function msg(t) { ['lab-msg', 'lab-bmsg'].forEach(function (id) { var m = document.getElementById(id); if (m) m.textContent = t || ''; }); }
+  var toastTimer = null;
+  function toast(t) {
+    var el = document.getElementById('lw-toast');
+    if (!el) { el = document.createElement('div'); el.id = 'lw-toast'; el.className = 'lw-toast'; el.setAttribute('role', 'status'); document.body.appendChild(el); }
+    el.textContent = t; el.hidden = false; clearTimeout(toastTimer); toastTimer = setTimeout(function () { el.hidden = true; }, 7000);
+  }
+  function msg(t) { ['lab-msg', 'lab-bmsg'].forEach(function (id) { var m = document.getElementById(id); if (m) m.textContent = t || ''; }); if (t) toast(t); }
   function kindsOf(cls) { var m = {}; (cls || []).forEach(function (c) { m[c.page] = c.kind; }); return m; }
   /* replace: the kept report entry to fill in (its date and lab are kept, and saving updates it instead of adding a second one) */
   function startReading(name, type, buf, replace) {
@@ -698,10 +731,17 @@
   function onFile(e) {
     var fs = Array.prototype.slice.call(e.target.files || []); e.target.value = ''; if (!fs.length) return;
     if (fs.length === 1) { fs[0].arrayBuffer().then(function (b) { startReading(fs[0].name, fs[0].type, b, null); }); return; }
-    if (!fs.every(function (f) { return /^image\//.test(f.type || ''); }) || !window.LabOcr) { msg('Choose one PDF, or several pictures of the same report (one picture per page).'); return; }
-    fs.sort(function (a, b) { return a.name.localeCompare(b.name, undefined, { numeric: true }); });
-    msg('Putting ' + fs.length + ' pictures together as one report…');
-    LabOcr.imagesToPdf(fs).then(function (buf) { startReading(fs[0].name.replace(/\.[^.]*$/, '') + ' (' + fs.length + ' pictures).pdf', 'application/pdf', buf, null); }, function () { msg('One of the pictures could not be opened.'); });
+    var allImg = fs.every(function (f) { return /^image\//.test(f.type || ''); }) && !!window.LabOcr;
+    var opts = [{ label: 'Separate reports', text: 'Each file is added as its own report. Then you read their values one at a time.', primary: true }];
+    if (allImg && fs.length <= 20) opts.push({ label: 'Pages of one report', text: 'The pictures are put together, in file-name order, as one report.' });
+    askOptions('You chose ' + fs.length + ' files', 'Are these separate reports, or the pages of one report?', opts).then(function (k) {
+      if (k === 0) { view = 'reports'; stageFiles(fs); return; }
+      if (k === 1) {
+        fs.sort(function (a, b) { return a.name.localeCompare(b.name, undefined, { numeric: true }); });
+        msg('Putting ' + fs.length + ' pictures together as one report\u2026');
+        LabOcr.imagesToPdf(fs).then(function (buf) { startReading(fs[0].name.replace(/\.[^.]*$/, '') + ' (' + fs.length + ' pictures).pdf', 'application/pdf', buf, null); }, function () { msg('One of the pictures could not be opened.'); });
+      }
+    });
   }
 
   function reportTopics() {

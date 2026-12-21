@@ -487,6 +487,8 @@ with sync_playwright() as p:
     cm = b.new_context(viewport={'width': 1200, 'height': 900}); pm = cm.new_page(); merrs = []; pm.on('pageerror', lambda e: merrs.append(str(e))); pm.on('dialog', lambda d: d.accept())
     pm.goto(BASE + 'index.html'); pm.wait_for_selector('#lab-file', state='attached')
     pm.set_input_files('#lab-file', [{'name': 'part2.png', 'mimeType': 'image/png', 'buffer': open(os.path.join(FX, 'ocr_part2.png'), 'rb').read()}, {'name': 'part1.png', 'mimeType': 'image/png', 'buffer': open(os.path.join(FX, 'ocr_part1.png'), 'rb').read()}])
+    pm.wait_for_selector('.lw-dlg-wide'); check('2 files' in pm.inner_text('.lw-dlg-wide') and pm.locator('.lw-opt').count() == 2, 'choosing several pictures asks: separate reports or pages of one report')
+    pm.click('.lw-opt[data-i="1"]')
     pm.wait_for_selector('#lab-walk-ok', timeout=180000); pm.wait_for_timeout(500)
     got = confirm_all(pm); gt = '\n'.join(got)
     check(('Haemoglobin' in gt) and ('Cholesterol' in gt) and ('Triglycerides' in gt), 'two pictures are read as the two pages of one report (tests from both halves, in page order)', gt[:300])
@@ -717,6 +719,20 @@ with sync_playwright() as p:
     pn2 = pc.evaluate("() => [...document.querySelectorAll('.lw-panel > summary')].map(x => x.textContent.trim())")
     check('CA-125' in pn2 and not any('Non Thyroidal' in x for x in pn2), 'a report saved earlier is also listed with CA-125 under its own name', str(pn2))
     pc.context.close()
+    # many files at once: asked what they are, read one at a time, never frozen, never silent
+    pw = newpage(b)
+    pw.set_input_files('#lab-file', [os.path.join(FX, n) for n in ('style_a_table.pdf', 'style_b_flags.pdf', 'style_f_echo.pdf')])
+    pw.wait_for_selector('.lw-dlg-wide')
+    check('3 files' in pw.inner_text('.lw-dlg-wide') and pw.locator('.lw-opt').count() == 1 and 'separate reports' in pw.inner_text('.lw-dlg-wide').lower(), 'three PDFs: asked, and only "separate reports" is offered (PDFs are never merged)')
+    pw.click('.lw-opt[data-i="0"]'); pw.wait_for_selector('.lab-staged li', timeout=60000)
+    check(pw.locator('.lab-staged li').count() == 3 and pw.locator('#lab-keep-go').is_visible(), 'they are listed one by one for their dates, with the Add button in view')
+    for i in range(3):
+        if not pw.input_value('[data-sd="%d"]' % i): pw.fill('[data-sd="%d"]' % i, '2026-0%d-10' % (i + 1))
+    pw.click('#lab-keep-go'); pw.wait_for_selector('.lab-reports li'); pw.wait_for_timeout(400)
+    check(pw.locator('#lw-next').count() == 1 and 'not been read yet' in pw.inner_text('.lw-queue'), 'added reports that have not been read yet are announced, with Read the next one')
+    pw.click('#lw-next'); pw.wait_for_selector('.lab-hero', timeout=60000)
+    check(pw.locator('.lab-reports').count() == 0, 'Read the next one starts reading the first of them')
+    pw.context.close()
     def many(n):
         rs, xs = [], []
         for i in range(n):
