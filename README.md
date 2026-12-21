@@ -72,3 +72,10 @@ Step 3 has three tabs: Reports (the list, saving), Latest by test (one card per 
 
 ## Phone: checking a page (0.13.1)
 At phone width (under 1000 px) the check page keeps the picture of the page fixed at the top with a "this row" panel under it: row number, test name, value, unit, the printed range, and four buttons (previous, "Matches the page", next, Edit). The list below is read-only, so tapping the page or a row only selects it (orange on the page and in the list) and never opens the keyboard. Edit makes just that row editable and puts the cursor in the result; moving to another row ends editing. Method and status columns are hidden on a phone. Desktop is unchanged: two panes, fields directly editable.
+
+## Visit counter (0.18.0)
+`js/counter.js` counts visits anonymously through GoatCounter, the same design as KYH, KYF and KYT: no cookies, no personal data, live only on `vividnova.com` (localhost and previews send nothing), silent for Do Not Track, Global Privacy Control and the person's own switch ("Do not count my visits" in the first page's Your data panel, stored as `kylt_nocount`).
+- **Sends:** the page path (never anything after `?` or `#`), the page title, the referring site's address, and two tap names: `file/save` and `file/open` (a .kylt bundle saved or opened).
+- **Never sends:** reports, values, test names, dates, lab names, file names or contents. Reading a report is deliberately not counted: a page view is enough, and what someone reads says something about their health care.
+- **Site:** `CODE` at the top of the file (`vividnova`, shared with the other Vividnova apps; KYLT paths start `/kylt/`). Empty it to switch off. Dashboard: `https://<code>.goatcounter.com`.
+- **Test:** `python3 tests/test_counter.py`. The tests set `KYLT_COUNTER_CODE` and `KYLT_COUNTER_ANYHOST`; real visitors never do. `test_labs.py` still proves nothing is requested from outside the folder, because the counter is silent off the live site.

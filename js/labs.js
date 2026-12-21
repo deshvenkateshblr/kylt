@@ -2,7 +2,7 @@
    Stand-alone: needs only data.labs.js, pdf.js, fflate, labs-binder.js, labs-parse.js. The file is read in this browser and is never
    uploaded. The confirmed values and the original files are kept in this browser (IndexedDB) and travel in a .kylt bundle. */
 (function () {
-  var TOOL_VERSION = '0.17.3';
+  var TOOL_VERSION = '0.18.0';
   var state = { labs: { reports: [], results: [] } };
   var main = document.getElementById('main-content');
   var sex = null; // never set: ranges come only from the report itself
@@ -345,6 +345,7 @@
     document.getElementById('lab-kylt-file').addEventListener('change', onKylt);
     if (document.getElementById('lab-binder')) paintBinder();
     paintFileBar();
+    try { if (window.KYLT_COUNT_MOUNT) KYLT_COUNT_MOUNT(document.getElementById('count-opt')); } catch (e) { /* the switch is optional */ }
     document.getElementById('lab-manual').addEventListener('click', function () { openReview({ rows: [], meta: { date: '', lab: '' }, kind: 'none' }); });
   }
 
@@ -534,6 +535,7 @@
       var ds = sel.map(function (r) { return r.date || ''; }).filter(Boolean).sort();
       var nm = (withData ? 'lab-binder-' : 'lab-files-') + (ds.length ? ds[0] + (ds.length > 1 && ds[ds.length - 1] !== ds[0] ? '_to_' + ds[ds.length - 1] : '') : 'undated') + (withData ? '.kylt' : '.zip');
       var u = URL.createObjectURL(z.blob), a = document.createElement('a'); a.href = u; a.download = nm; document.body.appendChild(a); a.click(); a.remove(); setTimeout(function () { URL.revokeObjectURL(u); }, 4000);
+      if (withData) { try { if (window.KYLT_COUNT) KYLT_COUNT('file/save'); } catch (e) { /* anonymous tap count, see js/counter.js */ } }
       if (withData && sel.length === labs().reports.length) { savedSig = sigAll(); var fi = fileInfo(); fi.sig = savedSig; fi.savedAt = Date.now(); fi.savedAs = nm; persist(); paintFileBar(); }
       bm('Saved ' + nm + ' with ' + z.count + ' file' + (z.count === 1 ? '' : 's') + (z.missing ? '. ' + z.missing + ' report' + (z.missing === 1 ? ' has' : 's have') + ' no file kept on this device, so only its values are in the list.' : '.'));
     }).catch(function () { bm('Could not build the file. Try fewer reports.'); });
@@ -656,6 +658,7 @@
         var covered = L3.reports.every(function (r) { return fileIds[r.id] || matched[r.id]; }) && pinsOf().every(function (q) { return filePins.indexOf(q) >= 0; });
         fi.name = String(f.name || 'file.kylt').slice(0, 80); fi.openedAt = Date.now(); fi.sig = covered ? sigAll() : '';
         persist(); renderList();
+        try { if (window.KYLT_COUNT) KYLT_COUNT('file/open'); } catch (e) { /* anonymous tap count, see js/counter.js */ }
         msg('Added ' + add.length + ' report' + (add.length === 1 ? '' : 's') + ' from the bundle' + (add.length < (k.labs.reports || []).length ? ' (' + ((k.labs.reports || []).length - add.length) + ' already here' + (dupN ? ', ' + dupN + ' with the same date and values' : '') + ')' : '') + '. They are kept in this browser; save a .kylt copy to back them up.');
       });
     }).catch(function () { msg('That file could not be read. Pick a .kylt file saved from this page.'); });

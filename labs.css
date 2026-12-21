@@ -559,3 +559,7 @@ html { scroll-behavior: smooth; }
 .lw-panel { margin: 0 0 10px; }
 .lw-panel > summary { cursor: pointer; font: 600 14px var(--sans); padding: 8px 0; }
 .lw-v-page, .lw-v-img { display: block; margin: 0 auto 14px; max-width: 100%; background: #fff; box-shadow: 0 2px 14px -4px rgba(0,0,0,.35); }
+
+/* "Do not count my visits" switch in the Your data panel (js/counter.js) */
+.lp-linkbtn { font: inherit; color: var(--teal); background: none; border: 0; padding: 0; text-decoration: underline; cursor: pointer; }
+.lp-linkbtn:hover, .lp-linkbtn:focus-visible { color: inherit; }
