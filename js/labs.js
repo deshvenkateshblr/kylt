@@ -2,7 +2,7 @@
    Stand-alone: needs only data.labs.js, pdf.js, fflate, labs-binder.js, labs-parse.js. The file is read in this browser and is never
    uploaded. The confirmed values and the original files are kept in this browser (IndexedDB) and travel in a .kylt bundle. */
 (function () {
-  var TOOL_VERSION = '0.19.1';
+  var TOOL_VERSION = '0.19.2';
   var state = { labs: { reports: [], results: [] } };
   var main = document.getElementById('main-content');
   var sex = null; // never set: ranges come only from the report itself
@@ -572,9 +572,19 @@
     pdfjsLib.GlobalWorkerOptions.workerSrc = 'vendor/pdf.worker.min.js?v=3.11.174';
     return pdfjsLib.getDocument({ data: new Uint8Array(buf) }).promise;
   }
-  function readPages(pdf, cap, ocrMax, note) {
+  function readPages(pdf, cap, ocrMax, note, textFirst) {
     var pages = [], p = Promise.resolve(), done = 0, st = { ocr: 0, failed: false };
     var top = Math.min(pdf.numPages, cap || pdf.numPages);
+    /* textFirst (the quick look for a date): a file that has a text layer anywhere is read as text. A short cover or summary page is just a short page, not a picture. Only a file with no text at all is read by OCR. */
+    if (textFirst && !window.LabOcr) textFirst = false;
+    if (textFirst) {
+      var tp = Promise.resolve(), got = [];
+      for (var j = 1; j <= top; j++) (function (n) { tp = tp.then(function () { return pdf.getPage(n); }).then(function (pg) { return pg.getTextContent().then(function (tc) { got.push({ n: n, pg: pg, rows: LabParse.rowsFromItems(tc.items) }); }); }); })(j);
+      return tp.then(function () {
+        if (got.some(function (g) { return g.rows.length >= 4; })) return { pages: got.map(function (g) { return { page: g.n, rows: g.rows }; }), ocr: false, ocrFailed: false };
+        return readPages(pdf, cap, ocrMax, note, false);
+      });
+    }
     for (var i = 1; i <= top; i++) (function (n) {
       p = p.then(function () { return pdf.getPage(n); }).then(function (pg) {
         return pg.getTextContent().then(function (tc) {
@@ -596,7 +606,7 @@
     if (!isImg && !/pdf/i.test(file.type || file.name)) return Promise.resolve({ noText: true });
     if (!window.pdfjsLib) return Promise.resolve({ noText: true });
     return file.arrayBuffer().then(function (buf) { return openDoc(buf, file.type); }).then(function (pdf) {
-      return readPages(pdf, 60, 3, note).then(function (rp) {
+      return readPages(pdf, 60, 3, note, !isImg).then(function (rp) {
         var pages = rp.pages;
         if (pages.every(function (q) { return !q.rows.length; })) return { pages: pdf.numPages, noText: true, ocrFailed: rp.ocrFailed };
         var pk = LabParse.pickPages(pages), g = LabParse.guessCols(pages, pk.sel), out = LabParse.extract(pages, null, pk.sel, g && g.cols), m = out.meta;

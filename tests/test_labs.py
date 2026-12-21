@@ -734,6 +734,13 @@ with sync_playwright() as p:
     pw.click('#lw-next'); pw.wait_for_selector('.lab-hero', timeout=60000)
     check(pw.locator('.lab-reports').count() == 0, 'Read the next one starts reading the first of them')
     pw.context.close()
+    # PDFs with a text layer are never read as pictures just because a page is short
+    pt = newpage(b)
+    pt.evaluate("() => { window.__oc = 0; var f = LabOcr.pageItems; LabOcr.pageItems = function () { window.__oc++; return f.apply(this, arguments); }; }")
+    pt.set_input_files('#lab-keep-file', [os.path.join(FX, n) for n in ('style_a_table.pdf', 'style_e_summary_first.pdf', 'style_k_cover_date.pdf', 'style_l_stacked_date.pdf')])
+    pt.wait_for_selector('.lab-staged li', timeout=60000); pt.wait_for_function("() => document.querySelectorAll('.lab-staged li').length === 4", timeout=60000); pt.wait_for_timeout(400)
+    check(pt.evaluate("() => window.__oc") == 0 and pt.locator('.lab-staged li').count() == 4, 'PDFs that have text (including ones with a short cover or summary page) are read as text, never sent to the picture reader', str(pt.evaluate("() => window.__oc")))
+    pt.context.close()
     def many(n):
         rs, xs = [], []
         for i in range(n):
