@@ -292,8 +292,11 @@
   var MONTHS = { jan: 1, feb: 2, mar: 3, apr: 4, may: 5, jun: 6, jul: 7, aug: 8, sep: 9, oct: 10, nov: 11, dec: 12 };
   function isoDate(s) {
     var m;
+    s = String(s).replace(/(\d)(?:st|nd|rd|th)\b/gi, '$1');
+    if ((m = s.match(/\b(\d{4})[\/\-.](\d{1,2})[\/\-.](\d{1,2})\b/))) return fmt(+m[1], +m[2], +m[3]);
+    if ((m = s.match(/\b([A-Za-z]{3})[a-z]*\.?\s+(\d{1,2}),?\s+(\d{4})\b/)) && MONTHS[m[1].toLowerCase()]) return fmt(+m[3], MONTHS[m[1].toLowerCase()], +m[2]);
     if ((m = s.match(/(\d{1,2})[\/\-.](\d{1,2})[\/\-.](\d{2,4})/))) { var y = +m[3]; if (y < 100) y += 2000; return fmt(y, +m[2], +m[1]); }
-    if ((m = s.match(/(\d{1,2})[\s\-\/.]([A-Za-z]{3})[a-z]*[\s\-,\/.]+(\d{2,4})/))) { var mo = MONTHS[m[2].toLowerCase()]; if (mo) { var yy = +m[3]; if (yy < 100) yy += 2000; return fmt(yy, mo, +m[1]); } }
+    if ((m = s.match(/(\d{1,2})(?:\s+of)?[\s\-\/.]([A-Za-z]{3})[a-z]*[\s\-,\/.]+(\d{2,4})/))) { var mo = MONTHS[m[2].toLowerCase()]; if (mo) { var yy = +m[3]; if (yy < 100) yy += 2000; return fmt(yy, mo, +m[1]); } }
     return '';
   }
   function fmt(y, mo, d) { if (mo < 1 || mo > 12 || d < 1 || d > 31 || y < 1990 || y > 2100) return ''; return y + '-' + ('0' + mo).slice(-2) + '-' + ('0' + d).slice(-2); }
@@ -533,6 +536,28 @@
     return { meta: meta, tests: tests, aside: asideN };
   }
 
-  root.LabParse = { panelFor: panelFor, isPanelHeading: isPanelHeading, judge: judge, proseRef: proseRef, isUnitOk: isUnitOk, nameFragment: nameFragment, classifyPages: classifyPages, topicOfAnalyte: topicOfAnalyte, guessCols: guessCols, pageScore: pageScore, pickPages: pickPages, rowsFromItems: rowsFromItems, extract: extract, statusFor: statusFor, matchAnalyte: matchAnalyte, norm: norm, isoDate: isoDate };
+
+  /* A written report (ultrasound, culture, X-ray ...) is kept word for word as "heading: text" pairs. Nothing is read into it. */
+  var FD_SKIP = /^(patient|name|age|sex|gender|dr\b|ref\b|ref\.|referred|referring|barcode|sid\b|uhid|mobile|phone|address|email|registered|collected|collection|sample (collected|received|id)|received|reported|printed|page\b|date|dated|time|lab (no|id)|booking|accession|visit|mr no|mrn|ip no|op no|\*+\s*end of report|end of report|-+\s*end)/i;
+  function findingsOf(pages, cls) {
+    var out = [], cur = null;
+    function push() { if (cur && cur.t.trim()) out.push({ h: cur.h.slice(0, 60), t: cur.t.replace(/\s+/g, ' ').trim().slice(0, 700) }); cur = null; }
+    pages.forEach(function (pg) {
+      var c = (cls || []).filter(function (x) { return x.page === pg.page; })[0];
+      if (!c || c.kind !== 'findings') return;
+      joinWrapped(pg.rows).forEach(function (r) {
+        var cells = r.cells.map(function (x) { return x.text.trim(); }).filter(Boolean), line = cells.join(' ').replace(/\s+/g, ' ').trim(), m;
+        if (!line || FD_SKIP.test(line) || /^[\*\-_=\s]+$/.test(line)) return;
+        if (cells.length >= 2 && cells[0].length <= 40 && !/\d{3,}/.test(cells[0]) && /[A-Za-z]{3}/.test(cells[0])) { push(); cur = { h: cells[0].replace(/\s*:\s*$/, ''), t: cells.slice(1).join(' ') }; return; }
+        if ((m = line.match(/^([A-Za-z][A-Za-z0-9 \/&()'.,\-]{1,40}?)\s*:\s*(.*)$/))) { push(); cur = { h: m[1].trim(), t: m[2] }; return; }
+        if (line.length <= 50 && /[A-Z]{3}/.test(line) && line === line.toUpperCase() && !/\d{4,}/.test(line)) { push(); cur = { h: line.replace(/\s*:\s*$/, ''), t: '' }; return; }
+        if (cur) cur.t += ' ' + line;
+      });
+      push();
+    });
+    return out.slice(0, 60);
+  }
+
+  root.LabParse = { findingsOf: findingsOf, panelFor: panelFor, isPanelHeading: isPanelHeading, judge: judge, proseRef: proseRef, isUnitOk: isUnitOk, nameFragment: nameFragment, classifyPages: classifyPages, topicOfAnalyte: topicOfAnalyte, guessCols: guessCols, pageScore: pageScore, pickPages: pickPages, rowsFromItems: rowsFromItems, extract: extract, statusFor: statusFor, matchAnalyte: matchAnalyte, norm: norm, isoDate: isoDate };
   if (typeof module !== 'undefined' && module.exports) module.exports = root.LabParse;
 })(typeof window !== 'undefined' ? window : globalThis);

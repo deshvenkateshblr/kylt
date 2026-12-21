@@ -2,7 +2,7 @@
    Stand-alone: needs only data.labs.js, pdf.js, fflate, labs-binder.js, labs-parse.js. The file is read in this browser and is never
    uploaded. The confirmed values and the original files are kept in this browser (IndexedDB) and travel in a .kylt bundle. */
 (function () {
-  var TOOL_VERSION = '0.19.2';
+  var TOOL_VERSION = '0.20.0';
   var state = { labs: { reports: [], results: [] } };
   var main = document.getElementById('main-content');
   var sex = null; // never set: ranges come only from the report itself
@@ -80,6 +80,7 @@
     });
   }
   /* values read before this was fixed may carry a heading from another test; list them under their own test */
+  function cleanFd(a) { if (!Array.isArray(a) || !a.length) return undefined; return a.slice(0, 60).map(function (x) { return { h: String(x && x.h || '').slice(0, 60), t: String(x && x.t || '').slice(0, 700) }; }).filter(function (x) { return x.t; }); }
   function tidyPanels() { if (!window.LabParse || !LabParse.panelFor) return; labs().results.forEach(function (x) { if (x.k) x.p = LabParse.panelFor(x.p, x.k); }); }
   function fileInfo() { var L = labs(); if (!L.file || typeof L.file !== 'object') L.file = {}; return L.file; }
   function fmtStamp(ms) {
@@ -454,7 +455,8 @@
       var tabNow = which === 'file' && hasFile ? 'file' : 'values';
       var panels = {}, order = []; rest.forEach(function (x) { if (!panels[x.p]) { panels[x.p] = []; order.push(x.p); } panels[x.p].push(x); });
       var vals;
-      if (!rows.length) vals = '<p class="lab-lc-none">' + (r.t ? 'This is a written report: ' + esc(r.t) + '. No values were read from it.' : 'No values have been read from this report yet.') + '</p>' + (hasFile && !r.t ? '<p><button type="button" class="lp-btn lp-btn-sm" id="lw-r-read">Read the values now</button></p>' : '');
+      if (!rows.length && r.fd && r.fd.length) vals = '<h3 class="lw-sec-h">What the report says</h3><dl class="lw-fd">' + r.fd.map(function (x) { return '<dt>' + esc(x.h) + '</dt><dd>' + esc(x.t) + '</dd>'; }).join('') + '</dl><p class="lab-fine">These are the report\'s own words, copied as they were printed. Nothing here is interpreted.</p>';
+      else if (!rows.length) vals = '<p class="lab-lc-none">' + (r.t ? 'This is a written report: ' + esc(r.t) + '. No values were read from it.' : 'No values have been read from this report yet.') + '</p>' + (hasFile && !r.t ? '<p><button type="button" class="lp-btn lp-btn-sm" id="lw-r-read">Read the values now</button></p>' : '');
       else vals = '<h3 class="lw-sec-h">Highlighted on the report</h3>' + (marked.length ? '<ul class="lab-mks">' + marked.map(markedItem).join('') + '</ul>' : '<p class="lab-lc-none">Nothing is highlighted on this report.</p>') +
         (rest.length ? '<h3 class="lw-sec-h">Everything else</h3>' + order.map(function (pn) { return '<details class="lab-lc-rest lw-panel" open><summary>' + esc(pn) + '</summary><ul class="lab-rest">' + panels[pn].map(restItem).join('') + '</ul></details>'; }).join('') : '') +
         '<p class="lab-fine lab-legend"><strong>High</strong> and <strong>Low</strong>: the report showed an H, an L or an arrow. <strong>Highlighted</strong>: the report put another symbol next to the value (such as #, * or &ldquo;Abnormal&rdquo;) without saying which way. <strong>In range</strong>: the report said so itself. This page never decides what a result means; the bars only show where each value sits within the range printed on your report.</p>';
@@ -611,7 +613,9 @@
         if (pages.every(function (q) { return !q.rows.length; })) return { pages: pdf.numPages, noText: true, ocrFailed: rp.ocrFailed };
         var pk = LabParse.pickPages(pages), g = LabParse.guessCols(pages, pk.sel), out = LabParse.extract(pages, null, pk.sel, g && g.cols), m = out.meta;
         if (!m.date) m = LabParse.extract(pages.slice(0, 2), null, [], null).meta;
-        return { date: m.date || '', lab: out.meta.lab || m.lab || '', pages: pdf.numPages, heads: headingsOf(out.tests, pk.cls, pk.sel), noText: false, ocr: rp.ocr };
+        var fdTopics = [], fd = pk.sel.length ? [] : LabParse.findingsOf(pages, pk.cls);
+        pk.cls.forEach(function (c) { if (c.kind === 'findings') (c.topics || []).forEach(function (t) { if (fdTopics.indexOf(t) < 0) fdTopics.push(t); }); });
+        return { date: m.date || '', lab: out.meta.lab || m.lab || '', pages: pdf.numPages, heads: headingsOf(out.tests, pk.cls, pk.sel), noText: false, ocr: rp.ocr, fd: fd, ft: pk.sel.length ? '' : fdTopics.join(', ') };
       });
     }).catch(function () { return {}; });
   }
@@ -628,7 +632,7 @@
         km(pre + 'looking for the date and section headings\u2026');
         return scanPdf(f, function (t) { km(pre + t); }).then(function (m) {
           var d = m.date || '';
-          out.push({ file: f, name: f.name, date: d, src: m.date ? 'text' : '', lab: m.lab || '', pg: m.pages || 0, heads: (m.heads || []).join(' \u00b7 '), noText: !!m.noText, guessed: !!d, ocr: !!m.ocr });
+          out.push({ file: f, name: f.name, date: d, src: m.date ? 'text' : '', lab: m.lab || '', pg: m.pages || 0, heads: (m.heads || []).join(' \u00b7 '), fd: m.fd || [], ft: m.ft || '', noText: !!m.noText, guessed: !!d, ocr: !!m.ocr });
         }, function () { out.push({ file: f, name: f.name, date: '', src: '', lab: '', pg: 0, heads: '', noText: true, guessed: false, ocr: false }); });
       });
     });
@@ -667,7 +671,7 @@
         return Promise.all(L.reports.filter(function (r) { return r.date === s.date; }).map(function (r) { return LabBinder.get(r.id).then(function (rec) { return rec && sameBytes(rec.bytes, bytes); }); })).then(function (same) { return same.some(Boolean) ? null : bytes; });
       }).then(function (bytes) {
         if (!bytes) { skipped++; return null; }
-        var id = uid(); L.reports.push({ id: id, date: s.date, lab: s.lab, n: 0, t: '', pg: s.pg || 0, h: String(s.heads || '').slice(0, 200), ds: s.src || 'typed' });
+        var id = uid(); var nr = { id: id, date: s.date, lab: s.lab, n: 0, t: String(s.ft || '').slice(0, 120), pg: s.pg || 0, h: String(s.heads || '').slice(0, 200), ds: s.src || 'typed' }; if (s.fd && s.fd.length) nr.fd = s.fd; L.reports.push(nr);
         return LabBinder.put(id, { name: s.name, type: s.file.type || 'application/pdf', bytes: bytes });
       });
     })).then(function () { var nAdd = items.length - skipped; persist(); renderList(); (function (t) { var m = document.getElementById('lab-keep-msg'); if (m) m.textContent = t; })((nAdd ? 'Added ' + nAdd + ' report' + (nAdd === 1 ? '' : 's') + '.' : 'Nothing added.') + (skipped ? ' ' + skipped + ' skipped: you already have that exact file for the same date.' : '') + ' Save a .kylt file to keep a copy, or press Read values on a report to list its results.'); });
@@ -687,7 +691,7 @@
       var res = (k.labs.results || []).filter(function (x) { return ids[x.r]; });
       if (L.results.length + res.length > MAX_RESULTS) { msg('That bundle has more values than can be kept in one list.'); return; }
       var had0 = !L.reports.length;
-      add.forEach(function (r) { L.reports.push({ id: String(r.id).slice(0, 30), date: String(r.date || '').slice(0, 10), lab: String(r.lab || '').slice(0, 60), n: +r.n || 0, t: String(r.t || '').slice(0, 120), pg: Math.min(+r.pg || 0, 999), h: String(r.h || '').slice(0, 200), ds: /^(text|name|typed)$/.test(r.ds) ? r.ds : '' }); });
+      add.forEach(function (r) { L.reports.push({ id: String(r.id).slice(0, 30), date: String(r.date || '').slice(0, 10), lab: String(r.lab || '').slice(0, 60), n: +r.n || 0, t: String(r.t || '').slice(0, 120), pg: Math.min(+r.pg || 0, 999), h: String(r.h || '').slice(0, 200), ds: /^(text|name|typed)$/.test(r.ds) ? r.ds : '', fd: cleanFd(r.fd) }); });
       (Array.isArray(k.labs.pins) ? k.labs.pins : []).slice(0, 200).forEach(function (q) { q = String(q).slice(0, 80); if (q && pinsOf().indexOf(q) < 0) pinsOf().push(q); });
       res.forEach(function (x) { L.results.push({ r: x.r, p: String(x.p || '').slice(0, 40), m: String(x.m || '').slice(0, 60), k: String(x.k || '').slice(0, 40), n: String(x.n || '').slice(0, 80), v: String(x.v || '').slice(0, 30), u: String(x.u || '').slice(0, 30), f: String(x.f || '').slice(0, 120), s: String(x.s || '').slice(0, 12), b: String(x.b || '').slice(0, 40), d: String(x.d || '').slice(0, 10) }); });
       return Promise.all(Object.keys(k.files).filter(function (id) { return ids[id]; }).map(function (id) { return LabBinder.put(id, k.files[id]); })).then(function () {
@@ -853,7 +857,7 @@
     if (!d) { m.textContent = 'Add the date of the report first.'; return; }
     var L = labs(); if (L.reports.length >= 400) { m.textContent = 'That is the most reports one file can keep.'; return; }
     var id = 'r' + Date.now().toString(36);
-    L.reports.push({ id: id, date: d, lab: (cur.meta.lab || '').slice(0, 60), n: 0, t: reportTopics().slice(0, 120), pg: cur.pages ? cur.pages.length : 0 });
+    var nr2 = { id: id, date: d, lab: (cur.meta.lab || '').slice(0, 60), n: 0, t: reportTopics().slice(0, 120), pg: cur.pages ? cur.pages.length : 0 }, fd2 = cur.pages && cur.cls ? LabParse.findingsOf(cur.pages, cur.cls) : []; if (fd2.length) nr2.fd = fd2; L.reports.push(nr2);
     if (cur.file) LabBinder.put(id, cur.file);
     persist(); renderList(); msg('Kept the report. Find it under Reports you added.');
   }

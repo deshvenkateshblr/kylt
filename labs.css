@@ -575,3 +575,5 @@ html { scroll-behavior: smooth; }
 /* "Do not count my visits" switch in the Your data panel (js/counter.js) */
 .lp-linkbtn { font: inherit; color: var(--teal); background: none; border: 0; padding: 0; text-decoration: underline; cursor: pointer; }
 .lp-linkbtn:hover, .lp-linkbtn:focus-visible { color: inherit; }
+
+.lw-fd{margin:0 0 14px}.lw-fd dt{font-size:12px;letter-spacing:.06em;text-transform:uppercase;color:var(--muted,#5b6b6b);margin-top:12px}.lw-fd dd{margin:3px 0 0;font-size:15px;line-height:1.5}

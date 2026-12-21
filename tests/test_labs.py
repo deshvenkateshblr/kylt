@@ -778,6 +778,20 @@ with sync_playwright() as p:
         check(not outside, label + ': OCR requests nothing from outside this folder', str(outside[:3]))
         check(not po.errs, label + ': no script errors', str(po.errs[:2]))
         co.close()
+
+    # written reports: a culture report and an ultrasound report keep their own words and their date
+    for fname, date, needle in [('style_n_culture.pdf', '2026-03-12', 'no growth after 48 hours'), ('style_o_ultrasound.pdf', '2026-03-14', 'no hydronephrosis')]:
+        pw = newpage(b); pw.goto(BASE + 'index.html'); pw.wait_for_selector('#lab-keep-file', state='attached')
+        pw.set_input_files('#lab-keep-file', os.path.join(FX, fname)); pw.wait_for_selector('.lab-staged li', timeout=60000)
+        check(pw.input_value('[data-sd="0"]') == date, fname + ': the date is read', pw.input_value('[data-sd="0"]'))
+        pw.click('#lab-keep-go'); pw.wait_for_selector('.lab-reports li'); pw.click('[data-view]'); pw.wait_for_selector('.lw-fd')
+        check(needle in pw.inner_text('.lw-fd').lower(), fname + ': the report\'s own words are shown on its page', pw.inner_text('.lw-fd')[:200])
+        check('Read the values now' not in pw.inner_text('main'), fname + ': a written report is not offered to be read as values')
+        pw.close()
+    pd = newpage(b); pd.goto(BASE + 'index.html'); pd.wait_for_function('window.LabParse')
+    for txt, d in [('Exam Date: 14th March 2026', '2026-03-14'), ('Scan date : March 14, 2026', '2026-03-14'), ('Date of study 2026-03-14', '2026-03-14')]:
+        got = pd.evaluate("(t) => LabParse.extract([{page:1,rows:[{y:10,h:8,cells:[{x:10,text:t}]}]}], null, [], null).meta.date", txt)
+        check(got == d, 'date wording: ' + txt, str(got))
     b.close()
 
 print('\n%d passed, %d failed' % (passed, failed)); sys.exit(1 if failed else 0)
