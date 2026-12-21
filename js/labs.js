@@ -2,7 +2,7 @@
    Stand-alone: needs only data.labs.js, pdf.js, fflate, labs-binder.js, labs-parse.js. The file is read in this browser and is never
    uploaded. The confirmed values and the original files are kept in this browser (IndexedDB) and travel in a .kylt bundle. */
 (function () {
-  var TOOL_VERSION = '0.19.0';
+  var TOOL_VERSION = '0.19.1';
   var state = { labs: { reports: [], results: [] } };
   var main = document.getElementById('main-content');
   var sex = null; // never set: ranges come only from the report itself
@@ -611,7 +611,7 @@
   }
   /* one file at a time, with progress: reading the dates of many pictures all at once would freeze the page */
   function stageFiles(fs) {
-    var km = function (t) { var m = document.getElementById('lab-keep-msg'); if (m) m.textContent = t; }, out = [], chain = Promise.resolve();
+    var km = function (t) { var m = document.getElementById('lab-keep-msg'); if (m) m.textContent = t; if (t) toast(t, true); }, out = [], chain = Promise.resolve();
     fs.forEach(function (f, i) {
       chain = chain.then(function () {
         var pre = fs.length > 1 ? 'File ' + (i + 1) + ' of ' + fs.length + ': ' : '';
@@ -624,6 +624,7 @@
     });
     return chain.then(function () {
       staged = staged.concat(out); km(''); paintKeep();
+      toast(out.length === 1 ? 'The file is listed below. Check its date, then press Add.' : out.length + ' files are listed below. Check each date, then press Add.');
       var h = document.getElementById('lab-keep-list'); if (h && h.scrollIntoView) h.scrollIntoView({ block: 'start' });
     });
   }
@@ -693,10 +694,10 @@
 
   /* ================= reading a file ================= */
   var toastTimer = null;
-  function toast(t) {
+  function toast(t, sticky) {
     var el = document.getElementById('lw-toast');
     if (!el) { el = document.createElement('div'); el.id = 'lw-toast'; el.className = 'lw-toast'; el.setAttribute('role', 'status'); document.body.appendChild(el); }
-    el.textContent = t; el.hidden = false; clearTimeout(toastTimer); toastTimer = setTimeout(function () { el.hidden = true; }, 7000);
+    el.textContent = t; el.hidden = false; clearTimeout(toastTimer); if (!sticky) toastTimer = setTimeout(function () { el.hidden = true; }, 7000);
   }
   function msg(t) { ['lab-msg', 'lab-bmsg'].forEach(function (id) { var m = document.getElementById(id); if (m) m.textContent = t || ''; }); if (t) toast(t); }
   function kindsOf(cls) { var m = {}; (cls || []).forEach(function (c) { m[c.page] = c.kind; }); return m; }

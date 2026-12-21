@@ -726,6 +726,7 @@ with sync_playwright() as p:
     check('3 files' in pw.inner_text('.lw-dlg-wide') and pw.locator('.lw-opt').count() == 1 and 'separate reports' in pw.inner_text('.lw-dlg-wide').lower(), 'three PDFs: asked, and only "separate reports" is offered (PDFs are never merged)')
     pw.click('.lw-opt[data-i="0"]'); pw.wait_for_selector('.lab-staged li', timeout=60000)
     check(pw.locator('.lab-staged li').count() == 3 and pw.locator('#lab-keep-go').is_visible(), 'they are listed one by one for their dates, with the Add button in view')
+    check('3 files are listed below' in pw.inner_text('#lw-toast') and pw.locator('#lw-toast').is_visible(), 'progress and the result are announced in a banner that is always on screen')
     for i in range(3):
         if not pw.input_value('[data-sd="%d"]' % i): pw.fill('[data-sd="%d"]' % i, '2026-0%d-10' % (i + 1))
     pw.click('#lab-keep-go'); pw.wait_for_selector('.lab-reports li'); pw.wait_for_timeout(400)
