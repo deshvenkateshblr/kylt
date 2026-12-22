@@ -2,7 +2,7 @@
    Stand-alone: needs only data.labs.js, pdf.js, fflate, labs-binder.js, labs-parse.js. The file is read in this browser and is never
    uploaded. The confirmed values and the original files are kept in this browser (IndexedDB) and travel in a .kylt bundle. */
 (function () {
-  var TOOL_VERSION = '0.21.4';
+  var TOOL_VERSION = '0.21.5';
   var state = { labs: { reports: [], results: [] } };
   var main = document.getElementById('main-content');
   var sex = null; // never set: ranges come only from the report itself
@@ -819,7 +819,7 @@
     var dom = {};
     tests.forEach(function (t) { if (!t.category && t.analyte) { var tp = LabParse.topicOfAnalyte(t.analyte); if (tp) { (dom[t.page] = dom[t.page] || {})[tp] = ((dom[t.page] || {})[tp] || 0) + 1; } } });
     var main = {}; Object.keys(dom).forEach(function (pg) { var best = '', bn = 0; Object.keys(dom[pg]).forEach(function (k) { if (dom[pg][k] > bn) { bn = dom[pg][k]; best = k; } }); main[pg] = best; });
-    return tests.map(function (t) { return { panel: t.category ? pretty(t.category) : (main[t.page] || ''), method: t.method || '', page: t.page, box: t.box, name: t.name, analyte: t.analyte, value: t.value, unit: t.unit, ref: t.ref, flag: t.flag, status: t.status, band: t.band, on: !t.aside, why: t.aside || '', doubt: t.doubt || '', dwhy: t.dwhy || '', alts: t.alts || null, vf: t.vf || null }; }); }
+    return tests.map(function (t) { return { panel: t.category ? pretty(t.category) : (main[t.page] || ''), method: t.method || '', page: t.page, box: t.box, name: t.name, analyte: t.analyte, value: t.value, unit: t.unit, ref: t.ref, flag: t.flag, status: t.status, band: t.band, on: !t.aside, why: t.aside || '', doubt: t.doubt || '', dwhy: t.dwhy || '', alts: t.alts || null, was: t.was || null, vf: t.vf || null }; }); }
 
   /* ================= first: what we think this report is ================= */
   var ROLES = [['name', 'Test name'], ['value', 'Result'], ['unit', 'Unit'], ['ref', 'Range']];
@@ -1039,7 +1039,7 @@
         var r = cur.rows[i], iss = r.on ? rowIssues(r) : (r.why ? [r.why] : rowIssues(r));
         html += '<tr class="lab-vt-row' + (r.on ? '' : ' off') + (r.ok && r.on ? ' ok' : '') + (iss.length && !r.ok && r.on ? ' warn' : '') + (i === cur.active ? ' active' : '') + '" data-i="' + i + '">' +
           '<td class="c-ok"><input type="checkbox" data-f="ok"' + (r.ok && !needsCheck(r) ? ' checked' : '') + (r.on && tickable(r) ? '' : ' disabled') + ' aria-label="This row matches the page"' + (needsCheck(r) ? ' title="Check the number against the page first"' : '') + '></td>' +
-          '<td class="c-name"><input type="text" data-f="name"' + ro(i) + ' value="' + esc(r.name) + '" title="' + esc(r.name) + '" list="lab-names" aria-label="Test name">' + (iss.length ? '<span class="lab-warn" data-warn title="' + esc(iss.join(' ')) + '">&#9888;</span>' : '<span class="lab-warn" data-warn></span>') + '</td>' +
+          '<td class="c-name"><input type="text" data-f="name"' + ro(i) + ' value="' + esc(r.name) + '" title="' + esc(r.was && r.was.name ? 'The picture read this as \u201c' + r.was.name + '\u201d; a typing slip was put right.' : r.name) + '" list="lab-names" aria-label="Test name">' + (iss.length ? '<span class="lab-warn" data-warn title="' + esc(iss.join(' ')) + '">&#9888;</span>' : '<span class="lab-warn" data-warn></span>') + '</td>' +
           '<td class="c-val"><input type="text" data-f="value"' + ro(i) + ' value="' + esc(r.value) + '" inputmode="decimal" aria-label="Result"></td>' +
           '<td class="c-unit"><input type="text" data-f="unit"' + ro(i) + ' value="' + esc(r.unit) + '" aria-label="Unit"></td>' +
           '<td class="c-ref"><input type="text" data-f="ref"' + ro(i) + ' value="' + esc(r.ref) + '" aria-label="Range printed on the report"></td>' +

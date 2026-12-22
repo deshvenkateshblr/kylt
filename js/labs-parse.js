@@ -506,6 +506,7 @@
         if (vfc) t.vf = vfc.vf;
         var bc = r.cells.filter(function (c) { return String(c.text).replace(/\s*[#*\u2191\u2193]+\s*$/, '').replace(/^[<>]\s*/, '').trim() === String(t.value).replace(/^[<>]\s*/, '').trim(); })[0];
         t.vb = bc ? (bc.b ? 1 : 0) : -1; t.nb = first && first.b ? 1 : 0;
+        if (FUZZY && t.unit && t.ref && /^[A-Za-z]{2,}$/.test(t.unit) && /^[A-Za-z]{1,3}$/.test(t.ref) && qualWord(t.unit + t.ref)) { t.ref = t.unit + t.ref; t.unit = ''; }   // "Clea" + "r": one word split by the picture
         var why = judge(t, a, line, inNotes);
         if (why) { t.aside = why; asideN++; tests.push(t); return; }          // kept in the list, switched off, with the reason
         if (inNotes && a) inNotes = false;
@@ -528,13 +529,41 @@
       var hi = Math.max.apply(null, nums), v = Number(core);
       if (v > hi * 3 && v > 10) t.doubt = raw;
     });
-    // On a picture, a unit that is one or two letters away from the unit this test is usually printed with is probably a misread ("mC/dl" for "mg/dl").
+    // Typing slips from a picture are put right where the right word is certain: a name or unit one or two letters away from exactly one known word.
+    // The row keeps what the picture said in `was` so the person can see it.
+    var TOK = null, UNITS = ['mg/dL', 'g/dL', 'gm/dL', 'IU/L', 'U/L', 'mmol/L', 'mEq/L', 'ng/mL', 'pg/mL', 'ug/dL', 'ng/dL', 'uIU/mL', 'mIU/L', 'fL', 'pg', '%', 'thou/uL', 'thou/cumm', 'million/cumm', 'mill/cumm', '/cumm', '/hpf', 'mm/hr', 'mm/1sthr', 'sec', 'ratio', 'g/L', 'mg/L', 'umol/L', 'cells/uL', 'lakhs/cumm', '10^3/uL', '10^6/uL', 'mL', 'L', 'dL', 'cc', 'mmHg', 'kg', 'cm', 'mm', 'hrs', 'min', 'IU/mL', 'U/mL', 'mg/g', 'ug/L', 'nmol/L', 'pmol/L', 'mOsm/kg', 'mg/24hrs', 'g/24hrs'];
     function uNorm(u) { return String(u || '').toLowerCase().replace(/[\s.]/g, '').replace(/[\u00b5\u03bc]/g, 'u').replace(/^gm/, 'g').replace(/\/(cumm|cu\.?mm|mm3)$/, '/cumm'); }
-    function edit(a, b) { var d = [], i, j; for (i = 0; i <= a.length; i++) { d[i] = [i]; } for (j = 1; j <= b.length; j++) d[0][j] = j; for (i = 1; i <= a.length; i++) for (j = 1; j <= b.length; j++) d[i][j] = Math.min(d[i - 1][j] + 1, d[i][j - 1] + 1, d[i - 1][j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1)); return d[a.length][b.length]; }
+    function tokDict() { if (TOK) return TOK; TOK = {}; var ix = index(); Object.keys(ix.exact).forEach(function (k) { k.split(' ').forEach(function (w) { if (w.length >= 4 && /^[a-z]+$/.test(w)) TOK[w] = 1; }); }); return TOK; }
+    function lev(a, b, mx) { if (Math.abs(a.length - b.length) > mx) return mx + 1; var d = [], i, j; for (i = 0; i <= a.length; i++) d[i] = [i]; for (j = 1; j <= b.length; j++) d[0][j] = j; for (i = 1; i <= a.length; i++) for (j = 1; j <= b.length; j++) d[i][j] = Math.min(d[i - 1][j] + 1, d[i][j - 1] + 1, d[i - 1][j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1)); return d[a.length][b.length]; }
+    function styleLike(raw, w, caps) { return caps || raw === raw.toUpperCase() ? w.toUpperCase() : /^[A-Z]/.test(raw) ? w.charAt(0).toUpperCase() + w.slice(1) : w; }
+    function fixWord(tok, dict, caps) {
+      var m = tok.match(/^([^A-Za-z]*)([A-Za-z]{4,})([^A-Za-z]*)$/); if (!m) return tok;
+      var low = m[2].toLowerCase(); if (dict[low]) return tok;
+      var f = fold(low), hit = [];
+      Object.keys(dict).forEach(function (w) { if (fold(w) === f || (low.length >= 5 && lev1(fold(w), f))) hit.push(w); });
+      return hit.length === 1 ? m[1] + styleLike(m[2], hit[0], caps) + m[3] : tok;
+    }
+    var upperPage = {}; tests.forEach(function (t) { if (!ocrPg[t.page] || t.aside) return; var u = upperPage[t.page] = upperPage[t.page] || { u: 0, n: 0 }; u.n++; if (/[A-Z]{3}/.test(t.name) && t.name === String(t.name).toUpperCase()) u.u++; });
     tests.forEach(function (t) {
-      if (!ocrPg[t.page] || t.aside || t.doubt || t.vf || !t.aunit || !t.unit) return;
-      var u = uNorm(t.unit), k = uNorm(t.aunit);
-      if (u && k && u !== k && u.length >= 3 && edit(u, k) <= 2 && !/^(g|mg|ug|ng|pg|iu|miu|uiu|meq|mmol|u)\/(dl|l|ml)$/.test(u)) { t.unitOff = true; }
+      if (!ocrPg[t.page] || t.aside || t.vf) return;
+      var dict = tokDict(), was = {}, toks = String(t.name || '').split(/\s+/), nm;
+      // a word split in two by the picture ("SU GAR")
+      for (var q = 0; q + 1 < toks.length; q++) { var jn = toks[q] + toks[q + 1]; if (/^[A-Za-z]+$/.test(toks[q] + toks[q + 1]) && !dict[toks[q].toLowerCase()] && !dict[toks[q + 1].toLowerCase()] && dict[jn.toLowerCase()]) { toks.splice(q, 2, jn); } }
+      var upg = upperPage[t.page]; nm = toks.map(function (w) { return fixWord(w, dict, upg && upg.u >= upg.n * 0.6); }).join(' ');
+      // a result word that slipped into the name ("COLOUR Pale" + "Yellow"), when the other names on the page are all capitals
+      var up = upperPage[t.page], mm = nm.match(/^([A-Z][A-Z\/&.\-]*(?:\s+[A-Z][A-Z\/&.\-]*)*)\s+([A-Za-z][a-z]+(?:\s+[a-z]+)*)$/);
+      if (mm && up && up.u >= up.n * 0.6 && /^[A-Za-z][A-Za-z ]{2,30}$/.test(String(t.value || '')) && !NUM.test(String(t.value))) { t.value = mm[2] + ' ' + t.value; nm = mm[1]; }
+      if (nm !== t.name) { was.name = t.name; t.name = nm; var a2 = matchAnalyte(nm); if (a2 && !t.analyte) t.analyte = a2.key; }
+      // a result word the picture split across the unit and range columns ("Clea" + "r")
+      // a unit one or two letters from the unit this test is printed in, or from one common unit
+      var uu = uNorm(t.unit);
+      if (t.unit && uu && !/^(g|mg|ug|ng|pg|iu|miu|uiu|meq|mmol|u)\/(dl|l|ml)$/.test(uu) && !UNITS.some(function (x) { return x === uu; })) {
+        var cand = []; if (t.aunit) cand.push(t.aunit);
+        var best = null;
+        cand.concat(UNITS).some(function (x, ix2) { var kk = uNorm(x), d = lev(uu, kk, 2); if (d <= (kk.length >= 4 ? 2 : 1) && uu.length >= 2 && (kk.length >= 3 || (ix2 === 0 && t.aunit))) { if (ix2 === 0 && t.aunit) { best = x; return true; } if (best === null) best = x; else if (best !== x && lev(uu, uNorm(best), 2) >= d) { best = '__tie'; } } return false; });
+        if (best && best !== '__tie') { was.unit = t.unit; t.unit = best; }
+      }
+      if (was.name || was.unit) t.was = was;
     });
     // On a picture, a number is held for a second look whenever the reading may be wrong. It is only ever about how sure the reading is:
     // nothing is changed, nothing is judged, and no status comes from it. The person is asked to look at the page.
@@ -606,7 +635,6 @@
         if (far || swapIn) hold(t, 'digits');
       }
     });
-    tests.forEach(function (t) { if (t.unitOff && !t.doubt) hold(t, 'unit'); });
     var useSex = sex || meta.sex || null;
     tests.forEach(function (t) { var s = statusFor(t.value, t.ref, useSex, t.flag); t.status = s.status; t.band = ''; });
     // second safety net: a row whose 'name' is a range label ("High: >/=", "Borderline high:", "<130") is a continuation of the test above it,
