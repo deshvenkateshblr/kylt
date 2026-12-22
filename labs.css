@@ -134,7 +134,7 @@ input, select, textarea, button { font-family: inherit; }
 
 .lab-steps { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 14px; align-items: center; }
 .lab-step, .lab-step-end { font: 600 12px var(--mono); padding: 8px 12px; border: 1px solid var(--line); background: var(--panel); color: var(--muted); cursor: pointer; }
-.lab-step-end { cursor: default; border-style: dashed; }
+.lab-step-end { cursor: pointer; }
 .lab-step.done { color: var(--teal); border-color: var(--teal); background: var(--teal-soft); }
 .lab-step.cur, .lab-step-end.cur { background: var(--ink); color: #fff; border-color: var(--ink); }
 .lab-walk-sum { font-size: 14px; margin: 0 0 12px; }

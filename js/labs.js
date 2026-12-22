@@ -2,7 +2,7 @@
    Stand-alone: needs only data.labs.js, pdf.js, fflate, labs-binder.js, labs-parse.js. The file is read in this browser and is never
    uploaded. The confirmed values and the original files are kept in this browser (IndexedDB) and travel in a .kylt bundle. */
 (function () {
-  var TOOL_VERSION = '0.21.5';
+  var TOOL_VERSION = '0.22.0';
   var state = { labs: { reports: [], results: [] } };
   var main = document.getElementById('main-content');
   var sex = null; // never set: ranges come only from the report itself
@@ -601,7 +601,7 @@
     }
     for (var i = 1; i <= top; i++) (function (n) {
       p = p.then(function () { return pdf.getPage(n); }).then(function (pg) {
-        return pg.getTextContent().then(function (tc) { return withBold(pg, tc.items); }).then(function (its) {
+        return pg.getTextContent().then(function (tc) { return withBold(pg, tc.items, true); }).then(function (its) {
           var rows = LabParse.rowsFromItems(its), pt = !!its.pictureText;
           if (rows.length >= 4 || !window.LabOcr || st.failed || st.ocr >= ocrMax) { pages.push({ page: n, rows: rows, pictureText: pt }); return; }
           st.ocr++;
@@ -616,7 +616,7 @@
     return p.then(function () { return { pages: pages, ocr: pages.some(function (q) { return q.ocr; }), ocrFailed: st.failed }; });
   }
   /* which text is printed in a bold font: read from the PDF's own font names, so a bold number can be seen as the report's own highlight */
-  function withBold(pg, items) {
+  function withBold(pg, items, deep) {
     if (!pg.getOperatorList || !pg.commonObjs) return Promise.resolve(items);
     return pg.getOperatorList().then(function (ol) {
       /* a page that is mostly one big picture, with text over it, is a scan whose text was typed by another program's OCR: its numbers need the same care as ours */
@@ -634,7 +634,7 @@
         var f = it.fontName; if (!(f in cache)) { var o = null; try { if (pg.commonObjs.has(f)) o = pg.commonObjs.get(f); } catch (e) { o = null; } cache[f] = !!(o && (o.bold || /bold|black|heavy|semibold|demi/i.test(String(o.name || o.fallbackName || '')))); }
         it.bold = cache[f];
       });
-      return items;
+      return deep && items.pictureText && window.LabOcr && LabOcr.crossRead ? LabOcr.crossRead(pg, items).then(function (r) { r.pictureText = true; return r; }) : items;
     }, function () { return items; });
   }
   function scanPdf(file, note) {
@@ -1011,7 +1011,8 @@
   function paintSteps() {
     var w = cur.walk, order = walkOrder(), host = document.getElementById('lab-steps');
     host.innerHTML = '<span class="lab-when">Results pages:</span>' + order.map(function (n) { var st = w.stage === 'page' && n === w.page ? ' cur' : (w.ok[n] ? ' done' : ''); return '<button type="button" class="lab-step' + st + '" data-step="' + n + '" title="Page ' + n + '">' + n + (w.ok[n] ? '&#10003;' : '') + '</button>'; }).join('') +
-      '<span class="lab-step-end' + (w.stage === 'finish' ? ' cur' : '') + '">Save</span>';
+      '<button type="button" class="lab-step-end' + (w.stage === 'finish' ? ' cur' : '') + '" data-finish="1" title="Go to the last step: the date, then save">Save</button>';
+    host.querySelectorAll('[data-finish]').forEach(function (b) { b.addEventListener('click', function () { cur.walk.stage = 'finish'; paintWalk(); window.scrollTo(0, 0); }); });
     host.querySelectorAll('[data-step]').forEach(function (b) { b.addEventListener('click', function () { cur.walk.stage = 'page'; cur.walk.page = +b.getAttribute('data-step'); paintWalk(); }); });
   }
   function nextAfter(n) { var o = walkOrder(), i = o.indexOf(n); return i >= 0 && i < o.length - 1 ? o[i + 1] : 0; }

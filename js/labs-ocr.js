@@ -136,6 +136,36 @@
 
   /* draw a page (pdf.js page or an image page) to a canvas, read it, return items in the page's own units (y up).
      A tilted photo is straightened first (the picture is redrawn level, so the page view and the highlights agree). */
+
+  /* A scan that carries another program's text layer: every number in that layer is read a second time from the picture itself
+     (enlarged, digits and point only). If the two differ only in digits that are easy to mix up (1/7, 3/8, 0/6, 5/6, 6/8, 0/8, 4/9),
+     the number is marked for checking, exactly as for a picture we read ourselves. Nothing is changed. */
+  var PAIRS = { '1': '7', '7': '1', '3': '8', '8': '3', '0': '6', '6': '0', '5': '6', '6': '5', '8': '6', '0': '8', '8': '0', '4': '9', '9': '4' };
+  function confusable(a, b) {
+    a = String(a).replace(/[<>]/g, ''); b = String(b); if (a.length !== b.length || a === b) return false;
+    for (var i = 0; i < a.length; i++) if (a[i] !== b[i] && !(PAIRS[a[i]] === b[i] || PAIRS[b[i]] === a[i])) return false;
+    return true;
+  }
+  function crossRead(pg, items) {
+    var cand = items.filter(function (it) { return /^[<>]?\d{1,6}(?:[.,]\d{1,4})?$/.test(String(it.str || '').trim()); });
+    if (!cand.length) return Promise.resolve(items);
+    var v1 = pg.getViewport({ scale: 1 }), pw = v1.width, ph = v1.height, sc = Math.max(1, Math.min(4, TARGET_W / pw));
+    var vp = pg.getViewport({ scale: sc }), cv = document.createElement('canvas'); cv.width = Math.floor(vp.width); cv.height = Math.floor(vp.height);
+    var cx = cv.getContext('2d'); cx.fillStyle = '#fff'; cx.fillRect(0, 0, cv.width, cv.height);
+    return pg.render({ canvasContext: cx, viewport: vp }).promise.then(function () {
+      var prep = prepare(cv, cv.width, cv.height), sx = pw / prep.width, sy = ph / prep.height;
+      var ws = items.map(function (it) {
+        var h = it.height || Math.abs(it.transform[3]) || 9, tx = it.transform[4], ty = it.transform[5];
+        var b = { x0: tx / sx, x1: (tx + (it.width || 0)) / sx, y0: (ph - ty - h * 0.85) / sy, y1: (ph - ty + h * 0.2) / sy };
+        return { text: String(it.str || ''), bbox: b, confidence: 100, it: it };
+      });
+      return verifyNumbers(ws, prep).then(function () {
+        ws.forEach(function (w) { if (w.vf && w.vf.alt && confusable(String(w.it.str).trim(), w.vf.alt)) w.it.vf = w.vf; });
+        return items;
+      });
+    }).then(function (r) { return r; }, function () { return items; });
+  }
+
   function pageItems(pg, onProgress) {
     function pass() {
       var v1 = pg.getViewport({ scale: 1 }), pw = v1.width, ph = v1.height, sc = Math.max(1, Math.min(4, TARGET_W / pw));
@@ -238,5 +268,5 @@
     });
   }
 
-  root.LabOcr = { imagesToPdf: imagesToPdf, pageItems: pageItems, imageDoc: imageDoc, prepare: prepare, worker: getWorker };
+  root.LabOcr = { imagesToPdf: imagesToPdf, pageItems: pageItems, crossRead: crossRead, imageDoc: imageDoc, prepare: prepare, worker: getWorker };
 })(window);
