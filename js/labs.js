@@ -2,7 +2,7 @@
    Stand-alone: needs only data.labs.js, pdf.js, fflate, labs-binder.js, labs-parse.js. The file is read in this browser and is never
    uploaded. The confirmed values and the original files are kept in this browser (IndexedDB) and travel in a .kylt bundle. */
 (function () {
-  var TOOL_VERSION = '0.20.2';
+  var TOOL_VERSION = '0.20.3';
   var state = { labs: { reports: [], results: [] } };
   var main = document.getElementById('main-content');
   var sex = null; // never set: ranges come only from the report itself
@@ -233,7 +233,7 @@
     if (!window.LabBridge || !window.DIAG) return '';
     var B = LabBridge.latest({ reports: L.reports.filter(matches), results: res }, { noReports: !!(vflt.panel || vflt.pin || vflt.status) }), out = '';
     if (!B.rows.length && !B.other.length) return '';
-    out += '<p class="lab-fine lab-legend"><strong>High</strong> and <strong>Low</strong>: the report showed an H, an L or an arrow. <strong>Highlighted</strong>: the report put another symbol next to the value (such as #, * or &ldquo;Abnormal&rdquo;) without saying which way. <strong>In range</strong>: the report said so itself. This page never decides what a result means; the bars only show where each value sits within the range printed on your report.</p><div class="lab-lcs">';
+    out += '<p class="lab-fine lab-legend"><strong>High</strong> and <strong>Low</strong>: the report showed an H, an L or an arrow. <strong>Highlighted</strong>: the report put another symbol next to the value (such as #, * or &ldquo;Abnormal&rdquo;), or printed it in bold when the others are not, without saying which way. <strong>In range</strong>: the report said so itself. This page never decides what a result means; the bars only show where each value sits within the range printed on your report.</p><div class="lab-lcs">';
     B.rows.forEach(function (r) {
       out += '<article class="lab-lc" data-test="' + esc(r.test) + '"><header class="lab-lc-h"><h3>' + esc(r.test) + '</h3><div class="lab-lc-w"><b>' + esc(fmtDate(r.date)) + '</b><span>' + esc(r.age.label) + (r.age.ago ? ' &middot; ' + esc(r.age.ago) : '') + '</span></div></header>' +
         '<div class="lab-lc-sub">' + (r.panels.length ? 'On the report as: ' + esc(r.panels.join(', ')) + ' &middot; ' : '') + (r.kind === 'report' ? 'written report' : r.n + (r.n === 1 ? ' value' : ' values') + ' read' + (r.lab ? ' (' + esc(r.lab) + ')' : '') + (r.dups ? ' &middot; ' + r.dups + ' repeat' + (r.dups === 1 ? '' : 's') + ' of the same test on this date shown once' : '')) + '</div>';
@@ -582,7 +582,7 @@
     if (textFirst && !window.LabOcr) textFirst = false;
     if (textFirst) {
       var tp = Promise.resolve(), got = [];
-      for (var j = 1; j <= top; j++) (function (n) { tp = tp.then(function () { return pdf.getPage(n); }).then(function (pg) { return pg.getTextContent().then(function (tc) { got.push({ n: n, pg: pg, rows: LabParse.rowsFromItems(tc.items) }); }); }); })(j);
+      for (var j = 1; j <= top; j++) (function (n) { tp = tp.then(function () { return pdf.getPage(n); }).then(function (pg) { return pg.getTextContent().then(function (tc) { return withBold(pg, tc.items); }).then(function (its) { got.push({ n: n, pg: pg, rows: LabParse.rowsFromItems(its) }); }); }); })(j);
       return tp.then(function () {
         if (got.some(function (g) { return g.rows.length >= 4; })) return { pages: got.map(function (g) { return { page: g.n, rows: g.rows }; }), ocr: false, ocrFailed: false };
         return readPages(pdf, cap, ocrMax, note, false);
@@ -590,8 +590,8 @@
     }
     for (var i = 1; i <= top; i++) (function (n) {
       p = p.then(function () { return pdf.getPage(n); }).then(function (pg) {
-        return pg.getTextContent().then(function (tc) {
-          var rows = LabParse.rowsFromItems(tc.items);
+        return pg.getTextContent().then(function (tc) { return withBold(pg, tc.items); }).then(function (its) {
+          var rows = LabParse.rowsFromItems(its);
           if (rows.length >= 4 || !window.LabOcr || st.failed || st.ocr >= ocrMax) { pages.push({ page: n, rows: rows }); return; }
           st.ocr++;
           if (note) note('Reading page ' + n + ' of ' + top + ' from the picture (OCR). This can take a minute…');
@@ -603,6 +603,18 @@
       });
     })(i);
     return p.then(function () { return { pages: pages, ocr: pages.some(function (q) { return q.ocr; }), ocrFailed: st.failed }; });
+  }
+  /* which text is printed in a bold font: read from the PDF's own font names, so a bold number can be seen as the report's own highlight */
+  function withBold(pg, items) {
+    if (!pg.getOperatorList || !pg.commonObjs) return Promise.resolve(items);
+    return pg.getOperatorList().then(function () {
+      var cache = {};
+      items.forEach(function (it) {
+        var f = it.fontName; if (!(f in cache)) { var o = null; try { if (pg.commonObjs.has(f)) o = pg.commonObjs.get(f); } catch (e) { o = null; } cache[f] = !!(o && (o.bold || /bold|black|heavy|semibold|demi/i.test(String(o.name || o.fallbackName || '')))); }
+        it.bold = cache[f];
+      });
+      return items;
+    }, function () { return items; });
   }
   function scanPdf(file, note) {
     var isImg = /^image\//.test(file.type || '');

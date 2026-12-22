@@ -228,6 +228,11 @@ with sync_playwright() as p:
     check(not pu.errs, 'no script errors on the spaced-unit report', str(pu.errs[:2]))
 
     print('Date not found')
+    pb = newpage(b); pb.goto(BASE + 'index.html'); pb.wait_for_selector('#lab-file', state='attached')
+    pb.set_input_files('#lab-file', os.path.join(FX, 'style_q_bold.pdf')); pb.wait_for_selector('#lab-walk-ok', timeout=60000)
+    st = pb.evaluate("() => [...document.querySelectorAll('#lab-walk-left .lab-vt-row')].map(r => r.querySelector('input[type=text]').value + ':' + (/FLAG/.test(r.innerText) ? 'F' : '-'))")
+    check([x for x in st if x.endswith(':F')] == ['HCT:F', 'Neutrophils:F', 'Lymphocytes:F'], 'values printed in bold when the others are not count as highlighted by the report', str(st))
+    pb.close()
     pd = newpage(b); open_report(pd, 'style_j_nodate.pdf'); confirm_all(pd); pd.wait_for_selector('#lab-rr'); pd.click('#lab-rr'); pd.wait_for_selector('#lab-rr-text')
     dt = pd.input_value('#lab-rr-text'); pd.check('#lab-rr-full'); dt2 = pd.input_value('#lab-rr-text')
     check('not found' in dt and 'look like they carry a date' in dt and 'MMM' in dt, 'when the date is not found the report shows the shape of the date-looking lines', dt[dt.find('Report date'):dt.find('Report date') + 420])
@@ -792,9 +797,9 @@ with sync_playwright() as p:
     pd = newpage(b); pd.goto(BASE + 'index.html'); pd.wait_for_function('window.LabParse')
     def cc(x, t): return {'x': x, 'x2': x + len(t) * 5, 'text': t}
     def rw(cells, y): return {'y': y, 'h': 8, 'cells': cells}
-    pgs = [{'page': 1, 'ocr': {'conf': 90, 'low': 0, 'words': 10}, 'rows': [rw([cc(10, 'Test'), cc(150, 'Result'), cc(220, 'Unit'), cc(280, 'Reference')], 10), rw([cc(10, 'Haemoglobin'), cc(150, '17.2'), cc(220, 'g/dL'), cc(280, '13.0 - 17.0')], 20), rw([cc(10, 'Creatinine'), cc(150, '1.1 H'), cc(220, 'mg/dL'), cc(280, '0.7 - 1.3')], 30), rw([cc(10, 'Glucose'), cc(150, '92'), cc(220, 'mg/dL'), cc(280, '70 - 99')], 40), rw([cc(10, 'RDW'), cc(150, '12.9'), cc(220, '%'), cc(280, '77.6 - 74')], 50)]}]
+    pgs = [{'page': 1, 'ocr': {'conf': 90, 'low': 0, 'words': 10}, 'rows': [rw([cc(10, 'Test'), cc(150, 'Result'), cc(220, 'Unit'), cc(280, 'Reference')], 10), rw([cc(10, 'Haemoglobin'), cc(150, '17.2'), cc(220, 'g/dL'), cc(280, '13.0 - 17.0')], 20), rw([cc(10, 'Creatinine'), cc(150, '1.1 H'), cc(220, 'mg/dL'), cc(280, '0.7 - 1.3')], 30), rw([cc(10, 'Glucose'), cc(150, '92'), cc(220, 'mg/dL'), cc(280, '70 - 99')], 40), rw([cc(10, 'HDL cholesterol'), cc(150, '45'), cc(220, 'mC/dl'), cc(280, '40 - 60')], 60), rw([cc(10, 'RDW'), cc(150, '12.9'), cc(220, '%'), cc(280, '77.6 - 74')], 50)]}]
     res = pd.evaluate("(P) => LabParse.extract(P, null, [1], null).tests.map(t => [t.name, !!t.doubt])", pgs)
-    check(res == [['Haemoglobin', True], ['Creatinine', True], ['Glucose', False], ['RDW', True]], 'picture-read number that disagrees with the report mark or range is held for checking', str(res))
+    check(res == [['Haemoglobin', True], ['Creatinine', True], ['Glucose', False], ['HDL cholesterol', True], ['RDW', True]], 'picture-read number that disagrees with the report mark or range is held for checking', str(res))
     pgs[0]['ocr'] = None
     res = pd.evaluate("(P) => LabParse.extract(P, null, [1], null).tests.map(t => !!t.doubt)", pgs)
     check(not any(res), 'a number read from real text is not held by that check', str(res))

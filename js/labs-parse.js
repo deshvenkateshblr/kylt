@@ -164,7 +164,7 @@
   /* ---- text items -> rows of cells ---- */
   function rowsFromItems(items) {
     var its = items.filter(function (i) { return i.str && i.str.trim(); }).map(function (i) {
-      return { t: i.str, x: i.transform[4], y: i.transform[5], w: i.width || 0, h: i.height || Math.abs(i.transform[3]) || 9, vf: i.vf || null };
+      return { t: i.str, x: i.transform[4], y: i.transform[5], w: i.width || 0, h: i.height || Math.abs(i.transform[3]) || 9, vf: i.vf || null, b: !!i.bold };
     });
     if (!its.length) return [];
     var hs = its.map(function (i) { return i.h; }).sort(function (a, b) { return a - b; });
@@ -182,8 +182,8 @@
       r.items.forEach(function (it) {
         var c = cells[cells.length - 1];
         var gap = c ? it.x - c.x2 : 0;
-        if (c && gap < Math.max(med * 0.9, 4)) { c.text += (gap > med * 0.15 ? ' ' : '') + it.t.trim(); c.x2 = it.x + it.w; c.h = Math.max(c.h, it.h); if (it.vf && !c.vf) c.vf = it.vf; }
-        else cells.push({ text: it.t.trim(), x: it.x, x2: it.x + it.w, h: it.h, y: it.y, vf: it.vf || null });
+        if (c && gap < Math.max(med * 0.9, 4)) { c.text += (gap > med * 0.15 ? ' ' : '') + it.t.trim(); c.x2 = it.x + it.w; c.h = Math.max(c.h, it.h); if (it.vf && !c.vf) c.vf = it.vf; if (it.b) c.b = true; }
+        else cells.push({ text: it.t.trim(), x: it.x, x2: it.x + it.w, h: it.h, y: it.y, vf: it.vf || null, b: !!it.b });
       });
       r.cells = cells; r.h = Math.max.apply(null, cells.map(function (c) { return c.h; }));
     });
@@ -284,7 +284,7 @@
     var f = String(flag || '').trim().toLowerCase(), s = '';
     if (/^(h|hh|high|\u2191+)$/.test(f)) s = 'high';
     else if (/^(l|ll|low|\u2193+)$/.test(f)) s = 'low';
-    else if (/^[#*]+$/.test(f) || /^(a|abn|abnormal|critical)$/.test(f)) s = 'abnormal';
+    else if (f === 'bold' || /^[#*]+$/.test(f) || /^(a|abn|abnormal|critical)$/.test(f)) s = 'abnormal';
     return { status: s, band: '' };
   }
 
@@ -497,12 +497,14 @@
         if (!a && !unit && !rangeLike.test(ref)) return;            // no unit and no real range: an address or id, not a result
         if (/[,;:]$/.test(rawVal) || /\b(floor|road|street|plot|flat|door|building|block|sector|nagar|main|cross|layout|pin ?code|opp|near)\b/i.test(line)) { if (!a) return; }
         var first = r.cells[0], box = { x1: Math.min.apply(null, r.cells.map(function (c) { return c.x; })), x2: Math.max.apply(null, r.cells.map(function (c) { return c.x2; })), y1: r.y - 2, y2: r.y + r.h };
-        var t = { page: pg.page, y: r.y, category: panelFor(cat, a ? a.key : ''), name: name, analyte: a ? a.key : '', value: (parts.value || '').trim(), unit: unit || (a ? a.unit : ''), ref: ref, flag: (parts.flag || '').trim(), method: method.slice(0, 60), box: box };
+        var t = { aunit: a ? a.unit || '' : '', page: pg.page, y: r.y, category: panelFor(cat, a ? a.key : ''), name: name, analyte: a ? a.key : '', value: (parts.value || '').trim(), unit: unit || (a ? a.unit : ''), ref: ref, flag: (parts.flag || '').trim(), method: method.slice(0, 60), box: box };
         t.ref = cleanRef(t.ref);
         var mk = String(t.value).match(/^([<>]?\s*-?\d[\d,]*(?:\.\d+)?)\s*([#*\u2191\u2193]+|HH|LL|H|L)$/);
         if (mk && !t.flag) { t.value = mk[1].replace(/\s+/g, ''); t.flag = mk[2]; }
         var vfc = r.cells.filter(function (c) { return c.vf && String(c.text).replace(/\s*[#*\u2191\u2193]+\s*$/, '').replace(/^[<>]\s*/, '').trim() === String(t.value).replace(/^[<>]\s*/, '').trim(); })[0];
         if (vfc) t.vf = vfc.vf;
+        var bc = r.cells.filter(function (c) { return String(c.text).replace(/\s*[#*\u2191\u2193]+\s*$/, '').replace(/^[<>]\s*/, '').trim() === String(t.value).replace(/^[<>]\s*/, '').trim(); })[0];
+        t.vb = bc ? (bc.b ? 1 : 0) : -1; t.nb = first && first.b ? 1 : 0;
         var why = judge(t, a, line, inNotes);
         if (why) { t.aside = why; asideN++; tests.push(t); return; }          // kept in the list, switched off, with the reason
         if (inNotes && a) inNotes = false;
@@ -512,6 +514,11 @@
     // On a page read by OCR, a whole number far above a range printed with decimals is probably a lost decimal point ("457" for "4.57").
     // Nothing is changed and no status is given from it: the row is marked so the person checks the page.
     var ocrPg = {}; pages.forEach(function (pg) { if (pg.ocr) ocrPg[pg.page] = 1; });
+    // A value printed in bold when most values on its page are not is the report's own way of highlighting it.
+    (function () {
+      var byPg = {}; tests.forEach(function (t) { if (t.aside || t.vb < 0 || !/^[<>]?\s*-?\d/.test(String(t.value))) return; (byPg[t.page] = byPg[t.page] || []).push(t); });
+      Object.keys(byPg).forEach(function (k) { var l = byPg[k], nb = l.filter(function (t) { return t.vb === 1 && !t.nb; }).length; if (!nb || nb > l.length * 0.5 || l.length < 4) return; l.forEach(function (t) { if (t.vb === 1 && !t.nb && !t.flag) t.flag = 'bold'; }); });
+    })();
     tests.forEach(function (t) {
       var raw = String(t.value || ''), core = raw;
       if (!ocrPg[t.page] || t.aside || !/^\d{2,4}$/.test(core) || !/\d\.\d/.test(t.ref || '')) return;
@@ -519,6 +526,14 @@
       if (!nums.length) return;
       var hi = Math.max.apply(null, nums), v = Number(core);
       if (v > hi * 3 && v > 10) t.doubt = raw;
+    });
+    // On a picture, a unit that is one or two letters away from the unit this test is usually printed with is probably a misread ("mC/dl" for "mg/dl").
+    function uNorm(u) { return String(u || '').toLowerCase().replace(/[\s.]/g, '').replace(/[\u00b5\u03bc]/g, 'u').replace(/^gm/, 'g').replace(/\/(cumm|cu\.?mm|mm3)$/, '/cumm'); }
+    function edit(a, b) { var d = [], i, j; for (i = 0; i <= a.length; i++) { d[i] = [i]; } for (j = 1; j <= b.length; j++) d[0][j] = j; for (i = 1; i <= a.length; i++) for (j = 1; j <= b.length; j++) d[i][j] = Math.min(d[i - 1][j] + 1, d[i][j - 1] + 1, d[i - 1][j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1)); return d[a.length][b.length]; }
+    tests.forEach(function (t) {
+      if (!ocrPg[t.page] || t.aside || t.doubt || t.vf || !t.aunit || !t.unit) return;
+      var u = uNorm(t.unit), k = uNorm(t.aunit);
+      if (u && k && u !== k && u.length >= 3 && edit(u, k) <= 2 && !/^(g|mg|ug|ng|pg|iu|miu|uiu|meq|mmol|u)\/(dl|l|ml)$/.test(u)) { t.doubt = String(t.value); t.dwhy = 'The unit was read as \u201c' + t.unit + '\u201d. This test is usually printed in \u201c' + t.aunit + '\u201d, so the unit or the number may have been misread.'; }
     });
     // On a picture, a number that disagrees with the report's own mark and printed range is probably misread (1 for 7, 3 for 8 ...).
     // Nothing is changed and no status is given from it: the row is only held until the person has looked at the page.
