@@ -228,6 +228,10 @@ with sync_playwright() as p:
     check(not pu.errs, 'no script errors on the spaced-unit report', str(pu.errs[:2]))
 
     print('Date not found')
+    pt = newpage(b); pt.goto(BASE + 'index.html'); pt.wait_for_selector('#lab-file', state='attached')
+    pt.set_input_files('#lab-file', os.path.join(FX, 'style_r_picture_textlayer.pdf')); pt.wait_for_selector('.lab-vt-row', timeout=60000); pt.wait_for_timeout(600)
+    check(pt.locator('.lab-doubtrow').count() >= 1 and 'Reading confidence is low' in pt.inner_text('.lab-doubtrow >> nth=0'), 'a scan with a hidden text layer is held to the same checks as a picture', pt.inner_text('#lab-walk-left')[:300])
+    pt.close()
     pb = newpage(b); pb.goto(BASE + 'index.html'); pb.wait_for_selector('#lab-file', state='attached')
     pb.set_input_files('#lab-file', os.path.join(FX, 'style_q_bold.pdf')); pb.wait_for_selector('#lab-walk-ok', timeout=60000)
     st = pb.evaluate("() => [...document.querySelectorAll('#lab-walk-left .lab-vt-row')].map(r => r.querySelector('input[type=text]').value + ':' + (/FLAG/.test(r.innerText) ? 'F' : '-'))")

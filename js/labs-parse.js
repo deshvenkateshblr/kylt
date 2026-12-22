@@ -439,7 +439,7 @@
     var meta = { date: '', lab: '', sex: '' }, tests = [], cols = fixed || null, cat = '', last = null, asideN = 0;
     var dateWait = 0, dateTier = 0, lastLine = '';
     pages.forEach(function (pg) {
-      var rows = joinWrapped(pg.rows); dateWait = 0; FUZZY = !!pg.ocr;
+      var rows = joinWrapped(pg.rows); dateWait = 0; FUZZY = !!(pg.ocr || pg.pictureText);
       rows.forEach(function (r) {
         var line = r.cells.map(function (c) { return c.text; }).join(' ');
         if (!meta.sex) { var sm = line.match(/\b(?:sex|gender)\s*[:\-]?\s*(male|female|m|f)\b/i) || line.match(/\b\d{1,3}\s*(?:years?|yrs?|y)\b\s*[\/,|]\s*(male|female|m|f)\b/i) || line.match(/\b(male|female)\s*[\/,|]\s*\d{1,3}\s*(?:years?|yrs?|y)\b/i); if (sm) meta.sex = /^f/i.test(sm[1]) ? 'Female' : 'Male'; }
@@ -514,7 +514,7 @@
     });
     // On a page read by OCR, a whole number far above a range printed with decimals is probably a lost decimal point ("457" for "4.57").
     // Nothing is changed and no status is given from it: the row is marked so the person checks the page.
-    var ocrPg = {}; pages.forEach(function (pg) { if (pg.ocr) ocrPg[pg.page] = 1; });
+    var ocrPg = {}; pages.forEach(function (pg) { if (pg.ocr || pg.pictureText) ocrPg[pg.page] = 1; });
     // A value printed in bold when most values on its page are not is the report's own way of highlighting it.
     (function () {
       var byPg = {}; tests.forEach(function (t) { if (t.aside || t.vb < 0 || !/^[<>]?\s*-?\d/.test(String(t.value))) return; (byPg[t.page] = byPg[t.page] || []).push(t); });

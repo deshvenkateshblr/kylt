@@ -2,7 +2,7 @@
    Stand-alone: needs only data.labs.js, pdf.js, fflate, labs-binder.js, labs-parse.js. The file is read in this browser and is never
    uploaded. The confirmed values and the original files are kept in this browser (IndexedDB) and travel in a .kylt bundle. */
 (function () {
-  var TOOL_VERSION = '0.21.1';
+  var TOOL_VERSION = '0.21.2';
   var state = { labs: { reports: [], results: [] } };
   var main = document.getElementById('main-content');
   var sex = null; // never set: ranges come only from the report itself
@@ -590,22 +590,22 @@
     if (textFirst && !window.LabOcr) textFirst = false;
     if (textFirst) {
       var tp = Promise.resolve(), got = [];
-      for (var j = 1; j <= top; j++) (function (n) { tp = tp.then(function () { return pdf.getPage(n); }).then(function (pg) { return pg.getTextContent().then(function (tc) { return withBold(pg, tc.items); }).then(function (its) { got.push({ n: n, pg: pg, rows: LabParse.rowsFromItems(its) }); }); }); })(j);
+      for (var j = 1; j <= top; j++) (function (n) { tp = tp.then(function () { return pdf.getPage(n); }).then(function (pg) { return pg.getTextContent().then(function (tc) { return withBold(pg, tc.items); }).then(function (its) { got.push({ n: n, pg: pg, rows: LabParse.rowsFromItems(its), pt: !!its.pictureText }); }); }); })(j);
       return tp.then(function () {
-        if (got.some(function (g) { return g.rows.length >= 4; })) return { pages: got.map(function (g) { return { page: g.n, rows: g.rows }; }), ocr: false, ocrFailed: false };
+        if (got.some(function (g) { return g.rows.length >= 4; })) return { pages: got.map(function (g) { return { page: g.n, rows: g.rows, pictureText: g.pt }; }), ocr: false, ocrFailed: false };
         return readPages(pdf, cap, ocrMax, note, false);
       });
     }
     for (var i = 1; i <= top; i++) (function (n) {
       p = p.then(function () { return pdf.getPage(n); }).then(function (pg) {
         return pg.getTextContent().then(function (tc) { return withBold(pg, tc.items); }).then(function (its) {
-          var rows = LabParse.rowsFromItems(its);
-          if (rows.length >= 4 || !window.LabOcr || st.failed || st.ocr >= ocrMax) { pages.push({ page: n, rows: rows }); return; }
+          var rows = LabParse.rowsFromItems(its), pt = !!its.pictureText;
+          if (rows.length >= 4 || !window.LabOcr || st.failed || st.ocr >= ocrMax) { pages.push({ page: n, rows: rows, pictureText: pt }); return; }
           st.ocr++;
           if (note) note('Reading page ' + n + ' of ' + top + ' from the picture (OCR). This can take a minute…');
           return LabOcr.pageItems(pg, function (f) { if (note) note('Reading page ' + n + ' of ' + top + ' from the picture (OCR): ' + Math.round(f * 100) + '%'); }).then(function (res) {
             var orows = LabParse.rowsFromItems(res.items);
-            if (orows.length > rows.length) pages.push({ page: n, rows: orows, ocr: { conf: res.conf, low: res.low, words: res.n } }); else pages.push({ page: n, rows: rows });
+            if (orows.length > rows.length) pages.push({ page: n, rows: orows, ocr: { conf: res.conf, low: res.low, words: res.n } }); else pages.push({ page: n, rows: rows, pictureText: pt });
           }, function (err) { st.failed = true; if (window.console) console.error(err); pages.push({ page: n, rows: rows }); });
         });
       });
@@ -615,7 +615,17 @@
   /* which text is printed in a bold font: read from the PDF's own font names, so a bold number can be seen as the report's own highlight */
   function withBold(pg, items) {
     if (!pg.getOperatorList || !pg.commonObjs) return Promise.resolve(items);
-    return pg.getOperatorList().then(function () {
+    return pg.getOperatorList().then(function (ol) {
+      /* a page that is mostly one big picture, with text over it, is a scan whose text was typed by another program's OCR: its numbers need the same care as ours */
+      try {
+        var O = window.pdfjsLib && pdfjsLib.OPS || {}, big = false;
+        (ol.fnArray || []).forEach(function (fn, k) {
+          var ar = ol.argsArray[k] || [];
+          if (fn === O.paintImageXObject && ar[1] >= 1000 && ar[2] >= 700) big = true;
+          else if (fn === O.paintInlineImageXObject && ar[0] && ar[0].width >= 1000 && ar[0].height >= 700) big = true;
+        });
+        items.pictureText = big;
+      } catch (e) { items.pictureText = false; }
       var cache = {};
       items.forEach(function (it) {
         var f = it.fontName; if (!(f in cache)) { var o = null; try { if (pg.commonObjs.has(f)) o = pg.commonObjs.get(f); } catch (e) { o = null; } cache[f] = !!(o && (o.bold || /bold|black|heavy|semibold|demi/i.test(String(o.name || o.fallbackName || '')))); }
@@ -1346,6 +1356,7 @@
     (cur.cls || []).forEach(function (c) { A.pages.push({ p: c.page, g: f.kinds[c.page] || 'text', f: c.kind, ts: c.table || 0, rs: c.reason || '', ti: String(c.title || '').slice(0, 70) }); });
     if (!A.date.g) A.dl = dateLines();
     var oc = (cur.pages || []).filter(function (q) { return q.ocr; });
+    var ptn = (cur.pages || []).filter(function (q) { return q.pictureText; }).length; if (ptn) A.pictureText = ptn;
     if (oc.length) { var ow = 0, os = 0, ol = 0; oc.forEach(function (q) { ow += q.ocr.words; os += q.ocr.conf * q.ocr.words; ol += q.ocr.low; }); A.ocr = { n: oc.length, conf: ow ? Math.round(os / ow) : 0, low: ol, words: ow }; }
     var vfN = 0, vfC = 0; cur.rows.forEach(function (r) { if (r.vf) { vfN++; if (r.o && String(r.o.value || '').replace(/\s+/g, ' ').trim() !== String(r.value || '').replace(/\s+/g, ' ').trim()) vfC++; } }); if (vfN) A.vf = { n: vfN, c: vfC };
     if (cur.fromImage) A.img = true;
@@ -1396,6 +1407,7 @@
     out.push('');
     out.push('SUMMARY');
     out.push('File: ' + (A.kind === 'pdf' ? (A.img ? 'picture' : 'PDF, ' + A.npages + ' page' + (A.npages === 1 ? '' : 's')) : A.kind === 'image' ? 'photo (no text to read)' : 'typed by hand'));
+    if (A.pictureText) out.push('Text came from a hidden text layer over a picture on ' + A.pictureText + ' page' + (A.pictureText === 1 ? '' : 's') + ' (typed by another program\'s OCR), so its numbers were held to the same checks as a picture.');
     if (A.ocr) out.push('Text came from a picture (OCR) on ' + A.ocr.n + ' page' + (A.ocr.n === 1 ? '' : 's') + ': average confidence ' + A.ocr.conf + '%, ' + A.ocr.low + ' of ' + A.ocr.words + ' words under 60%.');
     if (A.vf) out.push('Numbers from the picture that the reader was unsure of or read two ways: ' + A.vf.n + '; you changed ' + A.vf.c + ' of them.');
     if (A.ocrFail) out.push('The OCR tool did not start on this device, so a picture could not be read.');
