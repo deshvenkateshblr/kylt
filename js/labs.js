@@ -2,7 +2,7 @@
    Stand-alone: needs only data.labs.js, pdf.js, fflate, labs-binder.js, labs-parse.js. The file is read in this browser and is never
    uploaded. The confirmed values and the original files are kept in this browser (IndexedDB) and travel in a .kylt bundle. */
 (function () {
-  var TOOL_VERSION = '0.21.3';
+  var TOOL_VERSION = '0.21.4';
   var state = { labs: { reports: [], results: [] } };
   var main = document.getElementById('main-content');
   var sex = null; // never set: ranges come only from the report itself
@@ -34,16 +34,17 @@
   }
   /* other readings of the same digits, offered as buttons (nothing is applied until the person taps one) */
   function altsHtml(r, i) {
-    var a = r.alts; if (!a) return '';
-    var out = '<span class="lab-alts">';
-    if (a.r && a.r.length) out += 'The range may say: ' + a.r.map(function (x) { return '<button type="button" class="btn secondary lab-fixbtn" data-rfix="' + i + '" data-v="' + esc(x) + '">' + esc(x) + '</button>'; }).join(' ') + ' ';
-    if (a.v && a.v.length) out += 'The number may say: ' + a.v.map(function (x) { return '<button type="button" class="btn secondary lab-fixbtn" data-fix="' + i + '" data-v="' + esc(x) + '">' + esc(x) + '</button>'; }).join(' ') + ' ';
-    return out + '</span> ';
+    var a = r.alts; if (!a) return { r: '', v: '' };
+    function chips(l, att) { return l.map(function (x) { return '<button type="button" class="lab-chip" ' + att + '="' + i + '" data-v="' + esc(x) + '">' + esc(x) + '</button>'; }).join(''); }
+    return {
+      r: a.r && a.r.length ? '<div class="lab-dr-row"><span class="lab-dr-l">The range on the report may say</span><span class="lab-dr-c">' + chips(a.r, 'data-rfix') + '</span></div>' : '',
+      v: a.v && a.v.length ? '<span class="lab-dr-or">or</span>' + chips(a.v, 'data-fix') : ''
+    };
   }
   function doubtRow(r, i) {
     if (!r.on || !r.doubt || r.dok || String(r.value) !== String(r.doubt)) return '';
     var v = String(r.doubt).replace(/\s*[#*]+\s*$/, ''), b = '';
-    if (r.dwhy) return '<tr class="lab-doubtrow" data-dfor="' + i + '"><td colspan="8"><strong>Reading confidence is low.</strong> Please double check this number against the page. Digits such as 1 and 7, 3 and 8, or 0 and 6 are easy to mix up in a picture. ' + altsHtml(r, i) + 'If it is right, confirm it; if not, pick what it says or type it in the Result box: <button type="button" class="btn secondary lab-fixbtn" data-dok="' + i + '">It says ' + esc(v) + '</button></td></tr>';
+    if (r.dwhy) { var al = altsHtml(r, i); return '<tr class="lab-doubtrow" data-dfor="' + i + '"><td colspan="8"><div class="lab-dr"><div class="lab-dr-h"><strong>Please double check this number</strong><span>Reading confidence is low. Digits such as 1 and 7, 3 and 8, or 0 and 6 are easy to mix up in a picture.</span></div>' + al.r + '<div class="lab-dr-row"><span class="lab-dr-l">Look at the page. The number says</span><span class="lab-dr-c"><button type="button" class="lab-yes" data-dok="' + i + '">&#10003; ' + esc(v) + ' is right</button>' + al.v + '</span></div><div class="lab-dr-note">Not one of these? Edit the row and type what the page says.</div></div></td></tr>'; }
     b += ' <button type="button" class="btn secondary lab-fixbtn" data-dok="' + i + '">It says ' + esc(v) + '</button>';
     for (var k = 1; k < v.length; k++) { var c = v.slice(0, k) + '.' + v.slice(k); b += ' <button type="button" class="btn secondary lab-fixbtn" data-fix="' + i + '" data-v="' + esc(c) + '">' + esc(c) + '</button>'; }
     return '<tr class="lab-doubtrow" data-dfor="' + i + '"><td colspan="8"><strong>Reading confidence is low.</strong> The picture was read as “' + esc(v) + '” and a decimal point may have been lost. Please double check it against the page, then pick what it says or type it in the Result box:' + b + '</td></tr>';
