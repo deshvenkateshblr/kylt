@@ -290,6 +290,7 @@
 
   /* ---- metadata ---- */
   var MONTHS = { jan: 1, feb: 2, mar: 3, apr: 4, may: 5, jun: 6, jul: 7, aug: 8, sep: 9, oct: 10, nov: 11, dec: 12 };
+  var CONF = 'Reading confidence is low for this number. Please double check it against the page.';
   function isoDate(s) {
     var m;
     s = String(s).replace(/(\d)(?:st|nd|rd|th)\b/gi, '$1');
@@ -533,31 +534,54 @@
     tests.forEach(function (t) {
       if (!ocrPg[t.page] || t.aside || t.doubt || t.vf || !t.aunit || !t.unit) return;
       var u = uNorm(t.unit), k = uNorm(t.aunit);
-      if (u && k && u !== k && u.length >= 3 && edit(u, k) <= 2 && !/^(g|mg|ug|ng|pg|iu|miu|uiu|meq|mmol|u)\/(dl|l|ml)$/.test(u)) { t.doubt = String(t.value); t.dwhy = 'The unit was read as \u201c' + t.unit + '\u201d. This test is usually printed in \u201c' + t.aunit + '\u201d, so the unit or the number may have been misread.'; }
+      if (u && k && u !== k && u.length >= 3 && edit(u, k) <= 2 && !/^(g|mg|ug|ng|pg|iu|miu|uiu|meq|mmol|u)\/(dl|l|ml)$/.test(u)) { hold(t, 'unit'); }
     });
-    // On a picture, a number that disagrees with the report's own mark and printed range is probably misread (1 for 7, 3 for 8 ...).
-    // Nothing is changed and no status is given from it: the row is only held until the person has looked at the page.
+    // On a picture, a number is held for a second look whenever the reading may be wrong. It is only ever about how sure the reading is:
+    // nothing is changed, nothing is judged, and no status comes from it. The person is asked to look at the page.
+    function hold(t, code) { t.doubt = String(t.value); t.dwhy = CONF; t.dcode = code; }
+    // Printed limits of the common blood-count tests, as labs print them, kept only to notice a misread. Each test lists the scales it is printed in.
+    var BANDS = {
+      hb: [{ lo: [9, 15], hi: [13, 19], v: [1, 25] }],
+      rbc: [{ lo: [3, 5], hi: [4.5, 7], v: [0.5, 10] }],
+      pcv: [{ lo: [30, 45], hi: [40, 56], v: [5, 75] }],
+      mcv: [{ lo: [70, 90], hi: [95, 110], v: [40, 150] }],
+      mch: [{ lo: [24, 28], hi: [30, 36], v: [10, 50] }],
+      mchc: [{ lo: [30, 34], hi: [33, 37], v: [20, 45] }],
+      rdw: [{ lo: [9, 12], hi: [13, 17], v: [5, 40] }, { lo: [33, 45], hi: [45, 60], v: [20, 100] }],
+      wbc: [{ lo: [3, 6], hi: [9, 12], v: [0.3, 200] }, { lo: [3000, 6000], hi: [9000, 12000], v: [300, 200000] }],
+      neut: [{ lo: [35, 55], hi: [65, 85], v: [0, 100] }],
+      lymph: [{ lo: [15, 25], hi: [35, 50], v: [0, 100] }],
+      plt: [{ lo: [100, 170], hi: [350, 500], v: [5, 2000] }, { lo: [100000, 170000], hi: [350000, 500000], v: [5000, 2000000] }, { lo: [1, 1.7], hi: [3.5, 5], v: [0.05, 20] }]
+    };
+    function within(x, b) { return x >= b[0] && x <= b[1]; }
+    var PAIRS = { '1': '7', '7': '1', '3': '8', '8': '3', '0': '6', '6': '0' };
     tests.forEach(function (t) {
       if (!ocrPg[t.page] || t.aside || t.doubt || t.vf) return;
       var vm = String(t.value || '').match(/^(\d+(?:\.\d+)?)\s*[#*]*$/); if (!vm) return;
-      var rg = String(t.ref || '').replace(/,/g, ''), m = rg.match(/^\s*(\d+(?:\.\d+)?)\s*(?:-|\u2013|\u2014|to)\s*(\d+(?:\.\d+)?)\s*$/), lo = null, hi = null;
-      if (m) { lo = +m[1]; hi = +m[2]; if (!(lo < hi)) { t.doubt = String(t.value); t.dwhy = 'The printed range ' + t.ref + ' cannot be right (it starts above where it ends), so the range or the number may have been misread.'; return; } }
+      var v = +vm[1], rg = String(t.ref || '').replace(/,/g, ''), m = rg.match(/^\s*(\d+(?:\.\d+)?)\s*(?:-|\u2013|\u2014|to)\s*(\d+(?:\.\d+)?)\s*$/), lo = null, hi = null;
+      if (m) { lo = +m[1]; hi = +m[2]; if (!(lo < hi)) { hold(t, 'range-inverted'); return; } }
       else if ((m = rg.match(/^\s*(?:<=|\u2264|<)\s*(\d+(?:\.\d+)?)\s*$/))) hi = +m[1];
       else if ((m = rg.match(/^\s*(?:>=|\u2265|>)\s*(\d+(?:\.\d+)?)\s*$/))) lo = +m[1];
-      else return;
-      var v = +vm[1], out = (lo !== null && v < lo) || (hi !== null && v > hi), fl = String(t.flag || '').trim().toLowerCase(), why = '';
-      var hiM = /^(h|hh|high|\u2191+)$/.test(fl), loM = /^(l|ll|low|\u2193+)$/.test(fl), anyM = !!fl;
-      if (out && !anyM) why = 'The number is outside the printed range ' + t.ref + ' but the report shows no mark next to it.';
-      else if (hiM && !(hi !== null && v > hi)) why = 'The report marks it High but the number is not above the printed range ' + t.ref + '.';
-      else if (loM && !(lo !== null && v < lo)) why = 'The report marks it Low but the number is not below the printed range ' + t.ref + '.';
-      if (!why && /[17]/.test(vm[1])) {
-        // 1 and 7 are the digits a picture is most often wrong about: far from the printed range, or inside it if a 1 and a 7 are swapped, means look at the page
+      // 1: what is usually printed for this blood-count test
+      var alts = BANDS[t.analyte];
+      if (alts) {
+        var fit = alts.filter(function (b) { return lo !== null && hi !== null ? within(lo, b.lo) && within(hi, b.hi) : lo !== null ? within(lo, b.lo) : hi !== null ? within(hi, b.hi) : within(v, b.v); });
+        if (m && lo !== null && hi !== null && !fit.length) { hold(t, 'range-unusual'); return; }
+        if (!fit.length) fit = alts.filter(function (b) { return within(v, b.v); });
+        if (!fit.length || !fit.some(function (b) { return within(v, b.v); })) { hold(t, 'value-unusual'); return; }
+      }
+      // 2: the report's own mark and printed range do not agree with the number
+      var out = (lo !== null && v < lo) || (hi !== null && v > hi), fl = String(t.flag || '').trim().toLowerCase();
+      var hiM = /^(h|hh|high|\u2191+)$/.test(fl), loM = /^(l|ll|low|\u2193+)$/.test(fl);
+      if ((lo === null && hi === null)) return;
+      if ((out && !fl) || (hiM && !(hi !== null && v > hi)) || (loM && !(lo !== null && v < lo))) { hold(t, 'mark-range'); return; }
+      // 3: digits a picture easily mixes up (1/7, 3/8, 0/6), in a number far from the printed range or that a swap would bring into it
+      if (/[137806]/.test(vm[1])) {
         var span = (lo !== null && hi !== null) ? hi - lo : Math.max(lo !== null ? lo : 0, hi !== null ? hi : 0), room = Math.max(span * 0.25, 0.01);
         var far = (hi !== null && v > hi + room) || (lo !== null && v < lo - room), swapIn = false, ds = vm[1].split('');
-        ds.forEach(function (d, k) { if (d === '1' || d === '7') { var q = ds.slice(); q[k] = d === '1' ? '7' : '1'; var w = +q.join(''); if (!((lo !== null && w < lo) || (hi !== null && w > hi)) && out) swapIn = true; } });
-        if (far || swapIn) why = 'The number contains a 1 or a 7, which a picture easily mixes up, and it is ' + (swapIn && !far ? 'outside the printed range ' : 'far from the printed range ') + t.ref + '.';
+        ds.forEach(function (d, k) { if (PAIRS[d]) { var q = ds.slice(); q[k] = PAIRS[d]; var w = +q.join(''); if (out && !((lo !== null && w < lo) || (hi !== null && w > hi))) swapIn = true; } });
+        if (far || swapIn) hold(t, 'digits');
       }
-      if (why) { t.doubt = String(t.value); t.dwhy = why; }
     });
     var useSex = sex || meta.sex || null;
     tests.forEach(function (t) { var s = statusFor(t.value, t.ref, useSex, t.flag); t.status = s.status; t.band = ''; });
