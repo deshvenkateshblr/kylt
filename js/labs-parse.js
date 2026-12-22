@@ -520,6 +520,23 @@
       var hi = Math.max.apply(null, nums), v = Number(core);
       if (v > hi * 3 && v > 10) t.doubt = raw;
     });
+    // On a picture, a number that disagrees with the report's own mark and printed range is probably misread (1 for 7, 3 for 8 ...).
+    // Nothing is changed and no status is given from it: the row is only held until the person has looked at the page.
+    tests.forEach(function (t) {
+      if (!ocrPg[t.page] || t.aside || t.doubt || t.vf) return;
+      var vm = String(t.value || '').match(/^(\d+(?:\.\d+)?)\s*[#*]*$/); if (!vm) return;
+      var rg = String(t.ref || '').replace(/,/g, ''), m = rg.match(/^\s*(\d+(?:\.\d+)?)\s*(?:-|\u2013|\u2014|to)\s*(\d+(?:\.\d+)?)\s*$/), lo = null, hi = null;
+      if (m) { lo = +m[1]; hi = +m[2]; if (!(lo < hi)) return; }
+      else if ((m = rg.match(/^\s*(?:<=|\u2264|<)\s*(\d+(?:\.\d+)?)\s*$/))) hi = +m[1];
+      else if ((m = rg.match(/^\s*(?:>=|\u2265|>)\s*(\d+(?:\.\d+)?)\s*$/))) lo = +m[1];
+      else return;
+      var v = +vm[1], out = (lo !== null && v < lo) || (hi !== null && v > hi), fl = String(t.flag || '').trim().toLowerCase(), why = '';
+      var hiM = /^(h|hh|high|\u2191+)$/.test(fl), loM = /^(l|ll|low|\u2193+)$/.test(fl), anyM = !!fl;
+      if (out && !anyM) why = 'The number is outside the printed range ' + t.ref + ' but the report shows no mark next to it.';
+      else if (hiM && !(hi !== null && v > hi)) why = 'The report marks it High but the number is not above the printed range ' + t.ref + '.';
+      else if (loM && !(lo !== null && v < lo)) why = 'The report marks it Low but the number is not below the printed range ' + t.ref + '.';
+      if (why) { t.doubt = String(t.value); t.dwhy = why; }
+    });
     var useSex = sex || meta.sex || null;
     tests.forEach(function (t) { var s = statusFor(t.value, t.ref, useSex, t.flag); t.status = s.status; t.band = ''; });
     // second safety net: a row whose 'name' is a range label ("High: >/=", "Borderline high:", "<130") is a continuation of the test above it,

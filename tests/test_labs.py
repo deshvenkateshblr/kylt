@@ -780,15 +780,24 @@ with sync_playwright() as p:
         co.close()
 
     # written reports: a culture report and an ultrasound report keep their own words and their date
-    for fname, date, needle in [('style_n_culture.pdf', '2026-03-12', 'no growth after 48 hours'), ('style_o_ultrasound.pdf', '2026-03-14', 'no hydronephrosis')]:
+    for fname, date, needle in [('style_n_culture.pdf', '2026-03-12', 'no growth after 48 hours'), ('style_o_ultrasound.pdf', '2026-03-14', 'no hydronephrosis'), ('style_p_us_short.pdf', None, 'post void residue - 135 cc')]:
         pw = newpage(b); pw.goto(BASE + 'index.html'); pw.wait_for_selector('#lab-keep-file', state='attached')
         pw.set_input_files('#lab-keep-file', os.path.join(FX, fname)); pw.wait_for_selector('.lab-staged li', timeout=60000)
+        if date is None: pw.fill('[data-sd="0"]', '2026-03-14'); date = '2026-03-14'
         check(pw.input_value('[data-sd="0"]') == date, fname + ': the date is read', pw.input_value('[data-sd="0"]'))
         pw.click('#lab-keep-go'); pw.wait_for_selector('.lab-reports li'); pw.click('[data-view]'); pw.wait_for_selector('.lw-fd')
         check(needle in pw.inner_text('.lw-fd').lower(), fname + ': the report\'s own words are shown on its page', pw.inner_text('.lw-fd')[:200])
         check('Read the values now' not in pw.inner_text('main'), fname + ': a written report is not offered to be read as values')
         pw.close()
     pd = newpage(b); pd.goto(BASE + 'index.html'); pd.wait_for_function('window.LabParse')
+    def cc(x, t): return {'x': x, 'x2': x + len(t) * 5, 'text': t}
+    def rw(cells, y): return {'y': y, 'h': 8, 'cells': cells}
+    pgs = [{'page': 1, 'ocr': {'conf': 90, 'low': 0, 'words': 10}, 'rows': [rw([cc(10, 'Test'), cc(150, 'Result'), cc(220, 'Unit'), cc(280, 'Reference')], 10), rw([cc(10, 'Haemoglobin'), cc(150, '17.2'), cc(220, 'g/dL'), cc(280, '13.0 - 17.0')], 20), rw([cc(10, 'Creatinine'), cc(150, '1.1 H'), cc(220, 'mg/dL'), cc(280, '0.7 - 1.3')], 30), rw([cc(10, 'Glucose'), cc(150, '92'), cc(220, 'mg/dL'), cc(280, '70 - 99')], 40)]}]
+    res = pd.evaluate("(P) => LabParse.extract(P, null, [1], null).tests.map(t => [t.name, !!t.doubt])", pgs)
+    check(res == [['Haemoglobin', True], ['Creatinine', True], ['Glucose', False]], 'picture-read number that disagrees with the report mark or range is held for checking', str(res))
+    pgs[0]['ocr'] = None
+    res = pd.evaluate("(P) => LabParse.extract(P, null, [1], null).tests.map(t => !!t.doubt)", pgs)
+    check(not any(res), 'a number read from real text is not held by that check', str(res))
     for txt, d in [('Exam Date: 14th March 2026', '2026-03-14'), ('Scan date : March 14, 2026', '2026-03-14'), ('Date of study 2026-03-14', '2026-03-14')]:
         got = pd.evaluate("(t) => LabParse.extract([{page:1,rows:[{y:10,h:8,cells:[{x:10,text:t}]}]}], null, [], null).meta.date", txt)
         check(got == d, 'date wording: ' + txt, str(got))

@@ -2,7 +2,7 @@
    Stand-alone: needs only data.labs.js, pdf.js, fflate, labs-binder.js, labs-parse.js. The file is read in this browser and is never
    uploaded. The confirmed values and the original files are kept in this browser (IndexedDB) and travel in a .kylt bundle. */
 (function () {
-  var TOOL_VERSION = '0.20.0';
+  var TOOL_VERSION = '0.20.1';
   var state = { labs: { reports: [], results: [] } };
   var main = document.getElementById('main-content');
   var sex = null; // never set: ranges come only from the report itself
@@ -31,8 +31,9 @@
       ' or type it in the Result box.</td></tr>';
   }
   function doubtRow(r, i) {
-    if (!r.on || !r.doubt || String(r.value) !== String(r.doubt)) return '';
+    if (!r.on || !r.doubt || r.dok || String(r.value) !== String(r.doubt)) return '';
     var v = String(r.doubt).replace(/\s*[#*]+\s*$/, ''), b = '';
+    if (r.dwhy) return '<tr class="lab-doubtrow" data-dfor="' + i + '"><td colspan="8"><strong>Check this number against the page.</strong> ' + esc(r.dwhy) + ' The picture may have been misread (1 and 7, 3 and 8, 0 and 6 are easy to mix up). Look at the page, then confirm it or type the right number in the Result box: <button type="button" class="btn secondary lab-fixbtn" data-dok="' + i + '">It says ' + esc(v) + '</button></td></tr>';
     b += ' <button type="button" class="btn secondary lab-fixbtn" data-dok="' + i + '">It says ' + esc(v) + '</button>';
     for (var k = 1; k < v.length; k++) { var c = v.slice(0, k) + '.' + v.slice(k); b += ' <button type="button" class="btn secondary lab-fixbtn" data-fix="' + i + '" data-v="' + esc(c) + '">' + esc(c) + '</button>'; }
     return '<tr class="lab-doubtrow" data-dfor="' + i + '"><td colspan="8"><strong>Check this number.</strong> The picture was read as “' + esc(v) + '” but the printed range is ' + esc(r.ref || 'shown') + ', so a decimal point may have been lost. Look at the page, then pick what it says or type it in the Result box:' + b + '</td></tr>';
@@ -785,7 +786,7 @@
     var dom = {};
     tests.forEach(function (t) { if (!t.category && t.analyte) { var tp = LabParse.topicOfAnalyte(t.analyte); if (tp) { (dom[t.page] = dom[t.page] || {})[tp] = ((dom[t.page] || {})[tp] || 0) + 1; } } });
     var main = {}; Object.keys(dom).forEach(function (pg) { var best = '', bn = 0; Object.keys(dom[pg]).forEach(function (k) { if (dom[pg][k] > bn) { bn = dom[pg][k]; best = k; } }); main[pg] = best; });
-    return tests.map(function (t) { return { panel: t.category ? pretty(t.category) : (main[t.page] || ''), method: t.method || '', page: t.page, box: t.box, name: t.name, analyte: t.analyte, value: t.value, unit: t.unit, ref: t.ref, flag: t.flag, status: t.status, band: t.band, on: !t.aside, why: t.aside || '', doubt: t.doubt || '', vf: t.vf || null }; }); }
+    return tests.map(function (t) { return { panel: t.category ? pretty(t.category) : (main[t.page] || ''), method: t.method || '', page: t.page, box: t.box, name: t.name, analyte: t.analyte, value: t.value, unit: t.unit, ref: t.ref, flag: t.flag, status: t.status, band: t.band, on: !t.aside, why: t.aside || '', doubt: t.doubt || '', dwhy: t.dwhy || '', vf: t.vf || null }; }); }
 
   /* ================= first: what we think this report is ================= */
   var ROLES = [['name', 'Test name'], ['value', 'Result'], ['unit', 'Unit'], ['ref', 'Range']];
@@ -944,7 +945,7 @@
     if (!String(r.name).trim()) out.push('No test name.');
     else if (!a) out.push('Not a test we know. Check the spelling; you can keep it as printed.');
     if (!String(r.value).trim()) out.push('No result.');
-    if (r.doubt && String(r.value) === String(r.doubt)) { var v = String(r.doubt).replace(/\s*[#*]+\s*$/, ''), cs = []; for (var k = 1; k < v.length; k++) cs.push(v.slice(0, k) + '.' + v.slice(k)); out.push('The picture reads “' + v + '” but the printed range is ' + (r.ref || 'shown') + ', so a decimal point may have been lost in reading (' + cs.join(', ') + '?). Check the page and correct the value. The status shown is only what the report itself shows.'); }
+    if (r.dwhy && String(r.value) === String(r.doubt)) out.push(r.dwhy + ' The picture may have been misread; check the page. The status shown is only what the report itself shows.'); else if (r.doubt && String(r.value) === String(r.doubt)) { var v = String(r.doubt).replace(/\s*[#*]+\s*$/, ''), cs = []; for (var k = 1; k < v.length; k++) cs.push(v.slice(0, k) + '.' + v.slice(k)); out.push('The picture reads “' + v + '” but the printed range is ' + (r.ref || 'shown') + ', so a decimal point may have been lost in reading (' + cs.join(', ') + '?). Check the page and correct the value. The status shown is only what the report itself shows.'); }
     if (a && a.unit && r.unit && normUnit(r.unit) !== normUnit(a.unit)) out.push('The unit differs from the usual one (' + a.unit + ').');
     if (!String(r.ref).trim()) out.push('No printed range, so no status is given.');
     return out;
