@@ -2,7 +2,7 @@
    Stand-alone: needs only data.labs.js, pdf.js, fflate, labs-binder.js, labs-parse.js. The file is read in this browser and is never
    uploaded. The confirmed values and the original files are kept in this browser (IndexedDB) and travel in a .kylt bundle. */
 (function () {
-  var TOOL_VERSION = '0.21.2';
+  var TOOL_VERSION = '0.21.3';
   var state = { labs: { reports: [], results: [] } };
   var main = document.getElementById('main-content');
   var sex = null; // never set: ranges come only from the report itself
@@ -15,6 +15,8 @@
   function labs() { state.labs = state.labs || { reports: [], results: [] }; state.labs.reports = state.labs.reports || []; state.labs.results = state.labs.results || []; return state.labs; }
   /* a visible line under a row whose number may have lost its decimal point, with one click per possible reading */
   /* a number from a picture that the reader was unsure of, or read two ways, must be confirmed by looking at the page: it cannot be ticked until then */
+  /* a row held only by reading confidence (no picture of the number to choose from) can be ticked: ticking says "I looked at the page and it is right" */
+  function tickable(r) { return !(r.vf && !r.vok); }
   function needsCheck(r) {
     if (!r.on) return false;
     if (r.vf && !r.vok) return true;
@@ -1035,7 +1037,7 @@
       panels[pn].forEach(function (i) {
         var r = cur.rows[i], iss = r.on ? rowIssues(r) : (r.why ? [r.why] : rowIssues(r));
         html += '<tr class="lab-vt-row' + (r.on ? '' : ' off') + (r.ok && r.on ? ' ok' : '') + (iss.length && !r.ok && r.on ? ' warn' : '') + (i === cur.active ? ' active' : '') + '" data-i="' + i + '">' +
-          '<td class="c-ok"><input type="checkbox" data-f="ok"' + (r.ok && !needsCheck(r) ? ' checked' : '') + (r.on && !needsCheck(r) ? '' : ' disabled') + ' aria-label="This row matches the page"' + (needsCheck(r) ? ' title="Check the number against the page first"' : '') + '></td>' +
+          '<td class="c-ok"><input type="checkbox" data-f="ok"' + (r.ok && !needsCheck(r) ? ' checked' : '') + (r.on && tickable(r) ? '' : ' disabled') + ' aria-label="This row matches the page"' + (needsCheck(r) ? ' title="Check the number against the page first"' : '') + '></td>' +
           '<td class="c-name"><input type="text" data-f="name"' + ro(i) + ' value="' + esc(r.name) + '" title="' + esc(r.name) + '" list="lab-names" aria-label="Test name">' + (iss.length ? '<span class="lab-warn" data-warn title="' + esc(iss.join(' ')) + '">&#9888;</span>' : '<span class="lab-warn" data-warn></span>') + '</td>' +
           '<td class="c-val"><input type="text" data-f="value"' + ro(i) + ' value="' + esc(r.value) + '" inputmode="decimal" aria-label="Result"></td>' +
           '<td class="c-unit"><input type="text" data-f="unit"' + ro(i) + ' value="' + esc(r.unit) + '" aria-label="Unit"></td>' +
@@ -1072,14 +1074,14 @@
       var i = +row.getAttribute('data-i');
       row.addEventListener('input', function (e) {
         var f = e.target.getAttribute('data-f'); if (!f) return; var r = cur.rows[i];
-        if (f === 'ok') { r.ok = e.target.checked; row.classList.toggle('ok', r.ok); row.classList.toggle('warn', !r.ok && rowIssues(r).length > 0); recount(); if (r.ok) stepNext(i); return; }
+        if (f === 'ok') { if (e.target.checked && needsCheck(r)) { r.dok = true; r.ok = true; paintWalk(); stepNext(i); return; } r.ok = e.target.checked; row.classList.toggle('ok', r.ok); row.classList.toggle('warn', !r.ok && rowIssues(r).length > 0); recount(); if (r.ok) stepNext(i); return; }
         r[f] = e.target.value; if (f === 'value') r.vok = true; r.ok = !needsCheck(r); delete cur.walk.ok[n];
         if (f === 'name') { var a = LabParse.matchAnalyte(r.name); r.analyte = a ? a.key : ''; if (a && !r.unit) r.unit = a.unit; if (a && !r.panel) r.panel = LabParse.topicOfAnalyte(a.key); }
         var st = stat(r); r.status = st.status; r.band = st.band;
         if (f === 'value') { var dn = row.nextElementSibling; if (dn && dn.classList.contains('lab-doubtrow') && String(r.value) !== String(r.doubt)) dn.remove(); }
         var iss = rowIssues(r); row.querySelector('[data-st]').innerHTML = tbadge(r); var wn = row.querySelector('[data-warn]'); wn.innerHTML = iss.length ? '&#9888;' : ''; wn.title = iss.join(' ');
         if (f === 'value') { var nxr = row.nextElementSibling; while (nxr && nxr.classList.contains('lab-doubtrow')) { var dd = nxr; nxr = nxr.nextElementSibling; dd.remove(); } }
-        var okc = row.querySelector('[data-f=ok]'); okc.disabled = needsCheck(r); okc.checked = r.ok; row.classList.toggle('ok', r.ok); row.classList.remove('warn'); recount();
+        var okc = row.querySelector('[data-f=ok]'); okc.disabled = !(r.on && tickable(r)); okc.checked = r.ok; row.classList.toggle('ok', r.ok); row.classList.remove('warn'); recount();
       });
       row.addEventListener('keydown', function (e) { if (e.key === 'Enter' && e.target.tagName === 'INPUT' && e.target.type === 'text') { e.preventDefault(); var r = cur.rows[i]; if (needsCheck(r)) return; r.ok = true; var cb = row.querySelector('[data-f=ok]'); cb.checked = true; row.classList.add('ok'); row.classList.remove('warn'); recount(); stepNext(i); } });
       row.addEventListener('click', function (e) { if (e.target.tagName === 'BUTTON') return; if (e.target.tagName === 'INPUT') { if (e.target.getAttribute('data-f') !== 'ok') focusRow(i, false); return; } focusRow(i, true); });
