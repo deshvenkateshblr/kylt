@@ -792,9 +792,9 @@ with sync_playwright() as p:
     pd = newpage(b); pd.goto(BASE + 'index.html'); pd.wait_for_function('window.LabParse')
     def cc(x, t): return {'x': x, 'x2': x + len(t) * 5, 'text': t}
     def rw(cells, y): return {'y': y, 'h': 8, 'cells': cells}
-    pgs = [{'page': 1, 'ocr': {'conf': 90, 'low': 0, 'words': 10}, 'rows': [rw([cc(10, 'Test'), cc(150, 'Result'), cc(220, 'Unit'), cc(280, 'Reference')], 10), rw([cc(10, 'Haemoglobin'), cc(150, '17.2'), cc(220, 'g/dL'), cc(280, '13.0 - 17.0')], 20), rw([cc(10, 'Creatinine'), cc(150, '1.1 H'), cc(220, 'mg/dL'), cc(280, '0.7 - 1.3')], 30), rw([cc(10, 'Glucose'), cc(150, '92'), cc(220, 'mg/dL'), cc(280, '70 - 99')], 40)]}]
+    pgs = [{'page': 1, 'ocr': {'conf': 90, 'low': 0, 'words': 10}, 'rows': [rw([cc(10, 'Test'), cc(150, 'Result'), cc(220, 'Unit'), cc(280, 'Reference')], 10), rw([cc(10, 'Haemoglobin'), cc(150, '17.2'), cc(220, 'g/dL'), cc(280, '13.0 - 17.0')], 20), rw([cc(10, 'Creatinine'), cc(150, '1.1 H'), cc(220, 'mg/dL'), cc(280, '0.7 - 1.3')], 30), rw([cc(10, 'Glucose'), cc(150, '92'), cc(220, 'mg/dL'), cc(280, '70 - 99')], 40), rw([cc(10, 'RDW'), cc(150, '12.9'), cc(220, '%'), cc(280, '77.6 - 74')], 50)]}]
     res = pd.evaluate("(P) => LabParse.extract(P, null, [1], null).tests.map(t => [t.name, !!t.doubt])", pgs)
-    check(res == [['Haemoglobin', True], ['Creatinine', True], ['Glucose', False]], 'picture-read number that disagrees with the report mark or range is held for checking', str(res))
+    check(res == [['Haemoglobin', True], ['Creatinine', True], ['Glucose', False], ['RDW', True]], 'picture-read number that disagrees with the report mark or range is held for checking', str(res))
     pgs[0]['ocr'] = None
     res = pd.evaluate("(P) => LabParse.extract(P, null, [1], null).tests.map(t => !!t.doubt)", pgs)
     check(not any(res), 'a number read from real text is not held by that check', str(res))

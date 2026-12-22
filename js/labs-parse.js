@@ -526,7 +526,7 @@
       if (!ocrPg[t.page] || t.aside || t.doubt || t.vf) return;
       var vm = String(t.value || '').match(/^(\d+(?:\.\d+)?)\s*[#*]*$/); if (!vm) return;
       var rg = String(t.ref || '').replace(/,/g, ''), m = rg.match(/^\s*(\d+(?:\.\d+)?)\s*(?:-|\u2013|\u2014|to)\s*(\d+(?:\.\d+)?)\s*$/), lo = null, hi = null;
-      if (m) { lo = +m[1]; hi = +m[2]; if (!(lo < hi)) return; }
+      if (m) { lo = +m[1]; hi = +m[2]; if (!(lo < hi)) { t.doubt = String(t.value); t.dwhy = 'The printed range ' + t.ref + ' cannot be right (it starts above where it ends), so the range or the number may have been misread.'; return; } }
       else if ((m = rg.match(/^\s*(?:<=|\u2264|<)\s*(\d+(?:\.\d+)?)\s*$/))) hi = +m[1];
       else if ((m = rg.match(/^\s*(?:>=|\u2265|>)\s*(\d+(?:\.\d+)?)\s*$/))) lo = +m[1];
       else return;
