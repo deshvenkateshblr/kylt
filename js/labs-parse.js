@@ -550,6 +550,13 @@
       if (out && !anyM) why = 'The number is outside the printed range ' + t.ref + ' but the report shows no mark next to it.';
       else if (hiM && !(hi !== null && v > hi)) why = 'The report marks it High but the number is not above the printed range ' + t.ref + '.';
       else if (loM && !(lo !== null && v < lo)) why = 'The report marks it Low but the number is not below the printed range ' + t.ref + '.';
+      if (!why && /[17]/.test(vm[1])) {
+        // 1 and 7 are the digits a picture is most often wrong about: far from the printed range, or inside it if a 1 and a 7 are swapped, means look at the page
+        var span = (lo !== null && hi !== null) ? hi - lo : Math.max(lo !== null ? lo : 0, hi !== null ? hi : 0), room = Math.max(span * 0.25, 0.01);
+        var far = (hi !== null && v > hi + room) || (lo !== null && v < lo - room), swapIn = false, ds = vm[1].split('');
+        ds.forEach(function (d, k) { if (d === '1' || d === '7') { var q = ds.slice(); q[k] = d === '1' ? '7' : '1'; var w = +q.join(''); if (!((lo !== null && w < lo) || (hi !== null && w > hi)) && out) swapIn = true; } });
+        if (far || swapIn) why = 'The number contains a 1 or a 7, which a picture easily mixes up, and it is ' + (swapIn && !far ? 'outside the printed range ' : 'far from the printed range ') + t.ref + '.';
+      }
       if (why) { t.doubt = String(t.value); t.dwhy = why; }
     });
     var useSex = sex || meta.sex || null;
