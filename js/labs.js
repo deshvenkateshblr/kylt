@@ -2,7 +2,7 @@
    Stand-alone: needs only data.labs.js, pdf.js, fflate, labs-binder.js, labs-parse.js. The file is read in this browser and is never
    uploaded. The confirmed values and the original files are kept in this browser (IndexedDB) and travel in a .kylt bundle. */
 (function () {
-  var TOOL_VERSION = '0.21.0';
+  var TOOL_VERSION = '0.21.1';
   var state = { labs: { reports: [], results: [] } };
   var main = document.getElementById('main-content');
   var sex = null; // never set: ranges come only from the report itself
@@ -30,10 +30,18 @@
       (a ? ' <button type="button" class="btn secondary lab-fixbtn" data-vok="' + i + '" data-v="' + esc(a) + '">It says ' + esc(a) + '</button>' : '') +
       ' or type it in the Result box.</td></tr>';
   }
+  /* other readings of the same digits, offered as buttons (nothing is applied until the person taps one) */
+  function altsHtml(r, i) {
+    var a = r.alts; if (!a) return '';
+    var out = '<span class="lab-alts">';
+    if (a.r && a.r.length) out += 'The range may say: ' + a.r.map(function (x) { return '<button type="button" class="btn secondary lab-fixbtn" data-rfix="' + i + '" data-v="' + esc(x) + '">' + esc(x) + '</button>'; }).join(' ') + ' ';
+    if (a.v && a.v.length) out += 'The number may say: ' + a.v.map(function (x) { return '<button type="button" class="btn secondary lab-fixbtn" data-fix="' + i + '" data-v="' + esc(x) + '">' + esc(x) + '</button>'; }).join(' ') + ' ';
+    return out + '</span> ';
+  }
   function doubtRow(r, i) {
     if (!r.on || !r.doubt || r.dok || String(r.value) !== String(r.doubt)) return '';
     var v = String(r.doubt).replace(/\s*[#*]+\s*$/, ''), b = '';
-    if (r.dwhy) return '<tr class="lab-doubtrow" data-dfor="' + i + '"><td colspan="8"><strong>Reading confidence is low.</strong> Please double check this number against the page. Digits such as 1 and 7, 3 and 8, or 0 and 6 are easy to mix up in a picture. If it is right, confirm it; if not, type the right number in the Result box: <button type="button" class="btn secondary lab-fixbtn" data-dok="' + i + '">It says ' + esc(v) + '</button></td></tr>';
+    if (r.dwhy) return '<tr class="lab-doubtrow" data-dfor="' + i + '"><td colspan="8"><strong>Reading confidence is low.</strong> Please double check this number against the page. Digits such as 1 and 7, 3 and 8, or 0 and 6 are easy to mix up in a picture. ' + altsHtml(r, i) + 'If it is right, confirm it; if not, pick what it says or type it in the Result box: <button type="button" class="btn secondary lab-fixbtn" data-dok="' + i + '">It says ' + esc(v) + '</button></td></tr>';
     b += ' <button type="button" class="btn secondary lab-fixbtn" data-dok="' + i + '">It says ' + esc(v) + '</button>';
     for (var k = 1; k < v.length; k++) { var c = v.slice(0, k) + '.' + v.slice(k); b += ' <button type="button" class="btn secondary lab-fixbtn" data-fix="' + i + '" data-v="' + esc(c) + '">' + esc(c) + '</button>'; }
     return '<tr class="lab-doubtrow" data-dfor="' + i + '"><td colspan="8"><strong>Reading confidence is low.</strong> The picture was read as “' + esc(v) + '” and a decimal point may have been lost. Please double check it against the page, then pick what it says or type it in the Result box:' + b + '</td></tr>';
@@ -798,7 +806,7 @@
     var dom = {};
     tests.forEach(function (t) { if (!t.category && t.analyte) { var tp = LabParse.topicOfAnalyte(t.analyte); if (tp) { (dom[t.page] = dom[t.page] || {})[tp] = ((dom[t.page] || {})[tp] || 0) + 1; } } });
     var main = {}; Object.keys(dom).forEach(function (pg) { var best = '', bn = 0; Object.keys(dom[pg]).forEach(function (k) { if (dom[pg][k] > bn) { bn = dom[pg][k]; best = k; } }); main[pg] = best; });
-    return tests.map(function (t) { return { panel: t.category ? pretty(t.category) : (main[t.page] || ''), method: t.method || '', page: t.page, box: t.box, name: t.name, analyte: t.analyte, value: t.value, unit: t.unit, ref: t.ref, flag: t.flag, status: t.status, band: t.band, on: !t.aside, why: t.aside || '', doubt: t.doubt || '', dwhy: t.dwhy || '', vf: t.vf || null }; }); }
+    return tests.map(function (t) { return { panel: t.category ? pretty(t.category) : (main[t.page] || ''), method: t.method || '', page: t.page, box: t.box, name: t.name, analyte: t.analyte, value: t.value, unit: t.unit, ref: t.ref, flag: t.flag, status: t.status, band: t.band, on: !t.aside, why: t.aside || '', doubt: t.doubt || '', dwhy: t.dwhy || '', alts: t.alts || null, vf: t.vf || null }; }); }
 
   /* ================= first: what we think this report is ================= */
   var ROLES = [['name', 'Test name'], ['value', 'Result'], ['unit', 'Unit'], ['ref', 'Range']];
@@ -1073,6 +1081,10 @@
     host.querySelectorAll('[data-dok]').forEach(function (b) { b.addEventListener('click', function () { var r = cur.rows[+b.getAttribute('data-dok')]; r.dok = true; r.ok = true; paintWalk(); }); });
     host.querySelectorAll('[data-fix]').forEach(function (b) { b.addEventListener('click', function () {
       var i = +b.getAttribute('data-fix'), row = host.querySelector('.lab-vt-row[data-i="' + i + '"]'), inp = row && row.querySelector('input[data-f=value]');
+      if (!inp) return; inp.value = b.getAttribute('data-v'); inp.dispatchEvent(new Event('input', { bubbles: true })); focusRow(i, false);
+    }); });
+    host.querySelectorAll('[data-rfix]').forEach(function (b) { b.addEventListener('click', function () {
+      var i = +b.getAttribute('data-rfix'), row = host.querySelector('.lab-vt-row[data-i="' + i + '"]'), inp = row && row.querySelector('input[data-f=ref]');
       if (!inp) return; inp.value = b.getAttribute('data-v'); inp.dispatchEvent(new Event('input', { bubbles: true })); focusRow(i, false);
     }); });
     host.querySelectorAll('[data-drop]').forEach(function (b) { b.addEventListener('click', function () { var r = cur.rows[+b.getAttribute('data-drop')]; r.on = !r.on; if (!r.on) r.ok = false; paintWalk(); }); });

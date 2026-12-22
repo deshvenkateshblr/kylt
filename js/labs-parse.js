@@ -534,11 +534,11 @@
     tests.forEach(function (t) {
       if (!ocrPg[t.page] || t.aside || t.doubt || t.vf || !t.aunit || !t.unit) return;
       var u = uNorm(t.unit), k = uNorm(t.aunit);
-      if (u && k && u !== k && u.length >= 3 && edit(u, k) <= 2 && !/^(g|mg|ug|ng|pg|iu|miu|uiu|meq|mmol|u)\/(dl|l|ml)$/.test(u)) { hold(t, 'unit'); }
+      if (u && k && u !== k && u.length >= 3 && edit(u, k) <= 2 && !/^(g|mg|ug|ng|pg|iu|miu|uiu|meq|mmol|u)\/(dl|l|ml)$/.test(u)) { t.unitOff = true; }
     });
     // On a picture, a number is held for a second look whenever the reading may be wrong. It is only ever about how sure the reading is:
     // nothing is changed, nothing is judged, and no status comes from it. The person is asked to look at the page.
-    function hold(t, code) { t.doubt = String(t.value); t.dwhy = CONF; t.dcode = code; }
+    function hold(t, code) { t.doubt = String(t.value); t.dwhy = CONF; t.dcode = code; t.alts = readingsFor(t, code); }
     // Printed limits of the common blood-count tests, as labs print them, kept only to notice a misread. Each test lists the scales it is printed in.
     var BANDS = {
       hb: [{ lo: [9, 15], hi: [13, 19], v: [1, 25] }],
@@ -554,6 +554,29 @@
       plt: [{ lo: [100, 170], hi: [350, 500], v: [5, 2000] }, { lo: [100000, 170000], hi: [350000, 500000], v: [5000, 2000000] }, { lo: [1, 1.7], hi: [3.5, 5], v: [0.05, 20] }]
     };
     function within(x, b) { return x >= b[0] && x <= b[1]; }
+    var SWAP = { '1': '7', '7': '1', '3': '8', '8': '3', '0': '6', '6': '0' };
+    /* other ways a picture could have read the same digits: up to two of 1/7, 3/8, 0/6 swapped. Only offered as buttons; nothing is applied. */
+    function variants(str, maxSw) {
+      var out = {}, ds = String(str).split(''), pos = [];
+      ds.forEach(function (d, i) { if (SWAP[d]) pos.push(i); });
+      function go(from, left, cur) { if (left === 0) return; for (var k = from; k < pos.length; k++) { var q = cur.slice(); q[pos[k]] = SWAP[ds[pos[k]]]; var z = q.join(''); out[z] = 1; go(k + 1, left - 1, q); } }
+      go(0, maxSw, ds); delete out[String(str)]; return Object.keys(out);
+    }
+    function bandFits(key, lo, hi) { var al = BANDS[key]; if (!al) return true; return al.some(function (b) { return within(lo, b.lo) && within(hi, b.hi); }); }
+    function readingsFor(t, code) {
+      var vm = String(t.value || '').match(/^(\d+(?:\.\d+)?)\s*[#*]*$/); if (!vm) return null;
+      var rg = String(t.ref || '').replace(/,/g, ''), m = rg.match(/^\s*(\d+(?:\.\d+)?)\s*(-|\u2013|\u2014|to)\s*(\d+(?:\.\d+)?)\s*$/), res = { v: [], r: [] }, al = BANDS[t.analyte], goodRange = null;
+      if (m && /^range-/.test(code)) {
+        variants(m[1], 1).map(function (x) { return [x, m[3]]; }).concat(variants(m[3], 1).map(function (x) { return [m[1], x]; })).forEach(function (pr) {
+          if (+pr[0] < +pr[1] && bandFits(t.analyte, +pr[0], +pr[1]) && res.r.length < 4) res.r.push(pr[0] + ' ' + m[2] + ' ' + pr[1]);
+        });
+      }
+      if (m && !/^range-/.test(code) || (m && res.r.length)) { var a0 = res.r.length ? res.r[0].split(/\s*(?:-|\u2013|\u2014|to)\s*/) : [m[1], m[3]]; goodRange = [+a0[0], +a0[1]]; }
+      var cands = variants(vm[1], 2).filter(function (x) { var n = +x; return isFinite(n) && (!al || al.some(function (b) { return within(n, b.v); })); });
+      cands.sort(function (x, y) { var ix = goodRange && +x >= goodRange[0] && +x <= goodRange[1] ? 0 : 1, iy = goodRange && +y >= goodRange[0] && +y <= goodRange[1] ? 0 : 1; return ix - iy || (x.length - y.length) || (Math.abs(+x - (goodRange ? (goodRange[0] + goodRange[1]) / 2 : +vm[1])) - Math.abs(+y - (goodRange ? (goodRange[0] + goodRange[1]) / 2 : +vm[1]))); });
+      res.v = cands.filter(function (x) { return !goodRange || (+x >= goodRange[0] && +x <= goodRange[1]) || cands.length <= 3; }).slice(0, 4);
+      return res.v.length || res.r.length ? res : null;
+    }
     var PAIRS = { '1': '7', '7': '1', '3': '8', '8': '3', '0': '6', '6': '0' };
     tests.forEach(function (t) {
       if (!ocrPg[t.page] || t.aside || t.doubt || t.vf) return;
@@ -583,6 +606,7 @@
         if (far || swapIn) hold(t, 'digits');
       }
     });
+    tests.forEach(function (t) { if (t.unitOff && !t.doubt) hold(t, 'unit'); });
     var useSex = sex || meta.sex || null;
     tests.forEach(function (t) { var s = statusFor(t.value, t.ref, useSex, t.flag); t.status = s.status; t.band = ''; });
     // second safety net: a row whose 'name' is a range label ("High: >/=", "Borderline high:", "<130") is a continuation of the test above it,

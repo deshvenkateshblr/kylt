@@ -802,6 +802,9 @@ with sync_playwright() as p:
     check(res == [['Haemoglobin', True], ['Creatinine', True], ['Glucose', False], ['HDL cholesterol', True], ['Urea', True], ['Sodium', True], ['Haemoglobin', True], ['MCHC', True], ['Glucose', True], ['Platelet Count', False], ['RDW', True]], 'picture-read number that disagrees with the report mark or range is held for checking', str(res))
     why = pd.evaluate("(P) => LabParse.extract(P, null, [1], null).tests.filter(t => t.dwhy).map(t => t.dwhy)", pgs)
     check(why and all('Reading confidence is low' in w and not re.search(r'range|outside|above|below|high|low number|normal', w.replace('Reading confidence is low', ''), re.I) for w in why), 'the message only says reading confidence is low: nothing about the value being in or out of range', str(why[:2]))
+    pg2 = [{'page': 1, 'ocr': {'conf': 90, 'low': 0, 'words': 10}, 'rows': [rw([cc(10, 'Test'), cc(150, 'Result'), cc(220, 'Unit'), cc(280, 'Reference')], 10), rw([cc(10, 'HAEMOGLOBIN'), cc(150, '77.7'), cc(220, 'em%'), cc(280, '71.2 - 14.4')], 20), rw([cc(10, 'MCHC'), cc(150, '33.1'), cc(220, 'g/dL'), cc(280, '32 - 35')], 30)]}]
+    al = pd.evaluate("(P) => LabParse.extract(P, null, [1], null).tests.map(t => t.alts || null)", pg2)
+    check(al[0] and '11.2 - 14.4' in al[0]['r'] and al[0]['v'][0] == '11.7' and al[1] is None, 'a held number offers the other readings of the same digits (11.7, 11.2 - 14.4) as buttons, and a sure one offers none', str(al))
     pgs[0]['ocr'] = None
     res = pd.evaluate("(P) => LabParse.extract(P, null, [1], null).tests.map(t => !!t.doubt)", pgs)
     check(not any(res), 'a number read from real text is not held by that check', str(res))
