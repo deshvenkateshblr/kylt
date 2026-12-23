@@ -615,11 +615,19 @@
     each(tests, function (t) {
       if (!ocrPg[t.page] || t.aside) return;
       var rg0 = String(t.ref || '').replace(/,/g, ''), m0 = rg0.match(/^\s*(\d+(?:\.\d+)?)\s*(-|\u2013|\u2014|to)\s*(\d+(?:\.\d+)?)\s*$/);
-      if (!m0) return;
+      if (!m0) {
+        // letters standing in for digits ("1s0 - 450"): offered as the likely reading, never applied
+        var fx = String(t.ref || '').replace(/[A-Za-z0-9.]+/g, function (w) { return /\d/.test(w) && /^[\dOolIsSBZ.]+$/.test(w) ? w.replace(/[Oo]/g, '0').replace(/[lI]/g, '1').replace(/[Ss]/g, '5').replace(/B/g, '8').replace(/Z/g, '2') : w; }), mf = fx.replace(/,/g, '').match(/^\s*(\d+(?:\.\d+)?)\s*(-|\u2013|\u2014|to)\s*(\d+(?:\.\d+)?)\s*$/);
+        if (mf && fx !== t.ref) { t.rwhy = true; t.ralts = [fx]; }
+        return;
+      }
       var l0 = +m0[1], h0 = +m0[3], bad = !(l0 < h0) || (BANDS[t.analyte] && !bandFits(t.analyte, l0, h0));
       if (!bad) return;
       var rc = [];
-      variants(m0[1], 1).map(function (x) { return [x, m0[3]]; }).concat(variants(m0[3], 1).map(function (x) { return [m0[1], x]; })).forEach(function (pr) { if (+pr[0] < +pr[1] && bandFits(t.analyte, +pr[0], +pr[1]) && rc.length < 4) rc.push(pr[0] + ' ' + m0[2] + ' ' + pr[1]); });
+      var vl = [m0[1]].concat(variants(m0[1], 2)), vh = [m0[3]].concat(variants(m0[3], 2)), cp = [];
+      vl.forEach(function (x) { vh.forEach(function (y) { if ((x !== m0[1] || y !== m0[3]) && +x < +y && bandFits(t.analyte, +x, +y)) cp.push([x, y, (x !== m0[1] ? 1 : 0) + (y !== m0[3] ? 1 : 0), Math.abs(x.length - m0[1].length) + Math.abs(y.length - m0[3].length)]); }); });
+      cp.sort(function (a, b) { return a[2] - b[2] || (BANDS[t.analyte] ? 0 : (+b[1] - +b[0]) - (+a[1] - +a[0])); });
+      cp.slice(0, 4).forEach(function (pr) { rc.push(pr[0] + ' ' + m0[2] + ' ' + pr[1]); });
       t.rwhy = true; t.ralts = rc;
     });
     each(tests, function (t) {
