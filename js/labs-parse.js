@@ -290,6 +290,9 @@
 
   /* ---- metadata ---- */
   var MONTHS = { jan: 1, feb: 2, mar: 3, apr: 4, may: 5, jun: 6, jul: 7, aug: 8, sep: 9, oct: 10, nov: 11, dec: 12 };
+  /* a slip in one tidy-up step must never lose the reading: each step and each row is guarded, and the row stays as it was read */
+  function guard(fn) { try { fn(); } catch (e) { if (typeof console !== 'undefined' && console.warn) console.warn('labs-parse step skipped', e); } }
+  function each(list, fn) { list.forEach(function (x) { guard(function () { fn(x); }); }); }
   var CONF = 'Reading confidence is low for this number. Please double check it against the page.';
   function isoDate(s) {
     var m;
@@ -517,11 +520,11 @@
     // Nothing is changed and no status is given from it: the row is marked so the person checks the page.
     var ocrPg = {}; pages.forEach(function (pg) { if (pg.ocr || pg.pictureText) ocrPg[pg.page] = 1; });
     // A value printed in bold when most values on its page are not is the report's own way of highlighting it.
-    (function () {
-      var byPg = {}; tests.forEach(function (t) { if (t.aside || t.vb < 0 || !/^[<>]?\s*-?\d/.test(String(t.value))) return; (byPg[t.page] = byPg[t.page] || []).push(t); });
+    guard(function () {
+      var byPg = {}; each(tests, function (t) { if (t.aside || t.vb < 0 || !/^[<>]?\s*-?\d/.test(String(t.value))) return; (byPg[t.page] = byPg[t.page] || []).push(t); });
       Object.keys(byPg).forEach(function (k) { var l = byPg[k], nb = l.filter(function (t) { return t.vb === 1 && !t.nb; }).length; if (!nb || nb > l.length * 0.5 || l.length < 4) return; l.forEach(function (t) { if (t.vb === 1 && !t.nb && !t.flag) t.flag = 'bold'; }); });
-    })();
-    tests.forEach(function (t) {
+    });
+    each(tests, function (t) {
       var raw = String(t.value || ''), core = raw;
       if (!ocrPg[t.page] || t.aside || !/^\d{2,4}$/.test(core) || !/\d\.\d/.test(t.ref || '')) return;
       var nums = (t.ref.match(/\d+(?:\.\d+)?/g) || []).map(Number).filter(function (n) { return isFinite(n); });
@@ -543,9 +546,10 @@
       Object.keys(dict).forEach(function (w) { if (fold(w) === f || (low.length >= 5 && lev1(fold(w), f))) hit.push(w); });
       return hit.length === 1 ? m[1] + styleLike(m[2], hit[0], caps) + m[3] : tok;
     }
-    var upperPage = {}; tests.forEach(function (t) { if (!ocrPg[t.page] || t.aside) return; var u = upperPage[t.page] = upperPage[t.page] || { u: 0, n: 0 }; u.n++; if (/[A-Z]{3}/.test(t.name) && t.name === String(t.name).toUpperCase()) u.u++; });
-    tests.forEach(function (t) {
+    var upperPage = {}; each(tests, function (t) { if (!ocrPg[t.page] || t.aside) return; var u = upperPage[t.page] = upperPage[t.page] || { u: 0, n: 0 }; u.n++; if (/[A-Z]{3}/.test(t.name) && t.name === String(t.name).toUpperCase()) u.u++; });
+    each(tests, function (t) {
       if (!ocrPg[t.page] || t.aside || t.vf) return;
+      if (String(t.name || '').length > 120) return;
       var dict = tokDict(), was = {}, toks = String(t.name || '').split(/\s+/), nm;
       // a word split in two by the picture ("SU GAR")
       for (var q = 0; q + 1 < toks.length; q++) { var jn = toks[q] + toks[q + 1]; if (/^[A-Za-z]+$/.test(toks[q] + toks[q + 1]) && !dict[toks[q].toLowerCase()] && !dict[toks[q + 1].toLowerCase()] && dict[jn.toLowerCase()]) { toks.splice(q, 2, jn); } }
@@ -607,7 +611,7 @@
       return res.v.length || res.r.length ? res : null;
     }
     var PAIRS = { '1': '7', '7': '1', '3': '8', '8': '3', '0': '6', '6': '0' };
-    tests.forEach(function (t) {
+    each(tests, function (t) {
       if (!ocrPg[t.page] || t.aside || t.doubt || t.vf) return;
       var vm = String(t.value || '').match(/^(\d+(?:\.\d+)?)\s*[#*]*$/); if (!vm) return;
       var v = +vm[1], rg = String(t.ref || '').replace(/,/g, ''), m = rg.match(/^\s*(\d+(?:\.\d+)?)\s*(?:-|\u2013|\u2014|to)\s*(\d+(?:\.\d+)?)\s*$/), lo = null, hi = null;

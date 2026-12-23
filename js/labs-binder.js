@@ -27,7 +27,7 @@
   function del(id) { delete mem[id]; return tx('readwrite', function (s) { return s.delete(id); }).catch(function () {}); }
   function keys() { return tx('readonly', function (s) { return s.getAllKeys(); }).then(function (k) { return (k || []).concat(Object.keys(mem)); }).catch(function () { return Object.keys(mem); }); }
 
-  function saveMeta(m) { memMeta = m; return tx('readwrite', function (s) { return s.put(m, 'state'); }, META).catch(function () {}); }
+  function saveMeta(m) { memMeta = m; return tx('readwrite', function (s) { return s.put(m, 'state'); }, META).then(function () { return true; }, function () { return false; }); }
   function loadMeta() { return tx('readonly', function (s) { return s.get('state'); }, META).then(function (m) { return m || memMeta; }).catch(function () { return memMeta; }); }
   var EXT = { 'application/pdf': 'pdf', 'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp', 'image/heic': 'heic' };
   function safe(s) { return String(s || '').normalize('NFKD').replace(/[^\w\- ]+/g, '').trim().replace(/\s+/g, '-').slice(0, 40); }

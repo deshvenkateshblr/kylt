@@ -86,7 +86,7 @@
         return w.recognize(cv).then(function (r) {
           var t = String(r.data.text || '').replace(/\s+/g, ''), o = (x.text || '').trim(), suf = (o.match(/[#*]+$/) || [''])[0], core = o.slice(0, o.length - suf.length);
           if (/^\d+\.\d+$/.test(t) && t.replace('.', '') === core) { x.text = t + suf; x.rechecked = true; }
-        }).then(function () { return w; });
+        }).then(function () { cv.width = cv.height = 0; return w; }, function () { cv.width = cv.height = 0; return w; });
       });
     });
     return p.then(function () {}, function () {});
@@ -120,7 +120,7 @@
             sm.getContext('2d').drawImage(prep, b.x0 - 12, b.y0 - 12, b.x1 - b.x0 + 24, b.y1 - b.y0 + 24, 0, 0, sm.width, sm.height);
             x.vf = { alt: alt, conf: Math.round(x.confidence), crop: sm.toDataURL('image/png') };
           }
-        }).then(function () { return w; });
+        }).then(function () { cv.width = cv.height = 0; return w; }, function () { cv.width = cv.height = 0; return w; });
       });
     });
     return p.then(function () {}, function () {});
@@ -161,6 +161,7 @@
       });
       return verifyNumbers(ws, prep).then(function () {
         ws.forEach(function (w) { if (w.vf && w.vf.alt && confusable(String(w.it.str).trim(), w.vf.alt)) w.it.vf = w.vf; });
+        prep.width = prep.height = 0; cv.width = cv.height = 0;
         return items;
       });
     }).then(function (r) { return r; }, function () { return items; });
@@ -193,6 +194,7 @@
         /* the printed baseline groups words of one row far better than the box bottom, which drops for g, y, p and brackets */
         items.push({ str: t, transform: [1, 0, 0, 1, b.x0 * sx, r.ph - bl * sy], width: (b.x1 - b.x0) * sx, height: (b.y1 - b.y0) * sy, conf: w.confidence, vf: w.vf || null });
       });
+      try { r.prep.width = r.prep.height = 0; } catch (e) { /* memory is released as soon as the words are read */ }
       return { items: items, conf: n ? Math.round(sum / n) : 0, low: low, n: n };
     });
     chain = run.then(function () {}, function () {});

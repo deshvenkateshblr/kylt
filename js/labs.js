@@ -2,7 +2,7 @@
    Stand-alone: needs only data.labs.js, pdf.js, fflate, labs-binder.js, labs-parse.js. The file is read in this browser and is never
    uploaded. The confirmed values and the original files are kept in this browser (IndexedDB) and travel in a .kylt bundle. */
 (function () {
-  var TOOL_VERSION = '0.22.0';
+  var TOOL_VERSION = '0.22.1';
   var state = { labs: { reports: [], results: [] } };
   var main = document.getElementById('main-content');
   var sex = null; // never set: ranges come only from the report itself
@@ -100,7 +100,20 @@
     var t = d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
     return (same ? 'today' : fmtDate(d.getFullYear() + '-' + ('0' + (d.getMonth() + 1)).slice(-2) + '-' + ('0' + d.getDate()).slice(-2))) + ' at ' + t;
   }
-  function persist() { LabBinder.saveMeta({ labs: state.labs }); }
+  var saveWarned = false;
+  function persist() {
+    LabBinder.saveMeta({ labs: state.labs }).then(function (ok) {
+      if (ok === false && !saveWarned) { saveWarned = true; try { toast('This browser could not keep your reports (a private window, or storage is full). Save a .kylt file so nothing is lost.', true); } catch (e) { /* the page still works */ } }
+      if (ok === true) saveWarned = false;
+    });
+  }
+  /* whatever was stored, the page starts: odd entries are dropped, never trusted */
+  function cleanState() {
+    var L = labs(); if (!state.labs || typeof state.labs !== 'object') state.labs = { reports: [], results: [] }; L = labs();
+    L.reports = (Array.isArray(L.reports) ? L.reports : []).filter(function (r) { return r && typeof r === 'object' && r.id; });
+    L.results = (Array.isArray(L.results) ? L.results : []).filter(function (x) { return x && typeof x === 'object' && x.r; });
+    L.pins = Array.isArray(L.pins) ? L.pins.filter(function (q) { return typeof q === 'string'; }) : [];
+  }
   function analyteByKey(k) { return (window.LAB_ANALYTES || []).filter(function (a) { return a.key === k; })[0] || null; }
   function fmtDate(iso) { if (!iso) return 'undated'; var p = iso.split('-'); var m = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'][(+p[1] || 1) - 1]; return (+p[2]) + ' ' + m + ' ' + p[0]; }
   function badge(s) { return '<span class="lab-badge lab-' + (s || 'none') + '">' + STATUS[s || ''] + '</span>'; }
@@ -586,14 +599,22 @@
     pdfjsLib.GlobalWorkerOptions.workerSrc = 'vendor/pdf.worker.min.js?v=3.11.174';
     return pdfjsLib.getDocument({ data: new Uint8Array(buf) }).promise;
   }
+  /* a step that never finishes (a stuck font, a worker that stopped) must not freeze the whole read: after ms it gives up and the caller carries on */
+  function withTimeout(promise, ms, onTimeout) {
+    return new Promise(function (ok, bad) {
+      var done = false, t = setTimeout(function () { if (done) return; done = true; try { ok(onTimeout ? onTimeout() : undefined); } catch (e) { bad(e); } }, ms);
+      promise.then(function (v) { if (!done) { done = true; clearTimeout(t); ok(v); } }, function (e) { if (!done) { done = true; clearTimeout(t); bad(e); } });
+    });
+  }
+  var MAX_FILE_BYTES = 80 * 1024 * 1024, MAX_PAGES = 150;
   function readPages(pdf, cap, ocrMax, note, textFirst) {
     var pages = [], p = Promise.resolve(), done = 0, st = { ocr: 0, failed: false };
-    var top = Math.min(pdf.numPages, cap || pdf.numPages);
+    var top = Math.min(pdf.numPages, cap || MAX_PAGES);
     /* textFirst (the quick look for a date): a file that has a text layer anywhere is read as text. A short cover or summary page is just a short page, not a picture. Only a file with no text at all is read by OCR. */
     if (textFirst && !window.LabOcr) textFirst = false;
     if (textFirst) {
       var tp = Promise.resolve(), got = [];
-      for (var j = 1; j <= top; j++) (function (n) { tp = tp.then(function () { return pdf.getPage(n); }).then(function (pg) { return pg.getTextContent().then(function (tc) { return withBold(pg, tc.items); }).then(function (its) { got.push({ n: n, pg: pg, rows: LabParse.rowsFromItems(its), pt: !!its.pictureText }); }); }); })(j);
+      for (var j = 1; j <= top; j++) (function (n) { tp = tp.then(function () { return pdf.getPage(n); }).then(function (pg) { return pg.getTextContent().then(function (tc) { return withBold(pg, tc.items); }).then(function (its) { got.push({ n: n, pg: pg, rows: LabParse.rowsFromItems(its), pt: !!its.pictureText }); }); }).catch(function (err) { if (window.console) console.warn('page ' + n + ' skipped', err); got.push({ n: n, pg: null, rows: [], pt: false }); }); })(j);
       return tp.then(function () {
         if (got.some(function (g) { return g.rows.length >= 4; })) return { pages: got.map(function (g) { return { page: g.n, rows: g.rows, pictureText: g.pt }; }), ocr: false, ocrFailed: false };
         return readPages(pdf, cap, ocrMax, note, false);
@@ -606,19 +627,20 @@
           if (rows.length >= 4 || !window.LabOcr || st.failed || st.ocr >= ocrMax) { pages.push({ page: n, rows: rows, pictureText: pt }); return; }
           st.ocr++;
           if (note) note('Reading page ' + n + ' of ' + top + ' from the picture (OCR). This can take a minute…');
-          return LabOcr.pageItems(pg, function (f) { if (note) note('Reading page ' + n + ' of ' + top + ' from the picture (OCR): ' + Math.round(f * 100) + '%'); }).then(function (res) {
+          return withTimeout(LabOcr.pageItems(pg, function (f) { if (note) note('Reading page ' + n + ' of ' + top + ' from the picture (OCR): ' + Math.round(f * 100) + '%'); }), 300000, function () { throw new Error('This page took too long to read from the picture'); }).then(function (res) {
             var orows = LabParse.rowsFromItems(res.items);
             if (orows.length > rows.length) pages.push({ page: n, rows: orows, ocr: { conf: res.conf, low: res.low, words: res.n } }); else pages.push({ page: n, rows: rows, pictureText: pt });
           }, function (err) { st.failed = true; if (window.console) console.error(err); pages.push({ page: n, rows: rows }); });
         });
-      });
+      }).catch(function (err) { if (window.console) console.warn('page ' + n + ' skipped', err); st.skipped = (st.skipped || 0) + 1; if (!pages.some(function (q) { return q.page === n; })) pages.push({ page: n, rows: [] }); });
     })(i);
-    return p.then(function () { return { pages: pages, ocr: pages.some(function (q) { return q.ocr; }), ocrFailed: st.failed }; });
+    return p.then(function () { return { pages: pages, ocr: pages.some(function (q) { return q.ocr; }), ocrFailed: st.failed, skipped: st.skipped || 0 }; });
   }
   /* which text is printed in a bold font: read from the PDF's own font names, so a bold number can be seen as the report's own highlight */
   function withBold(pg, items, deep) {
     if (!pg.getOperatorList || !pg.commonObjs) return Promise.resolve(items);
-    return pg.getOperatorList().then(function (ol) {
+    return withTimeout(pg.getOperatorList(), 30000, function () { return null; }).then(function (ol) {
+      if (!ol) return items;
       /* a page that is mostly one big picture, with text over it, is a scan whose text was typed by another program's OCR: its numbers need the same care as ours */
       try {
         var O = window.pdfjsLib && pdfjsLib.OPS || {}, big = false;
@@ -634,10 +656,11 @@
         var f = it.fontName; if (!(f in cache)) { var o = null; try { if (pg.commonObjs.has(f)) o = pg.commonObjs.get(f); } catch (e) { o = null; } cache[f] = !!(o && (o.bold || /bold|black|heavy|semibold|demi/i.test(String(o.name || o.fallbackName || '')))); }
         it.bold = cache[f];
       });
-      return deep && items.pictureText && window.LabOcr && LabOcr.crossRead ? LabOcr.crossRead(pg, items).then(function (r) { r.pictureText = true; return r; }) : items;
+      return deep && items.pictureText && window.LabOcr && LabOcr.crossRead ? withTimeout(LabOcr.crossRead(pg, items), 120000, function () { return items; }).then(function (r) { r.pictureText = true; return r; }) : items;
     }, function () { return items; });
   }
   function scanPdf(file, note) {
+    if (file && file.size > MAX_FILE_BYTES) return Promise.resolve({ noText: true, tooBig: true });
     var isImg = /^image\//.test(file.type || '');
     if (!isImg && !/pdf/i.test(file.type || file.name)) return Promise.resolve({ noText: true });
     if (!window.pdfjsLib) return Promise.resolve({ noText: true });
@@ -782,7 +805,9 @@
   /* Read values starts here: one PDF, or one or more pictures that are pages of the same report */
   function onFile(e) {
     var fs = Array.prototype.slice.call(e.target.files || []); e.target.value = ''; if (!fs.length) return;
-    if (fs.length === 1) { fs[0].arrayBuffer().then(function (b) { startReading(fs[0].name, fs[0].type, b, null); }); return; }
+    var big = fs.filter(function (f) { return f.size > MAX_FILE_BYTES; });
+    if (big.length) { fs = fs.filter(function (f) { return f.size <= MAX_FILE_BYTES; }); msg((big.length === 1 ? '\u201c' + big[0].name + '\u201d is' : big.length + ' files are') + ' larger than 80 MB, which is too big to read in a browser. Try a smaller copy.'); if (!fs.length) return; }
+    if (fs.length === 1) { fs[0].arrayBuffer().then(function (b) { startReading(fs[0].name, fs[0].type, b, null); }).catch(function () { msg('That file could not be opened. Try again, or try a smaller copy.'); }); return; }
     var allImg = fs.every(function (f) { return /^image\//.test(f.type || ''); }) && !!window.LabOcr;
     var opts = [{ label: 'Separate reports', text: 'Each file is added as its own report. Then you read their values one at a time.', primary: true }];
     if (allImg && fs.length <= 20) opts.push({ label: 'Pages of one report', text: 'The pictures are put together, in file-name order, as one report.' });
@@ -1537,6 +1562,17 @@
     if (cur && !confirm('Refresh now? A report you are checking and have not saved will be lost. Reports already saved stay in this browser.')) return;
     try { location.replace(location.pathname + '?r=' + Date.now()); } catch (e) { location.reload(); }
   }
+  /* last line of defence: an unexpected failure shows one calm message and never touches saved reports */
+  var lastCrash = 0;
+  function installSafetyNet() {
+    function note(ev) {
+      var now = Date.now(); if (now - lastCrash < 15000) return; lastCrash = now;
+      try { if (window.console) console.error(ev && (ev.reason || ev.error || ev.message) || ev); } catch (e) { /* nothing to do */ }
+      try { toast('Something did not work as expected. Your saved reports are safe. If this was a new report, add it again.'); } catch (e) { /* the page itself is still usable */ }
+    }
+    window.addEventListener('unhandledrejection', note);
+    window.addEventListener('error', function (ev) { if (ev && ev.filename && !/\/js\/labs/.test(ev.filename)) return; note(ev); });
+  }
   function initFooter() {
     var el = document.getElementById('lab-ver'); if (!el) return;
     el.innerHTML = 'Version <strong>' + TOOL_VERSION + '</strong> <span id="lab-ver-state"></span> &middot; <a href="#" id="lab-refresh">Refresh to the latest version</a> &middot; <a href="#" id="lab-reset" class="lb-danger">Reset data</a>';
@@ -1569,7 +1605,7 @@
 
   LabBinder.loadMeta().then(function (m) {
     if (m && m.labs) state.labs = m.labs;
-    tidyPanels();
-    renderList(); initFooter();
+    try { cleanState(); tidyPanels(); } catch (e) { if (window.console) console.error(e); state.labs = { reports: [], results: [] }; }
+    renderList(); initFooter(); installSafetyNet();
   });
 })();
