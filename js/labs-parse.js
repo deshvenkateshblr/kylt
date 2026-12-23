@@ -231,6 +231,8 @@
     if (vi < 1) return null;
     var out = { name: toks.slice(0, vi).join(' '), value: toks[vi], unit: '', ref: '', flag: '' };
     var k = vi + 1;
+    // a count printed as a span with spaces ("4 - 5") for a test that is counted per field
+    if (/^\d{1,3}$/.test(toks[vi]) && /^[-\u2013]$/.test(toks[k] || '') && /^\d{1,3}$/.test(toks[k + 1] || '')) { var an = matchAnalyte(out.name); if ((an && an.unit === '/hpf') || /hpf|lpf/i.test(toks.join(' '))) { out.value = toks[vi] + '-' + toks[k + 1]; k += 2; } }
     if (/^(H|L|High|Low|HH|LL|\*|#|\u2191|\u2193)$/i.test(toks[k] || '')) { out.flag = toks[k]; k++; }
     if (toks[k] && UNIT.test(toks[k]) && !NUM.test(toks[k]) && !/^(to|up|less|more|above|below|male|female|m|f)$/i.test(toks[k])) { out.unit = toks[k]; k++; }
     out.ref = toks.slice(k).join(' ');
@@ -477,6 +479,12 @@
         // a range line printed as its own row ("High: >/= 240 mg/dL") belongs to the test above it
         if (last && last.page === pg.page && BANDNAME.test(line) && Math.abs(last.y - r.y) < r.h * 5 && !inNotes) { last.ref = cleanRef(last.ref + ' ' + line); last.y = r.y; return; }
         if (last && Math.abs(last.y - r.y) < r.h * 3.2 && /^(male|female|desirable|optimal|borderline|normal|near optimal|high|very high|low|deficien\w*|insufficien\w*|sufficien\w*|prediabet\w*|diabet\w*|adult|child\w*)\s*:/i.test(line)) { last.ref = (last.ref + ' ' + line).trim(); last.y = r.y; return; }
+        // a unit line that wrapped under its test: "/HPF  0-4  Microscopy" belongs to the row above
+        if (last && last.page === pg.page && !last.ref && (!last.unit || /^\/?[hl]pf$/i.test(last.unit)) && CRANGE.test(String(last.value || '')) && Math.abs(last.y - r.y) < r.h * 3.2 && /^\/?[HL]PF\b/i.test(line)) {
+          var lt = line.split(/\s+/); last.unit = '/' + lt[0].replace(/^\//, '').toUpperCase(); var rr = lt.slice(1).join(' ');
+          var rm = rr.match(/^(\d{1,3}\s*[-\u2013]\s*\d{1,3}|[<>]=?\s*\d+)\s*(.*)$/); if (rm) { last.ref = cleanRef(rm[1]); if (rm[2] && !last.method) last.method = rm[2].slice(0, 60); }
+          last.y = r.y; return;
+        }
         var parts = cols ? assign(r, cols) : null;
         if (!parts || !(NUM.test((parts.value || '').split(/\s+/)[0] || '') || isQual((parts.value || '').trim()) || CRANGE.test((parts.value || '').trim()) || textRes(parts))) parts = splitLine(r.cells);
         var valTok = parts ? (parts.value || '').trim().split(/\s+/)[0] : '';

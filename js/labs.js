@@ -2,7 +2,7 @@
    Stand-alone: needs only data.labs.js, pdf.js, fflate, labs-binder.js, labs-parse.js. The file is read in this browser and is never
    uploaded. The confirmed values and the original files are kept in this browser (IndexedDB) and travel in a .kylt bundle. */
 (function () {
-  var TOOL_VERSION = '0.22.4';
+  var TOOL_VERSION = '0.22.5';
   var state = { labs: { reports: [], results: [] } };
   var main = document.getElementById('main-content');
   var sex = null; // never set: ranges come only from the report itself
@@ -1396,6 +1396,16 @@
     if (!A.date.g) A.dl = dateLines();
     var oc = (cur.pages || []).filter(function (q) { return q.ocr; });
     var ptn = (cur.pages || []).filter(function (q) { return q.pictureText; }).length; if (ptn) A.pictureText = ptn;
+    try {
+      var nm = (cur.rows || []).map(function (r) { return String(r.name || '').toLowerCase().replace(/\s+/g, ' '); }), un = [];
+      (cur.pages || []).forEach(function (pg) { if (cur.sel.indexOf(pg.page) < 0) return; pg.rows.forEach(function (r) {
+        var line = r.cells.map(function (c) { return c.text; }).join(' | ').replace(/\s+/g, ' ').trim(), f = String(r.cells[0] && r.cells[0].text || '').toLowerCase().replace(/\s+/g, ' ').trim();
+        if (!/\d|absent|present|nil|trace|clear/i.test(line) || line.length > 120 || !f) return;
+        if (nm.some(function (n) { return n && (n.indexOf(f) === 0 || f.indexOf(n) === 0); })) return;
+        if (un.length < 25) un.push(pg.page + ': ' + line);
+      }); });
+      if (un.length) A.unread = un;
+    } catch (e) {}
     if (oc.length) { var ow = 0, os = 0, ol = 0; oc.forEach(function (q) { ow += q.ocr.words; os += q.ocr.conf * q.ocr.words; ol += q.ocr.low; }); A.ocr = { n: oc.length, conf: ow ? Math.round(os / ow) : 0, low: ol, words: ow }; }
     var vfN = 0, vfC = 0; cur.rows.forEach(function (r) { if (r.vf) { vfN++; if (r.o && String(r.o.value || '').replace(/\s+/g, ' ').trim() !== String(r.value || '').replace(/\s+/g, ' ').trim()) vfC++; } }); if (vfN) A.vf = { n: vfN, c: vfC };
     if (cur.fromImage) A.img = true;
@@ -1448,6 +1458,7 @@
     out.push('File: ' + (A.kind === 'pdf' ? (A.img ? 'picture' : 'PDF, ' + A.npages + ' page' + (A.npages === 1 ? '' : 's')) : A.kind === 'image' ? 'photo (no text to read)' : 'typed by hand'));
     if (A.pictureText) out.push('Text came from a hidden text layer over a picture on ' + A.pictureText + ' page' + (A.pictureText === 1 ? '' : 's') + ' (typed by another program\'s OCR), so its numbers were held to the same checks as a picture.');
     if (A.ocr) out.push('Text came from a picture (OCR) on ' + A.ocr.n + ' page' + (A.ocr.n === 1 ? '' : 's') + ': average confidence ' + A.ocr.conf + '%, ' + A.ocr.low + ' of ' + A.ocr.words + ' words under 60%.');
+    if (A.unread && A.unread.length) { out.push('Lines on results pages that were not read as rows: ' + A.unread.length + (full ? ' (words that are not test or result words are hidden):' : ' (turn on the actual-text option to see their shapes)')); if (full) A.unread.forEach(function (u) { out.push('  page ' + u.replace(/\d{4,}/g, 'xxxx').replace(/[A-Za-z]{3,}/g, function (w) { return /^(absent|present|nil|trace|clear|hpf|lpf|microscopy|strip|method|normal|negative|positive)$/i.test(w) || (LabParse.matchAnalyte(w)) ? w : w.replace(/./g, 'x'); })); }); }
     if (A.vf) out.push('Numbers from the picture that the reader was unsure of or read two ways: ' + A.vf.n + '; you changed ' + A.vf.c + ' of them.');
     if (A.ocrFail) out.push('The OCR tool did not start on this device, so a picture could not be read.');
     var same = function (x, y) { return String(x || '').trim().toLowerCase() === String(y || '').trim().toLowerCase(); };
