@@ -534,7 +534,7 @@
     });
     // Typing slips from a picture are put right where the right word is certain: a name or unit one or two letters away from exactly one known word.
     // The row keeps what the picture said in `was` so the person can see it.
-    var TOK = null, UNITS = ['mg/dL', 'g/dL', 'gm/dL', 'IU/L', 'U/L', 'mmol/L', 'mEq/L', 'ng/mL', 'pg/mL', 'ug/dL', 'ng/dL', 'uIU/mL', 'mIU/L', 'fL', 'pg', '%', 'thou/uL', 'thou/cumm', 'million/cumm', 'mill/cumm', '/cumm', '/hpf', 'mm/hr', 'mm/1sthr', 'sec', 'ratio', 'g/L', 'mg/L', 'umol/L', 'cells/uL', 'lakhs/cumm', '10^3/uL', '10^6/uL', 'mL', 'L', 'dL', 'cc', 'mmHg', 'kg', 'cm', 'mm', 'hrs', 'min', 'IU/mL', 'U/mL', 'mg/g', 'ug/L', 'nmol/L', 'pmol/L', 'mOsm/kg', 'mg/24hrs', 'g/24hrs'];
+    var TOK = null, UNITS = ['gm%', 'g%', 'mg%', 'mg/dL', 'g/dL', 'gm/dL', 'IU/L', 'U/L', 'mmol/L', 'mEq/L', 'ng/mL', 'pg/mL', 'ug/dL', 'ng/dL', 'uIU/mL', 'mIU/L', 'fL', 'pg', '%', 'thou/uL', 'thou/cumm', 'million/cumm', 'mill/cumm', '/cumm', '/hpf', 'mm/hr', 'mm/1sthr', 'sec', 'ratio', 'g/L', 'mg/L', 'umol/L', 'cells/uL', 'lakhs/cumm', '10^3/uL', '10^6/uL', 'mL', 'L', 'dL', 'cc', 'mmHg', 'kg', 'cm', 'mm', 'hrs', 'min', 'IU/mL', 'U/mL', 'mg/g', 'ug/L', 'nmol/L', 'pmol/L', 'mOsm/kg', 'mg/24hrs', 'g/24hrs'];
     function uNorm(u) { return String(u || '').toLowerCase().replace(/[\s.]/g, '').replace(/[\u00b5\u03bc]/g, 'u').replace(/^gm/, 'g').replace(/\/(cumm|cu\.?mm|mm3)$/, '/cumm'); }
     function tokDict() { if (TOK) return TOK; TOK = {}; var ix = index(); Object.keys(ix.exact).forEach(function (k) { k.split(' ').forEach(function (w) { if (w.length >= 4 && /^[a-z]+$/.test(w)) TOK[w] = 1; }); }); return TOK; }
     function lev(a, b, mx) { if (Math.abs(a.length - b.length) > mx) return mx + 1; var d = [], i, j; for (i = 0; i <= a.length; i++) d[i] = [i]; for (j = 1; j <= b.length; j++) d[0][j] = j; for (i = 1; i <= a.length; i++) for (j = 1; j <= b.length; j++) d[i][j] = Math.min(d[i - 1][j] + 1, d[i][j - 1] + 1, d[i - 1][j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1)); return d[a.length][b.length]; }
@@ -604,7 +604,8 @@
           if (+pr[0] < +pr[1] && bandFits(t.analyte, +pr[0], +pr[1]) && res.r.length < 4) res.r.push(pr[0] + ' ' + m[2] + ' ' + pr[1]);
         });
       }
-      if (m && !/^range-/.test(code) || (m && res.r.length)) { var a0 = res.r.length ? res.r[0].split(/\s*(?:-|\u2013|\u2014|to)\s*/) : [m[1], m[3]]; goodRange = [+a0[0], +a0[1]]; }
+      if (t.rwhy) { var ra = t.ralts && t.ralts[0] ? t.ralts[0].split(/\s*(?:-|\u2013|\u2014|to)\s*/) : null; goodRange = ra ? [+ra[0], +ra[1]] : null; }
+      else if (m && !/^range-/.test(code) || (m && res.r.length)) { var a0 = res.r.length ? res.r[0].split(/\s*(?:-|\u2013|\u2014|to)\s*/) : [m[1], m[3]]; goodRange = [+a0[0], +a0[1]]; }
       var cands = variants(vm[1], 2).filter(function (x) { var n = +x; return isFinite(n) && (!al || al.some(function (b) { return within(n, b.v); })); });
       cands.sort(function (x, y) { var ix = goodRange && +x >= goodRange[0] && +x <= goodRange[1] ? 0 : 1, iy = goodRange && +y >= goodRange[0] && +y <= goodRange[1] ? 0 : 1; return ix - iy || (x.length - y.length) || (Math.abs(+x - (goodRange ? (goodRange[0] + goodRange[1]) / 2 : +vm[1])) - Math.abs(+y - (goodRange ? (goodRange[0] + goodRange[1]) / 2 : +vm[1]))); });
       res.v = cands.filter(function (x) { return !goodRange || (+x >= goodRange[0] && +x <= goodRange[1]) || cands.length <= 3; }).slice(0, 4);
@@ -612,17 +613,26 @@
     }
     var PAIRS = { '1': '7', '7': '1', '3': '8', '8': '3', '0': '6', '6': '0' };
     each(tests, function (t) {
+      if (!ocrPg[t.page] || t.aside) return;
+      var rg0 = String(t.ref || '').replace(/,/g, ''), m0 = rg0.match(/^\s*(\d+(?:\.\d+)?)\s*(-|\u2013|\u2014|to)\s*(\d+(?:\.\d+)?)\s*$/);
+      if (!m0) return;
+      var l0 = +m0[1], h0 = +m0[3], bad = !(l0 < h0) || (BANDS[t.analyte] && !bandFits(t.analyte, l0, h0));
+      if (!bad) return;
+      var rc = [];
+      variants(m0[1], 1).map(function (x) { return [x, m0[3]]; }).concat(variants(m0[3], 1).map(function (x) { return [m0[1], x]; })).forEach(function (pr) { if (+pr[0] < +pr[1] && bandFits(t.analyte, +pr[0], +pr[1]) && rc.length < 4) rc.push(pr[0] + ' ' + m0[2] + ' ' + pr[1]); });
+      t.rwhy = true; t.ralts = rc;
+    });
+    each(tests, function (t) {
       if (!ocrPg[t.page] || t.aside || t.doubt || t.vf) return;
       var vm = String(t.value || '').match(/^(\d+(?:\.\d+)?)\s*[#*]*$/); if (!vm) return;
       var v = +vm[1], rg = String(t.ref || '').replace(/,/g, ''), m = rg.match(/^\s*(\d+(?:\.\d+)?)\s*(?:-|\u2013|\u2014|to)\s*(\d+(?:\.\d+)?)\s*$/), lo = null, hi = null;
-      if (m) { lo = +m[1]; hi = +m[2]; if (!(lo < hi)) { hold(t, 'range-inverted'); return; } }
+      if (m) { lo = +m[1]; hi = +m[2]; if (t.rwhy) lo = hi = null; }
       else if ((m = rg.match(/^\s*(?:<=|\u2264|<)\s*(\d+(?:\.\d+)?)\s*$/))) hi = +m[1];
       else if ((m = rg.match(/^\s*(?:>=|\u2265|>)\s*(\d+(?:\.\d+)?)\s*$/))) lo = +m[1];
       // 1: what is usually printed for this blood-count test
       var alts = BANDS[t.analyte];
       if (alts) {
         var fit = alts.filter(function (b) { return lo !== null && hi !== null ? within(lo, b.lo) && within(hi, b.hi) : lo !== null ? within(lo, b.lo) : hi !== null ? within(hi, b.hi) : within(v, b.v); });
-        if (m && lo !== null && hi !== null && !fit.length) { hold(t, 'range-unusual'); return; }
         if (!fit.length) fit = alts.filter(function (b) { return within(v, b.v); });
         if (!fit.length || !fit.some(function (b) { return within(v, b.v); })) { hold(t, 'value-unusual'); return; }
       }
