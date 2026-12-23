@@ -222,10 +222,12 @@
   /* ---- fallback: one line of text -> parts ---- */
   var NUM = /^[<>]?\s*[+-]?\d[\d,]*\.?\d*(?:\s*(?:[#*\u2191\u2193]+|HH|LL|H|L))?$/;
   var UNIT = /^(%|[a-zA-Z\u00b5\u03bc][a-zA-Z0-9\u00b5\u03bc\/\^\.%\-]*|x?10\^?\d+\/?[a-zA-Z]*|[a-zA-Z]+\/[a-zA-Z0-9\.\^]+)$/;
+  /* a count printed as a span ("4-5" per field) */
+  var CRANGE = /^\d{1,3}\s*[-\u2013]\s*\d{1,3}$/;
   function splitLine(cells) {
     var toks = cells.map(function (c) { return c.text; }).join(' ').split(/\s+/);
     var vi = -1;
-    for (var i = 1; i < toks.length; i++) if (NUM.test(toks[i]) || isQual(toks[i])) { vi = i; break; }
+    for (var i = 1; i < toks.length; i++) if (NUM.test(toks[i]) || isQual(toks[i]) || (CRANGE.test(toks[i]) && /[\/ ][HL]PF\b/i.test(cells.map(function (c) { return c.text; }).join(' ')))) { vi = i; break; }
     if (vi < 1) return null;
     var out = { name: toks.slice(0, vi).join(' '), value: toks[vi], unit: '', ref: '', flag: '' };
     var k = vi + 1;
@@ -476,9 +478,9 @@
         if (last && last.page === pg.page && BANDNAME.test(line) && Math.abs(last.y - r.y) < r.h * 5 && !inNotes) { last.ref = cleanRef(last.ref + ' ' + line); last.y = r.y; return; }
         if (last && Math.abs(last.y - r.y) < r.h * 3.2 && /^(male|female|desirable|optimal|borderline|normal|near optimal|high|very high|low|deficien\w*|insufficien\w*|sufficien\w*|prediabet\w*|diabet\w*|adult|child\w*)\s*:/i.test(line)) { last.ref = (last.ref + ' ' + line).trim(); last.y = r.y; return; }
         var parts = cols ? assign(r, cols) : null;
-        if (!parts || !(NUM.test((parts.value || '').split(/\s+/)[0] || '') || isQual((parts.value || '').trim()) || textRes(parts))) parts = splitLine(r.cells);
+        if (!parts || !(NUM.test((parts.value || '').split(/\s+/)[0] || '') || isQual((parts.value || '').trim()) || CRANGE.test((parts.value || '').trim()) || textRes(parts))) parts = splitLine(r.cells);
         var valTok = parts ? (parts.value || '').trim().split(/\s+/)[0] : '';
-        var okVal = parts && (NUM.test(valTok) || isQual((parts.value || '').trim()) || textRes(parts));
+        var okVal = parts && (NUM.test(valTok) || isQual((parts.value || '').trim()) || CRANGE.test((parts.value || '').trim()) || textRes(parts));
         if (!okVal) {
           // continuation of the previous test (wrapped name, or a reference range on its own line)
           if (last && Math.abs(last.y - r.y) < r.h * 3.2) {
@@ -495,6 +497,7 @@
         var a = matchAnalyte(name);
         var unit = (parts.unit || '').trim(), ref = (parts.ref || '').trim(), method = (parts.method || '').trim();
         if (!method) r.cells.forEach(function (c, ci) { if (ci > 0 && !method && isMethod(c.text) && c.text !== name) { method = c.text; ref = ref.replace(c.text, '').trim(); } });
+        if (/^[HL]PF$/i.test(unit)) unit = '/' + unit.toUpperCase();   // "HPF" read without its slash
         if (!a && !ref && !unit) return;            // address lines, ids and other noise
         var rawVal = (parts.value || '').trim();
         var rangeLike = /\d\s*[-\u2013]\s*\d|[<>\u2264\u2265]\s*=?\s*\d|\b(desirable|normal|optimal|borderline|negative|positive|absent|present)\b/i;
