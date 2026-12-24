@@ -398,6 +398,19 @@ with sync_playwright() as p:
     ctx2 = b.new_context(viewport={'width': 1200, 'height': 900}); p3 = ctx2.new_page(); p3.reqs = []; p3.on('request', lambda r: p3.reqs.append(r.url)); p3.goto(BASE + 'index.html'); p3.wait_for_selector('#lab-kylt-file', state='attached')
     p3.set_input_files('#lab-kylt-file', kp); p3.wait_for_timeout(1200)
     check(p3.locator('.lab-reports li:not(.lab-month)').count() == 2 and p3.locator('[data-view]').count() == 2, 'opening a .kylt on a fresh browser restores reports and files')
+    check('learn' in json.loads(zf.read('labs.json')), 'the .kylt carries what you taught the reader (the lines you made into rows)')
+    kz2 = os.path.join(tempfile.gettempdir(), '_labs_learn.kylt'); zin = zipfile.ZipFile(kp)
+    with zipfile.ZipFile(kz2, 'w', zipfile.ZIP_DEFLATED) as zout:
+        for it in zin.infolist():
+            data = zin.read(it.filename)
+            if it.filename == 'labs.json': d = json.loads(data); d['learn'] = [{'l': '', 'n': 'zorbin index', 'sh': 'TN'}, {'l': 3, 'n': 7}]; data = json.dumps(d).encode('utf-8')
+            zout.writestr(it.filename, data)
+    ctx3 = b.new_context(viewport={'width': 1200, 'height': 900}); p5 = ctx3.new_page(); p5.goto(BASE + 'index.html'); p5.wait_for_selector('#lab-kylt-file', state='attached')
+    p5.set_input_files('#lab-kylt-file', kz2); p5.wait_for_timeout(1200)
+    p5.set_input_files('#lab-file', os.path.join(FX, 'style_t_unread.pdf')); p5.wait_for_selector('#lab-walk-ok', timeout=60000)
+    vals5 = p5.evaluate("() => [...document.querySelectorAll('#lab-walk-left .lab-vt-row')].map(r => r.querySelector('[data-f=name]').value)")
+    check('Zorbin index' in vals5, 'what a .kylt carries is used on the next report (a taught line becomes a row; damaged entries are ignored)', str(vals5))
+    ctx3.close()
     outside = [u for u in p2.reqs + p3.reqs if not u.startswith(BASE) and not u.startswith('blob:') and not u.startswith('data:')]
     check(not outside, 'nothing is requested from outside this folder', str(outside[:3]))
     check(not p2.errs, 'no script errors', str(p2.errs[:2]))

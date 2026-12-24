@@ -234,7 +234,7 @@
     // a count printed as a span with spaces ("4 - 5") for a test that is counted per field
     if (/^\d{1,3}$/.test(toks[vi]) && /^[-\u2013]$/.test(toks[k] || '') && /^\d{1,3}$/.test(toks[k + 1] || '')) { var an = matchAnalyte(out.name); if ((an && an.unit === '/hpf') || /hpf|lpf/i.test(toks.join(' '))) { out.value = toks[vi] + '-' + toks[k + 1]; k += 2; } }
     if (/^(H|L|High|Low|HH|LL|\*|#|\u2191|\u2193)$/i.test(toks[k] || '')) { out.flag = toks[k]; k++; }
-    if (toks[k] && UNIT.test(toks[k]) && !NUM.test(toks[k]) && !/^(to|up|less|more|above|below|male|female|m|f)$/i.test(toks[k])) { out.unit = toks[k]; k++; }
+    if (toks[k] && (UNIT.test(toks[k]) || /^\/[HL]PF$/i.test(toks[k])) && !NUM.test(toks[k]) && !/^(to|up|less|more|above|below|male|female|m|f)$/i.test(toks[k])) { out.unit = toks[k]; k++; }
     out.ref = toks.slice(k).join(' ');
     return out;
   }
@@ -351,9 +351,11 @@
   /* returns '' when the row looks like a result, otherwise the reason it looks like text */
   /* result words, read with the same letter confusions as above ("ABSENI" for ABSENT) */
   var QWORDS = ['absent', 'present', 'nil', 'trace', 'negative', 'positive', 'reactive', 'non reactive', 'nonreactive', 'detected', 'not detected', 'clear', 'turbid', 'hazy', 'adequate', 'pale yellow', 'yellow', 'straw', 'amber'].map(function (w) { return fold(w).replace(/\s+/g, ''); });
+  /* two letters swapped next to each other (PRESETN for PRESENT) */
+  function swap1(a, b) { if (a.length !== b.length) return false; for (var i = 0; i + 1 < a.length; i++) if (a[i] !== b[i]) return a[i] === b[i + 1] && a[i + 1] === b[i] && a.slice(i + 2) === b.slice(i + 2); return false; }
   function qualWord(v) {
     v = String(v || '').trim(); if (!/^[A-Za-z][A-Za-z \-]{2,19}$/.test(v)) return false;
-    var f = fold(v).replace(/[\s\-]+/g, ''); return QWORDS.some(function (w) { return w === f || (f.length >= 5 && lev1(w, f)); });
+    var f = fold(v).replace(/[\s\-]+/g, ''); return QWORDS.some(function (w) { return w === f || (f.length >= 5 && (lev1(w, f) || swap1(w, f))); });
   }
   function judge(t, a, line, inNotes) {
     var unitOk = isUnitOk(t.unit, a), refProse = proseRef(t.ref), val = String(t.value || '').trim();
@@ -390,7 +392,8 @@
     var n = 0;
     rows.forEach(function (r) {
       var hasNum = false, hasUnitOrRange = false;
-      r.cells.forEach(function (c) {
+      var cl = r.cells.length === 1 && r.cells[0].text.trim().split(/\s+/).length >= 3 ? r.cells[0].text.trim().split(/\s+/).map(function (w) { return { text: w }; }) : r.cells;   // a whole line printed as one piece of text
+      cl.forEach(function (c) {
         var t = c.text.trim();
         if (NUM.test(t)) hasNum = true;
         if (UNIT_CELL.test(t) || (RANGE_IN.test(t) && t.length < 60)) hasUnitOrRange = true;

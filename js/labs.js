@@ -2,7 +2,7 @@
    Stand-alone: needs only data.labs.js, pdf.js, fflate, labs-binder.js, labs-parse.js. The file is read in this browser and is never
    uploaded. The confirmed values and the original files are kept in this browser (IndexedDB) and travel in a .kylt bundle. */
 (function () {
-  var TOOL_VERSION = '0.22.10';
+  var TOOL_VERSION = '0.22.11';
   var state = { labs: { reports: [], results: [] } };
   var main = document.getElementById('main-content');
   var sex = null; // never set: ranges come only from the report itself
@@ -61,7 +61,7 @@
   function stat(r) { return LabParse.statusFor(r.value, r.ref, rsex(), r.flag); }
   /* what the person has saved to a .kylt file during this visit: used to warn before Reset data */
   var savedSig = '';
-  function sigAll() { var L = labs(); return L.reports.map(function (r) { return r.id + ':' + (r.date || '') + ':' + (r.n || 0); }).sort().join(',') + '#' + L.results.length + '#' + (L.pins || []).slice().sort().join('|'); }
+  function sigAll() { var L = labs(); return L.reports.map(function (r) { return r.id + ':' + (r.date || '') + ':' + (r.n || 0); }).sort().join(',') + '#' + L.results.length + '#' + (L.pins || []).slice().sort().join('|') + '#' + (L.learn || []).length; }
   /* the .kylt file this browser is working with: when it was opened, when it was last saved, and what it held at that moment */
   /* "the same report": same date and the same values (test, number, unit). Names are matched by the analyte key when there is one. */
   function valSig(rows) {
@@ -583,7 +583,7 @@
   /* build the zip for the chosen reports and hand it to the browser as a download */
   function saveBundle(sel, withData, bm) {
     if (!sel.length) return;
-    LabBinder.buildZip(sel, labs().results, withData, pinsOf()).then(function (z) {
+    LabBinder.buildZip(sel, labs().results, withData, pinsOf(), labs().learn || []).then(function (z) {
       var ds = sel.map(function (r) { return r.date || ''; }).filter(Boolean).sort();
       var nm = (withData ? 'lab-binder-' : 'lab-files-') + (ds.length ? ds[0] + (ds.length > 1 && ds[ds.length - 1] !== ds[0] ? '_to_' + ds[ds.length - 1] : '') : 'undated') + (withData ? '.kylt' : '.zip');
       var u = URL.createObjectURL(z.blob), a = document.createElement('a'); a.href = u; a.download = nm; document.body.appendChild(a); a.click(); a.remove(); setTimeout(function () { URL.revokeObjectURL(u); }, 4000);
@@ -759,6 +759,11 @@
       if (L.results.length + res.length > MAX_RESULTS) { msg('That bundle has more values than can be kept in one list.'); return; }
       var had0 = !L.reports.length;
       add.forEach(function (r) { L.reports.push({ id: String(r.id).slice(0, 30), date: String(r.date || '').slice(0, 10), lab: String(r.lab || '').slice(0, 60), n: +r.n || 0, t: String(r.t || '').slice(0, 120), pg: Math.min(+r.pg || 0, 999), h: String(r.h || '').slice(0, 200), ds: /^(text|name|typed)$/.test(r.ds) ? r.ds : '', fd: cleanFd(r.fd) }); });
+      (Array.isArray(k.labs.learn) ? k.labs.learn : []).slice(0, 150).forEach(function (q) {
+        if (!q || typeof q.n !== 'string' || typeof q.sh !== 'string') return;
+        var o = { l: String(q.l || '').slice(0, 60), n: String(q.n).slice(0, 60), sh: String(q.sh).replace(/[^NWUT]/g, '').slice(0, 12) }; L.learn = Array.isArray(L.learn) ? L.learn : [];
+        if (o.n && !L.learn.some(function (z) { return z.l === o.l && z.n === o.n; })) L.learn.push(o);
+      }); if (Array.isArray(L.learn) && L.learn.length > 150) L.learn = L.learn.slice(-150);
       (Array.isArray(k.labs.pins) ? k.labs.pins : []).slice(0, 200).forEach(function (q) { q = String(q).slice(0, 80); if (q && pinsOf().indexOf(q) < 0) pinsOf().push(q); });
       res.forEach(function (x) { L.results.push({ r: x.r, p: String(x.p || '').slice(0, 40), m: String(x.m || '').slice(0, 60), k: String(x.k || '').slice(0, 40), n: String(x.n || '').slice(0, 80), v: String(x.v || '').slice(0, 30), u: String(x.u || '').slice(0, 30), f: String(x.f || '').slice(0, 120), s: String(x.s || '').slice(0, 12), b: String(x.b || '').slice(0, 40), d: String(x.d || '').slice(0, 10) }); });
       return Promise.all(Object.keys(k.files).filter(function (id) { return ids[id]; }).map(function (id) { return LabBinder.put(id, k.files[id]); })).then(function () {
