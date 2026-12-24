@@ -553,10 +553,19 @@
     function fixWord(tok, dict, caps) {
       var m = tok.match(/^([^A-Za-z]*)([A-Za-z]{4,})([^A-Za-z]*)$/); if (!m) return tok;
       var low = m[2].toLowerCase(); if (dict[low]) return tok;
-      var f = fold(low), hit = [];
-      Object.keys(dict).forEach(function (w) { if (fold(w) === f || (low.length >= 5 && lev1(fold(w), f))) hit.push(w); });
+      var f = fold(low), hit = [], exact = [];
+      Object.keys(dict).forEach(function (w) { if (fold(w) === f) exact.push(w); else if (low.length >= 5 && lev1(fold(w), f)) hit.push(w); });
+      if (exact.length) hit = exact;
       return hit.length === 1 ? m[1] + styleLike(m[2], hit[0], caps) + m[3] : tok;
     }
+    // panel headings read from a picture carry the same typing slips ("Lnvestigation Performed : Complete Btood")
+    var PANEL_WORDS = ['investigation', 'investigations', 'performed', 'complete', 'blood', 'count', 'urine', 'routine', 'examination', 'profile', 'function', 'liver', 'kidney', 'renal', 'lipid', 'thyroid', 'haemogram', 'hemogram', 'haematology', 'hematology', 'biochemistry', 'microscopic', 'physical', 'chemical', 'differential', 'glucose', 'cholesterol', 'electrolytes', 'panel', 'serum', 'stool', 'culture', 'sensitivity', 'diabetes', 'vitamin', 'hormone', 'cardiac', 'markers', 'screening', 'studies', 'coagulation', 'tests', 'report', 'analysis', 'basic', 'extended', 'comprehensive', 'health', 'check', 'package', 'full', 'body'];
+    var PDICT = null; function panelDict() { if (PDICT) return PDICT; PDICT = {}; var d = tokDict(); Object.keys(d).forEach(function (k) { PDICT[k] = 1; }); PANEL_WORDS.forEach(function (k) { PDICT[k] = 1; }); return PDICT; }
+    each(tests, function (t) {
+      if (!ocrPg[t.page] || !t.category) return;
+      var hd = String(t.category), caps = hd === hd.toUpperCase(), dict = panelDict();
+      t.category = hd.split(/(\s+)/).map(function (w) { return /\s/.test(w) ? w : fixWord(w, dict, caps); }).join('');
+    });
     var upperPage = {}; each(tests, function (t) { if (!ocrPg[t.page] || t.aside) return; var u = upperPage[t.page] = upperPage[t.page] || { u: 0, n: 0 }; u.n++; if (/[A-Z]{3}/.test(t.name) && t.name === String(t.name).toUpperCase()) u.u++; });
     each(tests, function (t) {
       if (!ocrPg[t.page] || t.aside || t.vf) return;

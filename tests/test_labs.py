@@ -479,7 +479,7 @@ with sync_playwright() as p:
     cr = R['crp']; check(cr['sel'] == [1] and cr['tests'] and cr['tests'][0]['v'] == '25.84' and cr['tests'][0]['f'] == '#', 'a number with a # mark stuck to it still makes a results page and a row (the CRP page that was skipped)', str(cr))
     check(R['date']['meta']['date'] == '2026-12-09', 'a date written 09/Dec/2026 is read', str(R['date']['meta']))
     on = {t['n']: t['a'] for t in R['ocrname']['tests']}; pn = {t['n']: t['a'] for t in R['plainname']['tests']}
-    check((on.get('IOIAL WBC COUNT') or on.get('TOTAL WBC COUNT')) and on.get('TYMPHOCYTES'), 'on a page read by OCR, T/I/L confusions still match a known test (IOIAL WBC COUNT, TYMPHOCYTES)', str(on))
+    check((on.get('IOIAL WBC COUNT') or on.get('TOTAL WBC COUNT')) and (on.get('TYMPHOCYTES') or on.get('LYMPHOCYTES')), 'on a page read by OCR, T/I/L confusions still match a known test (IOIAL WBC COUNT, TYMPHOCYTES)', str(on))
     check(not pn.get('TYMPHOCYTES'), 'a text PDF is not matched loosely: the same misspelling gets no test', str(pn))
     wr = [t for t in R['wrap']['tests'] if t['v'] == '11.7']
     check(wr and wr[0]['n'] == 'HEMOGLOBIN (COLORIMETRIC METHOD)', 'a name wrapped over two lines is joined', str(R['wrap']['tests']))
@@ -865,6 +865,9 @@ with sync_playwright() as p:
     pg6 = [{'page': 1, 'ocr': {'conf': 90, 'low': 0, 'words': 10}, 'rows': [rw([cc(10, 'Test'), cc(150, 'Result'), cc(220, 'Unit'), cc(280, 'Reference')], 10), rw([cc(10, 'LEUKOCYTES'), cc(150, 'PRESENT'), cc(280, 'ABSENT')], 20), rw([cc(10, 'PUS CELLS'), cc(150, '4 - 5')], 30), rw([cc(10, '/HPF'), cc(150, '0-4'), cc(220, 'Microscopy')], 38), rw([cc(10, 'CASTS'), cc(150, 'ABSENT'), cc(280, 'ABSENT')], 60)]}]
     ur2 = pd.evaluate("(P) => LabParse.extract(P, null, [1], null).tests.map(t => [t.name, t.value, t.unit, t.ref, t.aside ? 'A' : ''].join('|'))", pg6)
     check(ur2 == ['LEUKOCYTES|PRESENT||ABSENT|', 'PUS CELLS|4 - 5|/HPF|0-4|', 'CASTS|ABSENT||ABSENT|'], 'a unit line wrapped under its test (/HPF 0-4) is joined to the row above', str(ur2))
+    pg7 = [{'page': 1, 'ocr': {'conf': 90, 'low': 0, 'words': 10}, 'rows': [rw([cc(10, 'Lnvestigation Performed : Complete Btood Count')], 5), rw([cc(10, 'Test'), cc(150, 'Result'), cc(220, 'Unit'), cc(280, 'Reference')], 10), rw([cc(10, 'Haemoglobin'), cc(150, '13.5'), cc(220, 'g/dL'), cc(280, '13.0 - 17.0')], 20), rw([cc(10, 'MCV'), cc(150, '88'), cc(220, 'fL'), cc(280, '83 - 101')], 30)]}]
+    pn = pd.evaluate("(P) => LabParse.extract(P, null, [1], null).tests.map(t => t.category)", pg7)
+    check(pn and pn[0] and 'Investigation' in pn[0] and 'Blood' in pn[0] and 'Lnvest' not in pn[0] and 'Btood' not in pn[0], 'typing slips in a panel heading read from a picture are put right', str(pn))
     pgs[0]['ocr'] = None
     res = pd.evaluate("(P) => LabParse.extract(P, null, [1], null).tests.map(t => !!t.doubt)", pgs)
     check(not any(res), 'a number read from real text is not held by that check', str(res))
