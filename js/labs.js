@@ -2,7 +2,7 @@
    Stand-alone: needs only data.labs.js, pdf.js, fflate, labs-binder.js, labs-parse.js. The file is read in this browser and is never
    uploaded. The confirmed values and the original files are kept in this browser (IndexedDB) and travel in a .kylt bundle. */
 (function () {
-  var TOOL_VERSION = '0.22.11';
+  var TOOL_VERSION = '0.22.12';
   var state = { labs: { reports: [], results: [] } };
   var main = document.getElementById('main-content');
   var sex = null; // never set: ranges come only from the report itself
@@ -292,6 +292,73 @@
   }
   function uid() { return 'r' + Date.now().toString(36) + Math.floor(Math.random() * 1e4).toString(36); }
 
+  /* ================= swipe view: the latest value of each test, one card at a time (for showing a doctor) ================= */
+  function sparkSvg(list) {
+    var pts = list.slice(0, 8).reverse().map(function (e) { return numOf(e.v); }).filter(function (v) { return v !== null; });
+    if (pts.length < 2) return '';
+    var mn = Math.min.apply(null, pts), mx = Math.max.apply(null, pts), W = 220, H = 56, pad = 8, span = (mx - mn) || 1;
+    var xy = pts.map(function (v, i) { return [pad + i * (W - 2 * pad) / (pts.length - 1), H - pad - (v - mn) * (H - 2 * pad) / span]; });
+    return '<svg class="lab-dk-spark" viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="The ' + pts.length + ' most recent values, oldest to newest"><polyline fill="none" stroke="currentColor" stroke-width="2" points="' + xy.map(function (q) { return q[0].toFixed(1) + ',' + q[1].toFixed(1); }).join(' ') + '"/>' +
+      xy.map(function (q, i) { return '<circle cx="' + q[0].toFixed(1) + '" cy="' + q[1].toFixed(1) + '" r="' + (i === xy.length - 1 ? 4.5 : 3) + '" fill="currentColor"/>'; }).join('') + '</svg>';
+  }
+  function deckCard(it, i, n) {
+    var r = it.list[0], nm = it.a ? it.a.name : r.n, earlier = it.list.slice(1, 6), ch = change(it.list);
+    return '<section class="lab-dk-c" data-i="' + i + '" aria-roledescription="slide" aria-label="' + (i + 1) + ' of ' + n + ': ' + esc(nm) + '"><div class="lab-dk-in">' +
+      '<div class="lab-dk-g">' + esc(r.p || (it.a ? it.a.group : '') || '') + '</div><h2 class="lab-dk-n">' + esc(nm) + '</h2>' +
+      '<div class="lab-dk-v"><b>' + esc(r.v) + '</b> <i>' + esc(r.u || '') + '</i></div>' + (r.s ? '<div class="lab-dk-b">' + badge(r.s) + '</div>' : '') +
+      '<div class="lab-dk-d">' + esc(fmtDate(r.d)) + '</div>' +
+      '<div class="lab-dk-f">' + (r.f ? 'Range on the report: <b>' + esc(r.f) + '</b>' : 'No range printed on the report') + '</div>' +
+      (ch ? '<div class="lab-dk-c2">' + ch + '</div>' : '') + sparkSvg(it.list) +
+      (earlier.length ? '<ul class="lab-dk-e">' + earlier.map(function (e) { return '<li><b>' + esc(e.v) + '</b> ' + esc(e.u || r.u || '') + '<span>' + esc(fmtDate(e.d)) + '</span>' + (e.s && e.s !== 'normal' ? badge(e.s) : '') + '</li>'; }).join('') + '</ul>' : '') +
+      '<div class="lab-dk-a"><button type="button" class="btn secondary" data-dk-src="' + esc(r.r || '') + '">Open this report</button></div></div></section>';
+  }
+  function openDeck(items, start) {
+    if (!items.length) return;
+    var old = document.getElementById('lab-deck'); if (old) old.remove();
+    var all = items, shownItems = items, only = false, ov = document.createElement('div'); ov.id = 'lab-deck'; ov.className = 'lab-dk'; ov.setAttribute('role', 'dialog'); ov.setAttribute('aria-label', 'Latest values, one test at a time');
+    var prevFocus = document.activeElement;
+    function marked(it) { var q = it.list[0].s; return !!q && q !== 'normal'; }
+    function build(keepKey) {
+      shownItems = only ? all.filter(marked) : all;
+      var n = shownItems.length;
+      ov.innerHTML = '<div class="lab-dk-bar"><button type="button" class="btn secondary lab-dk-x" data-dk="close" aria-label="Close">\u2715 Close</button><span class="lab-dk-pos" id="lab-dk-pos" aria-live="polite"></span>' +
+        '<button type="button" class="lab-pin" id="lab-dk-pin" aria-pressed="false" title="Pin this test">\u2606</button></div>' +
+        '<div class="lab-dk-tools"><label class="lab-dk-chip"><input type="checkbox" id="lab-dk-only"' + (only ? ' checked' : '') + '> Highlighted on the report only</label>' +
+        '<select id="lab-dk-jump" aria-label="Jump to a test">' + shownItems.map(function (it, i) { return '<option value="' + i + '">' + esc(it.a ? it.a.name : it.list[0].n) + '</option>'; }).join('') + '</select></div>' +
+        (n ? '<div class="lab-dk-track" id="lab-dk-track" tabindex="0">' + shownItems.map(function (it, i) { return deckCard(it, i, n); }).join('') + '</div>' : '<p class="lab-dk-none">Nothing is highlighted on the report in this view.</p>') +
+        '<div class="lab-dk-nav"><button type="button" class="btn secondary" data-dk="prev" aria-label="Previous test">\u2039 Previous</button><button type="button" class="btn secondary" data-dk="next" aria-label="Next test">Next \u203a</button></div>';
+      bind(); var k = keepKey ? shownItems.map(function (it) { return it.k; }).indexOf(keepKey) : -1; go(k >= 0 ? k : 0, true);
+    }
+    var track, idx = 0;
+    function cur0() { return shownItems[idx]; }
+    function paintMeta() {
+      var pos = document.getElementById('lab-dk-pos'), pin = document.getElementById('lab-dk-pin'), jump = document.getElementById('lab-dk-jump'), it = cur0();
+      if (pos) pos.textContent = shownItems.length ? (idx + 1) + ' of ' + shownItems.length : '';
+      if (jump && shownItems.length) jump.value = String(idx);
+      if (pin && it) { var on = isPinned(it.k); pin.textContent = on ? '\u2605' : '\u2606'; pin.classList.toggle('on', on); pin.setAttribute('aria-pressed', on); pin.title = on ? 'Unpin this test' : 'Pin this test'; }
+    }
+    function go(i, instant) {
+      if (!track || !shownItems.length) { paintMeta(); return; }
+      idx = Math.max(0, Math.min(shownItems.length - 1, i));
+      track.scrollTo({ left: idx * track.clientWidth, behavior: instant ? 'auto' : 'smooth' }); paintMeta();
+    }
+    function bind() {
+      track = document.getElementById('lab-dk-track');
+      var t = 0;
+      if (track) track.addEventListener('scroll', function () { clearTimeout(t); t = setTimeout(function () { var i = Math.round(track.scrollLeft / Math.max(1, track.clientWidth)); if (i !== idx && i >= 0 && i < shownItems.length) { idx = i; paintMeta(); } }, 60); });
+      ov.querySelectorAll('[data-dk]').forEach(function (b) { b.addEventListener('click', function () { var a = b.getAttribute('data-dk'); if (a === 'close') close(); else if (a === 'prev') go(idx - 1); else if (a === 'next') go(idx + 1); }); });
+      ov.querySelectorAll('[data-dk-src]').forEach(function (b) { b.addEventListener('click', function () { var id = b.getAttribute('data-dk-src'); close(); if (id && labs().reports.some(function (q) { return q.id === id; })) openReport(id); }); });
+      var jump = document.getElementById('lab-dk-jump'); if (jump) jump.addEventListener('change', function () { go(+jump.value, true); });
+      var o = document.getElementById('lab-dk-only'); if (o) o.addEventListener('change', function () { var k = cur0() && cur0().k; only = o.checked; build(k); });
+      var pin = document.getElementById('lab-dk-pin'); if (pin) pin.addEventListener('click', function () { var it = cur0(); if (!it) return; var p = pinsOf(), i = p.indexOf(it.k); if (i >= 0) p.splice(i, 1); else p.push(it.k); persist(); paintMeta(); });
+    }
+    function key(e) { if (e.key === 'Escape') close(); else if (e.key === 'ArrowRight') { go(idx + 1); e.preventDefault(); } else if (e.key === 'ArrowLeft') { go(idx - 1); e.preventDefault(); } }
+    function close() { document.removeEventListener('keydown', key); window.removeEventListener('resize', onR); ov.remove(); document.documentElement.classList.remove('lab-dk-open'); try { if (prevFocus && prevFocus.focus) prevFocus.focus(); } catch (e) {} keepRender(); }
+    function onR() { go(idx, true); }
+    document.addEventListener('keydown', key); window.addEventListener('resize', onR);
+    document.body.appendChild(ov); document.documentElement.classList.add('lab-dk-open');
+    build(items[start || 0] && items[start || 0].k); if (track) track.focus({ preventScroll: true });
+  }
   /* ================= list view ================= */
   function renderList() {
     cur = null;
@@ -305,12 +372,16 @@
       if (!statusOK(list[0])) return;
       nShown++; list.forEach(function (x) { shown.push(x); });
       var a = analyteByKey(list[0].k), g = list[0].p || (a ? a.group : 'Other');
-      (groups[g] = groups[g] || []).push({ a: a, list: list });
+      (groups[g] = groups[g] || []).push({ a: a, list: list, k: k });
       if (list[0].s && list[0].s !== 'normal') flagged.push({ a: a, r: list[0], list: list, k: k });
       else if (!list[0].s) unmarked.push({ a: a, r: list[0], list: list, k: k });
       if (isPinned(k)) pinned.push({ a: a, r: list[0], list: list, k: k });
       if (list.length > 1 && change(list) && !/^same/.test(change(list))) moved.push({ a: a, r: list[0], list: list, k: k });
     });
+    var deckItems = [], seenK = {};
+    function addDeck(it) { if (!seenK[it.k]) { seenK[it.k] = 1; deckItems.push(it); } }
+    pinned.forEach(addDeck);
+    Object.keys(groups).sort().forEach(function (g) { groups[g].slice().sort(function (x, y) { return (x.a ? x.a.name : x.list[0].n).localeCompare(y.a ? y.a.name : y.list[0].n); }).forEach(function (it) { addDeck({ a: it.a, list: it.list, k: it.k, r: it.list[0] }); }); });
     var have = labs().reports.length;
     var welcome = !have || view === 'home';
     var html = (welcome ? landingHtml(have) : wsHead(L)) + actionsHtml(have, !welcome) + (!welcome ? '<section class="lw-file" id="lab-filebar" aria-label="Your .kylt file"></section>' : '') +
@@ -324,6 +395,7 @@
       html += '<section id="tab-reports" role="tabpanel" aria-labelledby="tabbtn-reports"' + (tab === 'reports' ? '' : ' hidden') + '><div id="lab-binder"></div></section>' +
         '<section id="tab-latest" role="tabpanel" aria-labelledby="tabbtn-latest"' + (tab === 'latest' ? '' : ' hidden') + '>' + (latestHtml || '<p class="lede" style="color:var(--muted);">No values on file to match against the KYH tests yet.</p>') + '</section>';
       html += '<section id="tab-values" role="tabpanel" aria-labelledby="tabbtn-values"' + (tab === 'values' ? '' : ' hidden') + '>' +
+        (deckItems.length ? '<p class="lab-fine" style="margin:0 0 10px"><button type="button" class="btn" id="lab-deck-open">Swipe through latest values</button> One test at a time, for showing a doctor. Your pinned tests come first.</p>' : '') +
         '<p class="lab-fine" style="margin:0 0 10px"><button type="button" class="btn" id="lab-csv">' + (vfActive() ? 'Export the ' + shown.length + ' values shown (CSV)' : 'Export all values (CSV)') + '</button> One row per value, as printed, with the report\'s own mark. Opens in Excel or Sheets.</p>';
       if (!nShown && all.length) html += '<p class="lede" style="color:var(--muted);">No test matches these filters.</p>';
       if (pinned.length) {
@@ -375,6 +447,7 @@
       a.href = u; a.download = 'kylt-for-kyh-' + j.made + '.json'; document.body.appendChild(a); a.click(); a.remove();
       setTimeout(function () { URL.revokeObjectURL(u); }, 4000); msg('Saved ' + a.download + ' with ' + j.tests.length + ' tests. Import it on the KYH Tests page.');
     });
+    var dko = document.getElementById('lab-deck-open'); if (dko) dko.addEventListener('click', function () { openDeck(deckItems, 0); });
     var shownSet = shown, cb = document.getElementById('lab-csv');
     if (cb) cb.addEventListener('click', function () {
       var L = labs(), rows = L.results.filter(function (x) { return !vfActive() || shownSet.indexOf(x) >= 0; }), text = LabBinder.csv(L.reports, rows, pinsOf()), ds = rows.map(function (x) { return x.d; }).filter(Boolean).sort();
