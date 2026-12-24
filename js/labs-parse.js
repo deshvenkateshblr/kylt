@@ -706,6 +706,25 @@
     return out.slice(0, 60);
   }
 
-  root.LabParse = { findingsOf: findingsOf, panelFor: panelFor, isPanelHeading: isPanelHeading, judge: judge, proseRef: proseRef, isUnitOk: isUnitOk, nameFragment: nameFragment, classifyPages: classifyPages, topicOfAnalyte: topicOfAnalyte, guessCols: guessCols, pageScore: pageScore, pickPages: pickPages, rowsFromItems: rowsFromItems, extract: extract, statusFor: statusFor, matchAnalyte: matchAnalyte, norm: norm, isoDate: isoDate };
+  /* A forgiving reading of one printed line, used when the person taps a line that the strict reader left out.
+     Always returns something: name, first result-like word or number, then unit, range and method from what follows. */
+  function looseRow(cells) {
+    var tx = (cells || []).map(function (c) { return String(c.text || '').replace(/\s+/g, ' ').trim(); }).filter(Boolean);
+    if (tx.length < 3) tx = tx.join(' ').replace(/(\d)\s*[-\u2013]\s*(\d)/g, '$1-$2').split(/\s+/).filter(Boolean);
+    function resultLike(t) { return NUM.test(t) || CRANGE.test(t) || QUAL.test(t) || qualWord(t); }
+    var vi = -1, i;
+    for (i = 1; i < tx.length; i++) if (resultLike(tx[i])) { vi = i; break; }
+    if (vi < 0) vi = tx.length > 1 ? 1 : -1;
+    if (vi < 0) return { name: tx.join(' '), value: '', unit: '', ref: '', method: '' };
+    var out = { name: tx.slice(0, vi).join(' '), value: tx[vi], unit: '', ref: '', method: '' }, rest = tx.slice(vi + 1), left = [];
+    rest.forEach(function (t) {
+      if (!out.unit && (/^\/?[HL]PF$/i.test(t) || (UNIT.test(t) && !NUM.test(t) && !resultLike(t) && !isMethod(t) && /[\/%]|^(fl|pg|iu|mg|g|ng|u)/i.test(t)))) { out.unit = /^[HL]PF$/i.test(t) ? '/' + t.toUpperCase() : t; return; }
+      if (!out.ref && (RANGE_IN.test(t) || resultLike(t) || /^[<>]/.test(t))) { out.ref = cleanRef(t); return; }
+      left.push(t);
+    });
+    out.method = left.join(' ').slice(0, 60);
+    return out;
+  }
+  root.LabParse = { looseRow: looseRow, findingsOf: findingsOf, panelFor: panelFor, isPanelHeading: isPanelHeading, judge: judge, proseRef: proseRef, isUnitOk: isUnitOk, nameFragment: nameFragment, classifyPages: classifyPages, topicOfAnalyte: topicOfAnalyte, guessCols: guessCols, pageScore: pageScore, pickPages: pickPages, rowsFromItems: rowsFromItems, extract: extract, statusFor: statusFor, matchAnalyte: matchAnalyte, norm: norm, isoDate: isoDate };
   if (typeof module !== 'undefined' && module.exports) module.exports = root.LabParse;
 })(typeof window !== 'undefined' ? window : globalThis);

@@ -2,7 +2,7 @@
    Stand-alone: needs only data.labs.js, pdf.js, fflate, labs-binder.js, labs-parse.js. The file is read in this browser and is never
    uploaded. The confirmed values and the original files are kept in this browser (IndexedDB) and travel in a .kylt bundle. */
 (function () {
-  var TOOL_VERSION = '0.22.5';
+  var TOOL_VERSION = '0.22.6';
   var state = { labs: { reports: [], results: [] } };
   var main = document.getElementById('main-content');
   var sex = null; // never set: ranges come only from the report itself
@@ -891,7 +891,7 @@
     if (kind === 'results') { if (at < 0) cur.sel.push(n); } else if (at >= 0) cur.sel.splice(at, 1);
     if (kind === 'findings' && !c.topics.length) c.topics = ['Written report'];
     if (kind !== 'findings' && c.topics.length === 1 && c.topics[0] === 'Written report') c.topics = [];
-    var manual = cur.rows.filter(function (r) { return !r.box; });
+    var manual = cur.rows.filter(function (r) { return !r.box || r.user; });
     cur.rows = toRows(LabParse.extract(cur.pages, sex, cur.sel, cur.cols).tests).concat(manual);
     paintPages(); paintGuess(); paintThisPage(); drawBands();
   }
@@ -1018,6 +1018,29 @@
     return out;
   }
   function walkOrder() { return cur.sel.slice().sort(function (a, b) { return a - b; }); }
+  /* lines on a page that look like a result but were not read as any row (nothing is dropped silently) */
+  function unreadOn(n) {
+    var pg = (cur.pages || []).filter(function (q) { return q.page === n; })[0]; if (!pg) return [];
+    var boxes = cur.rows.filter(function (r) { return r.page === n && r.box; }).map(function (r) { return r.box; }), names = cur.rows.filter(function (r) { return r.page === n; }).map(function (r) { return String(r.name || '').toLowerCase().replace(/\s+/g, ' ').trim(); });
+    var out = [];
+    pg.rows.forEach(function (r) {
+      var tx = r.cells.map(function (c) { return String(c.text || '').trim(); }), line = tx.join(' ').replace(/\s+/g, ' ').trim(), f = (tx[0] || '').toLowerCase().replace(/\s+/g, ' ');
+      if (!line || line.length > 140 || !f) return;
+      var toks = tx.length >= 2 ? tx : line.split(/\s+/);
+      if (/\b(floor|road|street|plot|flat|building|sector|nagar|layout|pin ?code|phone|mobile|tel|fax|www|email|page|date|sample|collected|reported|registered|printed)\b|@|\.com/i.test(line)) return;
+      if (toks.length < 2 || !toks.slice(1).some(function (t) { return /\d/.test(t) || /^(absent|present|nil|trace|clear|negative|positive|nill)$/i.test(t); })) return;
+      if (boxes.some(function (b) { return Math.abs(b.y1 + 2 - r.y) < Math.max(2, r.h * 0.6); })) return;
+      if (names.some(function (nm) { return nm && (nm.indexOf(f) === 0 || f.indexOf(nm) === 0); })) return;
+      if (/^(\/?[hl]pf\b|method\b|\(|[<>]|\d+(\.\d+)?\s*[-\u2013])/i.test(f) && boxes.some(function (b) { return r.y >= b.y1 - 2 && r.y <= b.y2 + r.h * 2.5; })) return;
+      out.push({ line: line, cells: r.cells, y: r.y, h: r.h });
+    });
+    return out;
+  }
+  function unreadHtml(list) {
+    if (!list.length) return '';
+    return '<div class="lab-unread"><p class="lab-unread-h"><strong>' + list.length + ' line' + (list.length === 1 ? '' : 's') + ' on this page not read as a test.</strong> Tap a line to see it on the page. If it is a result, make it a row and correct it.</p><ul>' +
+      list.slice(0, 15).map(function (u, k) { return '<li><button type="button" class="lab-ur-line" data-ur="' + k + '">' + esc(u.line) + '</button><button type="button" class="btn secondary lab-ur-add" data-urmk="' + k + '">Make it a row</button></li>'; }).join('') + '</ul>' + (list.length > 15 ? '<p class="lab-fine">Showing the first 15.</p>' : '') + '</div>';
+  }
   function activeRows(n) { var out = []; cur.rows.forEach(function (r, i) { if (r.page === n) out.push(i); }); return out; }
   function openWalk(r) {
     var prev = r.walk;
@@ -1084,7 +1107,8 @@
       });
     });
     if (!idx.length) html += '<tr><td colspan="8" class="lab-fine">Nothing was read from this page. Add the values you can see, or skip the page.</td></tr>';
-    html += '</tbody></table></div>' +
+    var unread = unreadOn(n);
+    html += '</tbody></table></div>' + unreadHtml(unread) +
       '<button type="button" class="btn secondary" id="lab-add-row">+ Add a test I can see on the page</button>' +
       '<div class="lab-signoff"><span id="lab-count">' + nTick + ' of ' + live.length + ' ticked</span> <button type="button" class="btn secondary" id="lab-tick-btn">Tick all</button> ' +
       '<button type="button" class="btn secondary" id="lab-walk-back">&larr; ' + (pos === 0 ? 'Page check' : 'Previous') + '</button> ' +
@@ -1143,6 +1167,12 @@
     host.querySelectorAll('[data-tickpanel]').forEach(function (b) { b.addEventListener('click', function () { panels[pord[+b.getAttribute('data-tickpanel')]].forEach(function (i) { if (cur.rows[i].on && !needsCheck(cur.rows[i])) cur.rows[i].ok = true; }); paintWalk(); }); });
     document.getElementById('lab-tick-all').addEventListener('change', function (e) { tickAll(e.target.checked); });
     document.getElementById('lab-tick-btn').addEventListener('click', function () { tickAll(true); });
+    host.querySelectorAll('[data-ur]').forEach(function (b) { b.addEventListener('click', function () { var u = unread[+b.getAttribute('data-ur')]; if (u) highlight({ x1: Math.min.apply(null, u.cells.map(function (c) { return c.x; })), x2: Math.max.apply(null, u.cells.map(function (c) { return c.x2; })), y1: u.y - 2, y2: u.y + u.h }); }); });
+    host.querySelectorAll('[data-urmk]').forEach(function (b) { b.addEventListener('click', function () {
+      var u = unread[+b.getAttribute('data-urmk')]; if (!u) return;
+      var lr = LabParse.looseRow(u.cells), an = LabParse.matchAnalyte(lr.name) || {}, row = { panel: pord.length && pord[pord.length - 1] !== 'No panel' ? pord[pord.length - 1] : '', method: lr.method, page: n, user: true, box: { x1: Math.min.apply(null, u.cells.map(function (c) { return c.x; })), x2: Math.max.apply(null, u.cells.map(function (c) { return c.x2; })), y1: u.y - 2, y2: u.y + u.h }, name: lr.name, analyte: an.key || '', value: lr.value, unit: lr.unit || an.unit || '', ref: lr.ref, flag: '', status: '', band: '', on: true, ok: false };
+      row.status = stat(row).status; cur.rows.push(row); cur.active = cur.rows.length - 1; cur.flash = 'Added as a row. Check each part against the page.'; paintWalk();
+    }); });
     document.getElementById('lab-add-row').addEventListener('click', function () { cur.rows.push({ panel: pord.length && pord[pord.length - 1] !== 'No panel' ? pord[pord.length - 1] : '', method: '', page: n, box: null, name: '', analyte: '', value: '', unit: '', ref: '', flag: '', status: '', band: '', on: true, ok: false }); paintWalk(); });
     document.getElementById('lab-skip').addEventListener('click', function () {
       var nx = nextAfter(n) || (pos > 0 ? order[pos - 1] : 0);
@@ -1195,7 +1225,7 @@
       var n = +b.getAttribute('data-pg'), at = cur.sel.indexOf(n);
       if (at >= 0) cur.sel.splice(at, 1); else cur.sel.push(n);
       (cur.cls || []).forEach(function (c) { if (c.page === n) { c.user = true; c.kind = cur.sel.indexOf(n) >= 0 ? 'results' : (c.kind === 'findings' ? 'findings' : 'text'); } });
-      var manual = cur.rows.filter(function (r) { return !r.box; });
+      var manual = cur.rows.filter(function (r) { return !r.box || r.user; });
       var out = LabParse.extract(cur.pages, sex, cur.sel, cur.cols);
       cur.rows = toRows(out.tests).concat(manual);
       cur.active = -1; paintPages(); if (cur.mode === 'guess') paintGuess(); else paintRows(); showPage(n);

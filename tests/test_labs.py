@@ -821,6 +821,16 @@ with sync_playwright() as p:
         check(needle in pw.inner_text('.lw-fd').lower(), fname + ': the report\'s own words are shown on its page', pw.inner_text('.lw-fd')[:200])
         check('Read the values now' not in pw.inner_text('main'), fname + ': a written report is not offered to be read as values')
         pw.close()
+    pu = newpage(b); pu.goto(BASE + 'index.html'); pu.wait_for_selector('#lab-file', state='attached')
+    pu.set_input_files('#lab-file', os.path.join(FX, 'style_t_unread.pdf')); pu.wait_for_selector('#lab-walk-ok', timeout=60000)
+    ur_txt = pu.inner_text('.lab-unread') if pu.locator('.lab-unread').count() else ''
+    check('Zorbin index' in ur_txt, 'a line the reader left out is listed under the page, not dropped silently', ur_txt[:200])
+    n0 = pu.locator('#lab-walk-left .lab-vt-row').count()
+    pu.locator('.lab-ur-add').first.click(); pu.wait_for_selector('#lab-walk-left .lab-vt-row')
+    vals = pu.evaluate("() => [...document.querySelectorAll('#lab-walk-left .lab-vt-row')].map(r => r.querySelector('[data-f=name]').value + '|' + r.querySelector('[data-f=value]').value)")
+    check(pu.locator('#lab-walk-left .lab-vt-row').count() == n0 + 1 and any(v.startswith('Zorbin index|12') for v in vals), 'Make it a row adds the line as a row to check, split into name and result', str(vals))
+    check('Zorbin index' not in (pu.inner_text('.lab-unread') if pu.locator('.lab-unread').count() else ''), 'a line made into a row leaves the unread list')
+    pu.close()
     pd = newpage(b); pd.goto(BASE + 'index.html'); pd.wait_for_function('window.LabParse')
     def cc(x, t): return {'x': x, 'x2': x + len(t) * 5, 'text': t}
     def rw(cells, y): return {'y': y, 'h': 8, 'cells': cells}

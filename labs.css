@@ -590,3 +590,11 @@ html { scroll-behavior: smooth; }
 .lab-chip:hover, .lab-chip:focus-visible { border-color: var(--teal); color: var(--teal); background: var(--teal-soft); }
 .lab-yes:focus-visible { outline: 2px solid var(--teal); outline-offset: 2px; }
 .lab-dr-note { font-size: 12px; color: var(--muted, #5b6b6b); }
+
+/* lines the reader left out, offered as rows */
+.lab-unread { margin: 12px 0 0; padding: 10px 12px; border: 1px dashed var(--teal); background: var(--teal-soft); }
+.lab-unread-h { margin: 0 0 8px; font-size: 13.5px; }
+.lab-unread ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.lab-unread li { display: flex; gap: 8px; align-items: stretch; flex-wrap: wrap; }
+.lab-ur-line { flex: 1 1 220px; text-align: left; font: inherit; font-size: 13px; padding: 6px 8px; background: #fff; border: 1px solid var(--line, #d9d9d9); cursor: pointer; overflow-wrap: anywhere; }
+.lab-ur-add { flex: 0 0 auto; padding: 6px 10px; font-size: 13px; }
