@@ -841,6 +841,10 @@ with sync_playwright() as p:
     vals = pu.evaluate("() => [...document.querySelectorAll('#lab-walk-left .lab-vt-row')].map(r => r.querySelector('[data-f=name]').value + '|' + r.querySelector('[data-f=value]').value)")
     check(pu.locator('#lab-walk-left .lab-vt-row').count() == n0 + 1 and any(v.startswith('Zorbin index|12') for v in vals), 'Make it a row adds the line as a row to check, split into name and result', str(vals))
     check('Zorbin index' not in (pu.inner_text('.lab-unread') if pu.locator('.lab-unread').count() else ''), 'a line made into a row leaves the unread list')
+    pu.wait_for_timeout(600); pu.reload(); pu.wait_for_selector('#lab-file', state='attached')
+    pu.set_input_files('#lab-file', os.path.join(FX, 'style_t_unread.pdf')); pu.wait_for_selector('#lab-walk-ok', timeout=60000)
+    vals2 = pu.evaluate("() => [...document.querySelectorAll('#lab-walk-left .lab-vt-row')].map(r => r.querySelector('[data-f=name]').value)")
+    check('Zorbin index' in vals2 and 'you added by hand before' in pu.inner_text('#lab-walk-left') and pu.locator('#lab-walk-left .lab-vt-row.ok').count() == 0, 'a line you made into a row before is offered as a row next time, not yet ticked', str(vals2))
     pu.close()
     pd = newpage(b); pd.goto(BASE + 'index.html'); pd.wait_for_function('window.LabParse')
     def cc(x, t): return {'x': x, 'x2': x + len(t) * 5, 'text': t}

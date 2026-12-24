@@ -2,7 +2,7 @@
    Stand-alone: needs only data.labs.js, pdf.js, fflate, labs-binder.js, labs-parse.js. The file is read in this browser and is never
    uploaded. The confirmed values and the original files are kept in this browser (IndexedDB) and travel in a .kylt bundle. */
 (function () {
-  var TOOL_VERSION = '0.22.9';
+  var TOOL_VERSION = '0.22.10';
   var state = { labs: { reports: [], results: [] } };
   var main = document.getElementById('main-content');
   var sex = null; // never set: ranges come only from the report itself
@@ -121,6 +121,7 @@
     var L = labs(); if (!state.labs || typeof state.labs !== 'object') state.labs = { reports: [], results: [] }; L = labs();
     L.reports = (Array.isArray(L.reports) ? L.reports : []).filter(function (r) { return r && typeof r === 'object' && r.id; });
     L.results = (Array.isArray(L.results) ? L.results : []).filter(function (x) { return x && typeof x === 'object' && x.r; });
+    L.learn = (Array.isArray(L.learn) ? L.learn : []).filter(function (q) { return q && typeof q.n === 'string' && typeof q.sh === 'string' && typeof q.l === 'string'; }).slice(-150);
     L.pins = Array.isArray(L.pins) ? L.pins.filter(function (q) { return typeof q === 'string'; }) : [];
   }
   function analyteByKey(k) { return (window.LAB_ANALYTES || []).filter(function (a) { return a.key === k; })[0] || null; }
@@ -1018,6 +1019,29 @@
     return out;
   }
   function walkOrder() { return cur.sel.slice().sort(function (a, b) { return a - b; }); }
+  /* What the person adds by hand from an unread line is remembered here (test name and the line's shape, per lab) so the same kind of line is offered as a row next time. Stays in this browser. */
+  function labKey() { return String((cur && cur.meta && cur.meta.lab) || '').toLowerCase().replace(/\s+/g, ' ').trim().slice(0, 60); }
+  function nameKey(n) { return String(n || '').toLowerCase().replace(/[^a-z0-9 ]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 60); }
+  function lineShape(cells) { return cells.map(function (c) { var t = String(c.text || '').trim(); return /^[<>]?\s*[+-]?\d[\d.,]*(\s*[-\u2013]\s*\d[\d.,]*)?$/.test(t) ? 'N' : /^(absent|present|nil|trace|clear|negative|positive|nill|normal)$/i.test(t) ? 'W' : /^\/?[a-z%\u00b5]{1,6}(\/[a-z0-9]{1,6})?$/i.test(t) && t.length <= 8 && /[\/%]/.test(t) ? 'U' : 'T'; }).join(''); }
+  function learnLine(u, name) {
+    var L = labs(); L.learn = Array.isArray(L.learn) ? L.learn : []; var k = nameKey(name), sh = lineShape(u.cells), lk = labKey();
+    if (!k || L.learn.some(function (q) { return q.l === lk && q.n === k; })) return;
+    L.learn.push({ l: lk, n: k, sh: sh }); if (L.learn.length > 150) L.learn.shift(); persist();
+  }
+  function rowFromLine(u, n, panel) {
+    var lr = LabParse.looseRow(u.cells), an = LabParse.matchAnalyte(lr.name) || {}, row = { panel: panel || '', method: lr.method, page: n, user: true, box: { x1: Math.min.apply(null, u.cells.map(function (c) { return c.x; })), x2: Math.max.apply(null, u.cells.map(function (c) { return c.x2; })), y1: u.y - 2, y2: u.y + u.h }, name: lr.name, analyte: an.key || '', value: lr.value, unit: lr.unit || an.unit || '', ref: lr.ref, flag: '', status: '', band: '', on: true, ok: false };
+    row.status = stat(row).status; return row;
+  }
+  function autoPromote(n) {
+    var L = labs(), mem = Array.isArray(L.learn) ? L.learn : []; if (!mem.length) return 0;
+    var lk = labKey(), c = 0, panel = (cur.rows.filter(function (r) { return r.page === n && r.panel; }).pop() || {}).panel || '';
+    unreadOn(n).forEach(function (u) {
+      var lr = LabParse.looseRow(u.cells), k = nameKey(lr.name), sh = lineShape(u.cells);
+      if (!mem.some(function (q) { return q.l === lk && (q.n === k || (lk && q.sh === sh && q.sh.length >= 3 && /^[A-Z]/.test(String(u.cells[0].text || '').trim()) && q.sh.indexOf('N') >= 0 && q.sh.indexOf('T') === 0)); })) return;
+      var row = rowFromLine(u, n, panel); row.learned = true; cur.rows.push(row); c++;
+    });
+    return c;
+  }
   /* lines on a page that look like a result but were not read as any row (nothing is dropped silently) */
   function unreadOn(n) {
     var pg = (cur.pages || []).filter(function (q) { return q.page === n; })[0]; if (!pg) return [];
@@ -1079,6 +1103,8 @@
     if (w.stage === 'finish') return paintFinish();
     var order = walkOrder(); if (!order.length) { openGuess(cur); return; }
     if (order.indexOf(w.page) < 0) w.page = order[0];
+    if (!cur.autoDone) cur.autoDone = {};
+    if (!cur.autoDone[w.page]) { cur.autoDone[w.page] = 1; var ap = 0; try { ap = autoPromote(w.page); } catch (e) {} if (ap) cur.flash = ap + ' line' + (ap === 1 ? '' : 's') + ' you added by hand before ' + (ap === 1 ? 'was' : 'were') + ' added as ' + (ap === 1 ? 'a row' : 'rows') + '. Check ' + (ap === 1 ? 'it' : 'them') + ' against the page.'; }
     var n = w.page, idx = activeRows(n), panels = {}, pord = [], pos = order.indexOf(n);
     document.getElementById('lab-walk-h').textContent = 'Check page ' + n;
     document.getElementById('lab-walk-lede').textContent = 'Results page ' + (pos + 1) + ' of ' + order.length + '. Compare each row with the page shown, tick the ones that match, fix any that do not, then confirm the page.';
@@ -1170,8 +1196,8 @@
     host.querySelectorAll('[data-ur]').forEach(function (b) { b.addEventListener('click', function () { var u = unread[+b.getAttribute('data-ur')]; if (u) highlight({ x1: Math.min.apply(null, u.cells.map(function (c) { return c.x; })), x2: Math.max.apply(null, u.cells.map(function (c) { return c.x2; })), y1: u.y - 2, y2: u.y + u.h }); }); });
     host.querySelectorAll('[data-urmk]').forEach(function (b) { b.addEventListener('click', function () {
       var u = unread[+b.getAttribute('data-urmk')]; if (!u) return;
-      var lr = LabParse.looseRow(u.cells), an = LabParse.matchAnalyte(lr.name) || {}, row = { panel: pord.length && pord[pord.length - 1] !== 'No panel' ? pord[pord.length - 1] : '', method: lr.method, page: n, user: true, box: { x1: Math.min.apply(null, u.cells.map(function (c) { return c.x; })), x2: Math.max.apply(null, u.cells.map(function (c) { return c.x2; })), y1: u.y - 2, y2: u.y + u.h }, name: lr.name, analyte: an.key || '', value: lr.value, unit: lr.unit || an.unit || '', ref: lr.ref, flag: '', status: '', band: '', on: true, ok: false };
-      row.status = stat(row).status; cur.rows.push(row); cur.active = cur.rows.length - 1; cur.flash = 'Added as a row. Check each part against the page.'; paintWalk();
+      var row = rowFromLine(u, n, pord.length && pord[pord.length - 1] !== 'No panel' ? pord[pord.length - 1] : ''); learnLine(u, row.name);
+      cur.rows.push(row); cur.active = cur.rows.length - 1; cur.flash = 'Added as a row. Check each part against the page.'; paintWalk();
     }); });
     document.getElementById('lab-add-row').addEventListener('click', function () { cur.rows.push({ panel: pord.length && pord[pord.length - 1] !== 'No panel' ? pord[pord.length - 1] : '', method: '', page: n, box: null, name: '', analyte: '', value: '', unit: '', ref: '', flag: '', status: '', band: '', on: true, ok: false }); paintWalk(); });
     document.getElementById('lab-skip').addEventListener('click', function () {
