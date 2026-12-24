@@ -160,7 +160,7 @@ input, select, textarea, button { font-family: inherit; }
   .lab-split-walk .lab-canvas-wrap { height: calc(100vh - 215px); min-height: 400px; max-height: none; }
   .lab-split-walk .lab-vt-wrap { overflow: visible; }
 }
-@media (max-width: 999px) { .lab-split-walk .lab-right { position: sticky; top: 0; z-index: 3; background: var(--paper); order: -1; } .lab-split-walk .lab-canvas-wrap { height: 42vh; min-height: 220px; } }
+@media (max-width: 999px) { .lab-split-walk .lab-right { position: sticky; top: 0; z-index: 3; background: var(--paper); order: -1; } .lab-split-walk .lab-right.is-tall { position: static; } .lab-split-walk .lab-canvas-wrap { height: clamp(150px, 30vh, 42vh); } .lab-vt-row { scroll-margin-top: var(--paneH, 0px); } }
 .lab-steps .lab-step { padding: 5px 9px; min-width: 34px; }
 .lab-toolbar { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 6px 12px; font-size: 13.5px; margin: 0 0 8px; }
 .lab-tb-act { display: flex; gap: 14px; flex-wrap: wrap; }

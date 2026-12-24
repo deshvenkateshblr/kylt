@@ -640,6 +640,15 @@ with sync_playwright() as p:
     check(ph.locator('#lab-walk-left .lab-vt-row.ok').count() == 1 and before != after and 'ticked' not in after, '"Matches the page" ticks the row and moves to the next one', before + ' -> ' + after)
     ph.click('#lab-insp [data-insp=edit]'); ph.wait_for_timeout(300)
     check(ph.evaluate("() => document.activeElement && document.activeElement.getAttribute('data-f') === 'value' && !document.activeElement.readOnly"), 'phone: Edit makes just that row editable and puts the cursor in the result')
+    # large text on a small screen: the pinned page and card must never cover the row being edited
+    cxl = b.new_context(**p.devices['iPhone 13']); pl = cxl.new_page(); pl.set_viewport_size({'width': 390, 'height': 520})
+    pl.goto(BASE + 'index.html'); pl.wait_for_selector('#lab-file', state='attached')
+    pl.add_style_tag(content='body { zoom: 1.35; }')
+    pl.set_input_files('#lab-file', os.path.join(FX, 'style_a_table.pdf')); pl.wait_for_selector('#lab-walk-ok', timeout=20000); pl.wait_for_timeout(1200)
+    pl.click('#lab-insp [data-insp=edit]'); pl.wait_for_timeout(700)
+    geo = pl.evaluate("() => { const r = document.querySelector('.lab-split-walk .lab-right'), a = document.activeElement, ar = a && a.getBoundingClientRect(), rr = r.getBoundingClientRect(), pinned = getComputedStyle(r).position === 'sticky'; return { pinned, bottom: pinned ? rr.bottom : 0, top: ar ? ar.top : -1, h: rr.height, vh: innerHeight }; }")
+    check(geo['top'] >= geo['bottom'] - 1 and geo['top'] < geo['vh'], 'large text on a phone: the row being edited is not hidden under the pinned page and card', str(geo))
+    cxl.close()
     ph.click('#lab-insp [data-insp=next]'); ph.wait_for_timeout(300)
     check(ph.evaluate("() => [...document.querySelectorAll('#lab-walk-left .lab-vt-row input[type=text]')].every(i => i.readOnly)"), 'phone: moving to another row ends editing')
     while ph.locator('#lab-walk-ok').count():

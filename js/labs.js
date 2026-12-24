@@ -2,7 +2,7 @@
    Stand-alone: needs only data.labs.js, pdf.js, fflate, labs-binder.js, labs-parse.js. The file is read in this browser and is never
    uploaded. The confirmed values and the original files are kept in this browser (IndexedDB) and travel in a .kylt bundle. */
 (function () {
-  var TOOL_VERSION = '0.22.6';
+  var TOOL_VERSION = '0.22.7';
   var state = { labs: { reports: [], results: [] } };
   var main = document.getElementById('main-content');
   var sex = null; // never set: ranges come only from the report itself
@@ -1317,17 +1317,29 @@
       row.querySelectorAll('input[type=text]').forEach(function (inp) { inp.readOnly = isPhone() && !on; });
     });
   }
+  /* On a phone the page picture and the row card stay pinned at the top. With large text they can fill the screen and hide the list,
+     so when they take more than half the height they stop being pinned, and rows scroll to just below them when pinned. */
+  function fitPane() {
+    try {
+      var r = document.querySelector('.lab-split-walk .lab-right'); if (!r) return;
+      r.classList.remove('is-tall');
+      var tall = r.offsetHeight > window.innerHeight * 0.5;
+      r.classList.toggle('is-tall', tall);
+      document.documentElement.style.setProperty('--paneH', (tall || !window.matchMedia('(max-width: 999px)').matches ? 0 : r.offsetHeight + 8) + 'px');
+    } catch (e) {}
+  }
+  if (!window.__fitPaneBound) { window.__fitPaneBound = true; window.addEventListener('resize', function () { fitPane(); }); window.addEventListener('orientationchange', function () { setTimeout(fitPane, 250); }); }
   function paintInspector() {
     var h = document.getElementById('lab-insp'); if (!h || cur.mode !== 'walk') return;
     var w = cur.walk, idx = activeRows(w.page).filter(function (i) { return cur.rows[i].on; }), r = cur.rows[cur.active];
-    if (!r || r.page !== w.page || idx.indexOf(cur.active) < 0) { h.innerHTML = '<span class="lab-insp-hint">Tap a row on the page or in the list to compare it.</span> <button type="button" class="btn secondary" data-insp="start">Start with the first row</button>'; bindInsp(h); return; }
+    if (!r || r.page !== w.page || idx.indexOf(cur.active) < 0) { h.innerHTML = '<span class="lab-insp-hint">Tap a row on the page or in the list to compare it.</span> <button type="button" class="btn secondary" data-insp="start">Start with the first row</button>'; bindInsp(h); fitPane(); return; }
     var pos = idx.indexOf(cur.active) + 1, nc = needsCheck(r);
     h.innerHTML = '<div class="lab-insp-top"><span class="lab-insp-n">Row ' + pos + ' of ' + idx.length + (r.ok ? ' &middot; ticked' : '') + '</span>' + (r.status ? tbadge(r) : '') + '</div>' +
       '<div class="lab-insp-name">' + esc(r.name || '(no name)') + '</div>' +
       '<div class="lab-insp-val"><b>' + esc(r.value) + '</b> <i>' + esc(r.unit) + '</i><span>' + (r.ref ? 'Range on the report: ' + esc(r.ref) : 'No range read') + '</span></div>' +
       (nc ? '<div class="lab-insp-warn">Check this number against the page first. The buttons are in the list below.</div>' : '') +
       '<div class="lab-insp-act"><button type="button" class="btn secondary" data-insp="prev" aria-label="Previous row">&lsaquo;</button><button type="button" class="btn" data-insp="ok"' + (nc ? ' disabled' : '') + '>' + (r.ok ? 'Ticked' : 'Matches the page') + '</button><button type="button" class="btn secondary" data-insp="next" aria-label="Next row">&rsaquo;</button><button type="button" class="btn secondary" data-insp="edit">Edit</button></div>';
-    bindInsp(h);
+    bindInsp(h); fitPane();
   }
   function bindInsp(h) {
     h.querySelectorAll('[data-insp]').forEach(function (b) { b.addEventListener('click', function () {
