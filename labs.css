@@ -598,3 +598,13 @@ html { scroll-behavior: smooth; }
 .lab-unread li { display: flex; gap: 8px; align-items: stretch; flex-wrap: wrap; }
 .lab-ur-line { flex: 1 1 220px; text-align: left; font: inherit; font-size: 13px; padding: 6px 8px; background: #fff; border: 1px solid var(--line, #d9d9d9); cursor: pointer; overflow-wrap: anywhere; }
 .lab-ur-add { flex: 0 0 auto; padding: 6px 10px; font-size: 13px; }
+
+/* phone: the sign-off under the list is two tight rows (count + Tick all, then Back + Confirm) */
+@media (max-width: 999px) {
+  .lab-signoff { display: grid; grid-template-columns: auto 1fr; gap: 6px 8px; position: static; padding: 8px 0 0; }
+  .lab-signoff #lab-count { grid-column: 1; margin: 0; align-self: center; }
+  .lab-signoff #lab-tick-btn { grid-column: 2; justify-self: end; }
+  .lab-signoff #lab-walk-back { grid-column: 1; }
+  .lab-signoff #lab-walk-ok { grid-column: 2; }
+  .lab-signoff .btn { padding: 8px 12px; min-height: 40px; font-size: 15px; line-height: 1.2; }
+}

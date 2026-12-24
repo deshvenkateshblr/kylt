@@ -648,6 +648,8 @@ with sync_playwright() as p:
     pl.click('#lab-insp [data-insp=edit]'); pl.wait_for_timeout(700)
     geo = pl.evaluate("() => { const r = document.querySelector('.lab-split-walk .lab-right'), a = document.activeElement, ar = a && a.getBoundingClientRect(), rr = r.getBoundingClientRect(), pinned = getComputedStyle(r).position === 'sticky'; return { pinned, bottom: pinned ? rr.bottom : 0, top: ar ? ar.top : -1, h: rr.height, vh: innerHeight }; }")
     check(geo['top'] >= geo['bottom'] - 1 and geo['top'] < geo['vh'], 'large text on a phone: the row being edited is not hidden under the pinned page and card', str(geo))
+    sg = pl.evaluate("() => { const q = id => document.getElementById(id).getBoundingClientRect(); const a = q('lab-count'), t = q('lab-tick-btn'), bk = q('lab-walk-back'), ok = q('lab-walk-ok'); return { sameRow1: Math.abs((a.top + a.bottom) / 2 - (t.top + t.bottom) / 2) < 20, sameRow2: Math.abs((bk.top + bk.bottom) / 2 - (ok.top + ok.bottom) / 2) < 25, h: ok.bottom - a.top }; }")
+    check(sg['sameRow1'] and sg['sameRow2'], 'phone: the sign-off is two rows (count + Tick all, then Back + Confirm)', str(sg))
     cxl.close()
     ph.click('#lab-insp [data-insp=next]'); ph.wait_for_timeout(300)
     check(ph.evaluate("() => [...document.querySelectorAll('#lab-walk-left .lab-vt-row input[type=text]')].every(i => i.readOnly)"), 'phone: moving to another row ends editing')
