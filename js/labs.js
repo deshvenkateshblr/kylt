@@ -2,7 +2,7 @@
    Stand-alone: needs only data.labs.js, pdf.js, fflate, labs-binder.js, labs-parse.js. The file is read in this browser and is never
    uploaded. The confirmed values and the original files are kept in this browser (IndexedDB) and travel in a .kylt bundle. */
 (function () {
-  var TOOL_VERSION = '0.22.12';
+  var TOOL_VERSION = '0.22.13';
   var state = { labs: { reports: [], results: [] } };
   var main = document.getElementById('main-content');
   var sex = null; // never set: ranges come only from the report itself
@@ -1299,7 +1299,7 @@
   function paintFinish() {
     var w = cur.walk, host = document.getElementById('lab-walk-left'), d = cur.meta.date || '', order = walkOrder();
     var spl = document.querySelector('.lab-split-walk'); if (spl) spl.classList.add('is-finish');
-    window.scrollTo(0, 0);
+    window.scrollTo({ top: 0, left: 0, behavior: 'instant' });
     var todo = order.filter(function (n) { return !w.ok[n]; });
     var keep = cur.rows.filter(savable), by = {}, pord = [];
     keep.forEach(function (r) { var pn = r.panel || 'Other'; if (!by[pn]) { by[pn] = []; pord.push(pn); } by[pn].push(r); });
@@ -1429,7 +1429,8 @@
       r.classList.remove('is-tall');
       var tall = r.offsetHeight > window.innerHeight * 0.5;
       r.classList.toggle('is-tall', tall);
-      document.documentElement.style.setProperty('--paneH', (tall || !window.matchMedia('(max-width: 999px)').matches ? 0 : r.offsetHeight + 8) + 'px');
+      var cv = r.querySelector('.lab-canvas-wrap'); // pinned: the whole pane, or just the page picture when the pane is too tall
+      document.documentElement.style.setProperty('--paneH', (!window.matchMedia('(max-width: 999px)').matches ? 0 : tall ? (cv ? cv.offsetHeight : 0) + 8 : r.offsetHeight + 8) + 'px');
     } catch (e) {}
   }
   if (!window.__fitPaneBound) { window.__fitPaneBound = true; window.addEventListener('resize', function () { fitPane(); }); window.addEventListener('orientationchange', function () { setTimeout(fitPane, 250); }); }
