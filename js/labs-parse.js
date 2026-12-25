@@ -504,6 +504,9 @@
           return;
         }
         var name = (parts.name || '').replace(/\s+/g, ' ').trim();
+        // the first word of a two-word result stuck to the name ("COLOUR Pale" + "Yellow"): put it back before judging the row
+        var gm = name.match(/^(.{2,}?)\s+([A-Za-z]+)$/);
+        if (gm && !matchAnalyte(name) && QUAL.test((gm[2] + ' ' + (parts.value || '')).trim())) { name = gm[1]; parts.value = gm[2] + ' ' + String(parts.value).trim(); }
         if (name.length < 2 || !/[A-Za-z]{2}/.test(name) || SKIP_NAME.test(name) || /^\d/.test(name)) return;
         var a = matchAnalyte(name);
         var unit = (parts.unit || '').trim(), ref = (parts.ref || '').trim(), method = (parts.method || '').trim();
@@ -587,7 +590,8 @@
       var upg = upperPage[t.page]; nm = toks.map(function (w) { return fixWord(w, dict, upg && upg.u >= upg.n * 0.6); }).join(' ');
       // a result word that slipped into the name ("COLOUR Pale" + "Yellow"), when the other names on the page are all capitals
       var up = upperPage[t.page], mm = nm.match(/^([A-Z][A-Z\/&.\-]*(?:\s+[A-Z][A-Z\/&.\-]*)*)\s+([A-Za-z][a-z]+(?:\s+[a-z]+)*)$/);
-      if (mm && up && up.u >= up.n * 0.6 && /^[A-Za-z][A-Za-z ]{2,30}$/.test(String(t.value || '')) && !NUM.test(String(t.value))) { t.value = mm[2] + ' ' + t.value; nm = mm[1]; }
+      var joinedRes = mm ? mm[2] + ' ' + String(t.value || '') : '';
+      if (mm && /^[A-Za-z][A-Za-z ]{2,30}$/.test(String(t.value || '')) && !NUM.test(String(t.value)) && ((up && up.u >= up.n * 0.6) || QUAL.test(joinedRes.trim()) || qualWord(joinedRes))) { t.value = mm[2] + ' ' + t.value; nm = mm[1]; }   // two words that together make a known result ("Pale" + "Yellow") belong together whatever the other names look like
       if (nm !== t.name) { was.name = t.name; t.name = nm; var a2 = matchAnalyte(nm); if (a2 && !t.analyte) t.analyte = a2.key; }
       // a result word the picture split across the unit and range columns ("Clea" + "r")
       // a unit one or two letters from the unit this test is printed in, or from one common unit
@@ -648,7 +652,7 @@
       var rg0 = String(t.ref || '').replace(/,/g, ''), m0 = rg0.match(/^\s*(\d+(?:\.\d+)?)\s*(-|\u2013|\u2014|to)\s*(\d+(?:\.\d+)?)\s*$/);
       if (!m0) {
         // letters standing in for digits ("1s0 - 450"): offered as the likely reading, never applied
-        var fx = String(t.ref || '').replace(/[A-Za-z0-9.]+/g, function (w) { return /\d/.test(w) && /^[\dOolIsSBZ.]+$/.test(w) ? w.replace(/[Oo]/g, '0').replace(/[lI]/g, '1').replace(/[Ss]/g, '5').replace(/B/g, '8').replace(/Z/g, '2') : w; }), mf = fx.replace(/,/g, '').match(/^\s*(\d+(?:\.\d+)?)\s*(-|\u2013|\u2014|to)\s*(\d+(?:\.\d+)?)\s*$/);
+        var fx = String(t.ref || '').replace(/[A-Za-z0-9.]+/g, function (w) { return /\d/.test(w) && /^[\dOolIisStTBZ.]+$/.test(w) ? w.replace(/[Oo]/g, '0').replace(/[lIiTt]/g, '1').replace(/[Ss]/g, '5').replace(/B/g, '8').replace(/Z/g, '2') : w; }), mf = fx.replace(/,/g, '').match(/^\s*(\d+(?:\.\d+)?)\s*(-|\u2013|\u2014|to)\s*(\d+(?:\.\d+)?)\s*$/);
         if (mf && fx !== t.ref) { t.rwhy = true; t.ralts = [fx]; }
         return;
       }

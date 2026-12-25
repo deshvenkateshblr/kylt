@@ -902,6 +902,9 @@ with sync_playwright() as p:
     check(pn and pn[0] and 'Investigation' in pn[0] and 'Blood' in pn[0] and 'Lnvest' not in pn[0] and 'Btood' not in pn[0], 'typing slips in a panel heading read from a picture are put right', str(pn))
     cl = pd.evaluate("(c) => { const a = LabParse.checkLine(c[0], { pictureText: true }), b = LabParse.checkLine(c[1], { pictureText: true }); return [a && [a.name, a.value, a.unit, a.ref].join('|'), b && [b.name, b.value].join('|')]; }", [[cc(10, 'CA5T5'), cc(150, 'ABSENT'), cc(280, 'ABSENT')], [cc(10, 'BACTERIA'), cc(150, 'ABASENT'), cc(280, 'ABSENT')]])
     check(cl == ['CASTS|ABSENT||ABSENT', 'BACTERIA|ABSENT'], 'a line you made into a row gets the same typo tidy as any other row', str(cl))
+    pg8 = [{'page': 1, 'pictureText': True, 'rows': [rw([cc(10, 'Parameter'), cc(150, 'Results'), cc(220, 'Units'), cc(280, 'referral values')], 10), rw([cc(10, 'COLOUR Pale'), cc(150, 'Yellow'), cc(280, 'Pale Yellow')], 20), rw([cc(10, 'Epithelial cell'), cc(150, '3 - 4'), cc(220, '/HPF'), cc(280, '0-4')], 30), rw([cc(10, 'RBCs'), cc(150, 'NIL'), cc(220, '/HPF'), cc(280, 'NIL')], 40), rw([cc(10, 'ALANINE TRANSAMINASE (SGPT)'), cc(150, '25'), cc(220, 'U/L'), cc(280, 't7 - 63')], 50)]}]
+    r8 = pd.evaluate("(P) => { const g = LabParse.guessCols(P, [1]); return LabParse.extract(P, null, [1], g && g.cols).tests.map(t => [t.name, t.value, t.ref, t.rwhy ? (t.ralts || [])[0] : ''].join('|')); }", pg8)
+    check(r8[0] == 'COLOUR|Pale Yellow|Pale Yellow|' and r8[-1] == 'ALANINE TRANSAMINASE (SGPT)|25|t7 - 63|17 - 63', 'a result split across the name ("COLOUR Pale" + "Yellow") is put back, and a range with a letter for a digit is offered its likely reading', str(r8))
     pgs[0]['ocr'] = None
     res = pd.evaluate("(P) => LabParse.extract(P, null, [1], null).tests.map(t => !!t.doubt)", pgs)
     check(not any(res), 'a number read from real text is not held by that check', str(res))
