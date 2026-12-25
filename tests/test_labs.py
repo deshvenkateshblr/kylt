@@ -421,6 +421,10 @@ with sync_playwright() as p:
     p5.set_input_files('#lab-file', os.path.join(FX, 'style_t_unread.pdf')); p5.wait_for_selector('#lab-walk-ok', timeout=60000)
     vals5 = p5.evaluate("() => [...document.querySelectorAll('#lab-walk-left .lab-vt-row')].map(r => r.querySelector('[data-f=name]').value)")
     check('Zorbin index' in vals5, 'what a .kylt carries is used on the next report (a taught line becomes a row; damaged entries are ignored)', str(vals5))
+    bar0 = p2.inner_text('#lab-filebar') if p2.locator('#lab-filebar').count() else ''
+    p2.set_input_files('#lab-kylt-file', kz2); p2.wait_for_timeout(1500)
+    bar1 = p2.inner_text('#lab-filebar')
+    check('Last saved' in bar0 and '_labs_learn.kylt' in bar1 and 'Last saved' not in bar1, 'opening a different .kylt does not show the earlier file\'s "last saved" line', bar0[:120] + ' // ' + bar1[:160])
     ctx3.close()
     outside = [u for u in p2.reqs + p3.reqs if not u.startswith(BASE) and not u.startswith('blob:') and not u.startswith('data:')]
     check(not outside, 'nothing is requested from outside this folder', str(outside[:3]))

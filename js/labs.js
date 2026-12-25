@@ -2,7 +2,7 @@
    Stand-alone: needs only data.labs.js, pdf.js, fflate, labs-binder.js, labs-parse.js. The file is read in this browser and is never
    uploaded. The confirmed values and the original files are kept in this browser (IndexedDB) and travel in a .kylt bundle. */
 (function () {
-  var TOOL_VERSION = '0.22.16';
+  var TOOL_VERSION = '0.22.17';
   var state = { labs: { reports: [], results: [] } };
   var main = document.getElementById('main-content');
   var sex = null; // never set: ranges come only from the report itself
@@ -843,7 +843,9 @@
         tidyPanels();
         var fi = fileInfo(), L3 = labs(), filePins = Array.isArray(k.labs.pins) ? k.labs.pins.map(String) : [];
         var covered = L3.reports.every(function (r) { return fileIds[r.id] || matched[r.id]; }) && pinsOf().every(function (q) { return filePins.indexOf(q) >= 0; });
-        fi.name = String(f.name || 'file.kylt').slice(0, 80); fi.openedAt = Date.now(); fi.sig = covered ? sigAll() : '';
+        var nmNew = String(f.name || 'file.kylt').slice(0, 80);
+        if (fi.savedAs && fi.savedAs !== nmNew) { fi.savedAt = 0; fi.savedAs = ''; }   // "last saved" belongs to the file that was saved, not to the one just opened
+        fi.name = nmNew; fi.openedAt = Date.now(); fi.sig = covered ? sigAll() : '';
         persist(); renderList();
         try { if (window.KYLT_COUNT) KYLT_COUNT('file/open'); } catch (e) { /* anonymous tap count, see js/counter.js */ }
         msg('Added ' + add.length + ' report' + (add.length === 1 ? '' : 's') + ' from the bundle' + (add.length < (k.labs.reports || []).length ? ' (' + ((k.labs.reports || []).length - add.length) + ' already here' + (dupN ? ', ' + dupN + ' with the same date and values' : '') + ')' : '') + '. They are kept in this browser; save a .kylt copy to back them up.');
