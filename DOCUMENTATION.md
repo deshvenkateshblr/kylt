@@ -13,6 +13,28 @@ A private, in-browser organiser for medical lab reports. Add reports (PDF or pho
 - **`.kylt` file**: all reports, values, pins and learned corrections in one zip. Opening one merges it. Export to KYH goes by a JSON file.
 - **Anonymous visit counter** (`js/counter.js`, separate thread of work). Nothing from reports is sent.
 
+## How it differs from a generic PDF reader
+
+A PDF reader only shows the page. KYLT turns each report into rows (test, value, unit, the report's printed range, the report's own mark), keeps them, and joins them across reports.
+
+**What it adds**
+- Rows per report, with the page picture beside them for checking.
+- Latest value and trend per test across reports. This works because "Hb", "Haemoglobin" and "HEMOGLOBIN (COLORIMETRIC)" are recognised as one test.
+- OCR for scans and photos, with every number read a second time and doubtful ones held for the person to confirm.
+- Learning from corrections: a line made into a row is remembered per lab and applied to later reports (stored in the `.kylt` file).
+
+**What it knows about tests**
+- A built-in list of about 200 common tests, each with aliases, a usual unit and a panel. Used to match names, repair OCR typos (`TYMPHOCYTES` becomes `LYMPHOCYTES`), group tests into panels and choose result pages.
+- Typical printed scales for common blood-count tests, used only to notice a probable misread (such as `77.7` for `11.7`, or a lost decimal point). The result is "reading confidence is low, please double check" with likely digits offered as equal choices, never a statement that a value is abnormal.
+
+**What it does not do**
+- It does not judge values. Status comes only from the report's own mark (H, L, arrow, bold). If the report does not mark a value, no status is shown.
+- It does not show its own reference ranges. It shows the range the lab printed, and questions it only when it looks misread.
+- It has no medical reasoning: no links between tests, no patterns, no advice.
+- Tests outside its list are kept as printed and read by layout alone, so they are more likely to be missed or misplaced.
+
+In short: it knows test names well enough to recognise, tidy and track them, and knows ranges only well enough to doubt a misread. The medical meaning is left to the report and the doctor.
+
 ## Design rules
 
 1. **Nothing is uploaded.** No server. Reading runs in the browser; the only storage is IndexedDB (`labbinder_v1`) plus files the person saves.
