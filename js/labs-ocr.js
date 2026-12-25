@@ -146,6 +146,33 @@
     for (var i = 0; i < a.length; i++) if (a[i] !== b[i] && !(PAIRS[a[i]] === b[i] || PAIRS[b[i]] === a[i])) return false;
     return true;
   }
+  /* Bold in a picture: the mean stroke width of each value word (mean horizontal ink run, relative to the word's height), compared with the other values on the same page.
+     A word clearly heavier than the page's typical value is marked bold, which the parser reads as the report's own highlight (only when it is a minority). */
+  function inkBold(ws, prep) {
+    try {
+      var cx = prep.getContext('2d', { willReadFrequently: true }), W = prep.width, H = prep.height, num = [], alp = [];
+      ws.forEach(function (x) {
+        var t = String(x.text || '').trim().replace(/[#*]+$/, ''), b = x.bbox; if (!b) return;
+        var isN = /^[<>]?\d{1,6}(?:[.,]\d{1,4})?(?:\s*[-\u2013]\s*\d+)?$/.test(t), isA = /^(absent|present|nil|trace|clear|negative|positive|reactive|non-?reactive)$/i.test(t);
+        if (!isN && !isA) return;
+        var alnum = t.replace(/[^A-Za-z0-9]/g, '').length, h = b.y1 - b.y0; if (alnum < 2 || h < 8) return;
+        var x0 = Math.max(0, Math.floor(b.x0)), y0 = Math.max(0, Math.floor(b.y0)), w = Math.min(W, Math.ceil(b.x1)) - x0, hh = Math.min(H, Math.ceil(b.y1)) - y0; if (w < 4 || hh < 4) return;
+        var d = cx.getImageData(x0, y0, w, hh).data, runs = 0, tot = 0, r, xx, yy;
+        for (yy = 0; yy < hh; yy++) { r = 0; for (xx = 0; xx <= w; xx++) { if (xx < w && d[(yy * w + xx) * 4] < 110) r++; else { if (r) { runs++; tot += r; } r = 0; } } }
+        if (runs < 6) return;
+        var th = (tot / runs) / hh; /* mean width of a stroke across the word, relative to its height */
+        (isN ? num : alp).push({ x: x, th: th });
+      });
+      [num, alp].forEach(function (l) {
+        if (l.length < 4) return;
+        var s = l.map(function (q) { return q.th; }).sort(function (a, b) { return a - b; }), med = s[s.length >> 1];
+        var hot = l.filter(function (q) { return q.th > med * 1.3; });
+        if (hot.length > l.length * 0.4) return;
+        hot.forEach(function (q) { q.x.bold = true; });
+      });
+    } catch (e) { /* bold is only a hint; never block reading */ }
+  }
+
   function crossRead(pg, items) {
     var cand = items.filter(function (it) { return /^[<>]?\d{1,6}(?:[.,]\d{1,4})?$/.test(String(it.str || '').trim()); });
     if (!cand.length) return Promise.resolve(items);
@@ -160,6 +187,7 @@
         return { text: String(it.str || ''), bbox: b, confidence: 100, it: it };
       });
       return verifyNumbers(ws, prep).then(function () {
+        inkBold(ws, prep); ws.forEach(function (w) { if (w.bold) w.it.bold = true; });
         ws.forEach(function (w) { if (w.vf && w.vf.alt && confusable(String(w.it.str).trim(), w.vf.alt)) w.it.vf = w.vf; });
         prep.width = prep.height = 0; cv.width = cv.height = 0;
         return items;
@@ -177,7 +205,7 @@
         return getWorker().then(function (w) {
           onLog = function (m) { if (onProgress && m && m.status === 'recognizing text') onProgress(m.progress || 0); };
           return w.recognize(prep, {}, { blocks: true });
-        }).then(function (res) { var ws = wordsOf(res.data); return recheck(ws, prep).then(function () { return verifyNumbers(ws, prep); }).then(function () { return { ws: ws, prep: prep, pw: pw, ph: ph }; }); });
+        }).then(function (res) { var ws = wordsOf(res.data); return recheck(ws, prep).then(function () { return verifyNumbers(ws, prep); }).then(function () { inkBold(ws, prep); return { ws: ws, prep: prep, pw: pw, ph: ph }; }); });
       });
     }
     var run = chain.then(pass).then(function (r) {
@@ -192,7 +220,7 @@
         if (r.slope) bl -= r.slope * ((b.x0 + b.x1) / 2 - mid); /* a scan that cannot be redrawn level: row positions are levelled instead */
         n++; sum += w.confidence; if (w.confidence < 60) low++;
         /* the printed baseline groups words of one row far better than the box bottom, which drops for g, y, p and brackets */
-        items.push({ str: t, transform: [1, 0, 0, 1, b.x0 * sx, r.ph - bl * sy], width: (b.x1 - b.x0) * sx, height: (b.y1 - b.y0) * sy, conf: w.confidence, vf: w.vf || null });
+        items.push({ str: t, transform: [1, 0, 0, 1, b.x0 * sx, r.ph - bl * sy], width: (b.x1 - b.x0) * sx, height: (b.y1 - b.y0) * sy, conf: w.confidence, vf: w.vf || null, bold: !!w.bold });
       });
       try { r.prep.width = r.prep.height = 0; } catch (e) { /* memory is released as soon as the words are read */ }
       return { items: items, conf: n ? Math.round(sum / n) : 0, low: low, n: n };
@@ -270,5 +298,5 @@
     });
   }
 
-  root.LabOcr = { imagesToPdf: imagesToPdf, pageItems: pageItems, crossRead: crossRead, imageDoc: imageDoc, prepare: prepare, worker: getWorker };
+  root.LabOcr = { imagesToPdf: imagesToPdf, pageItems: pageItems, crossRead: crossRead, inkBold: inkBold, imageDoc: imageDoc, prepare: prepare, worker: getWorker };
 })(window);

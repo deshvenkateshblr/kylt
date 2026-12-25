@@ -2,7 +2,7 @@
    Stand-alone: needs only data.labs.js, pdf.js, fflate, labs-binder.js, labs-parse.js. The file is read in this browser and is never
    uploaded. The confirmed values and the original files are kept in this browser (IndexedDB) and travel in a .kylt bundle. */
 (function () {
-  var TOOL_VERSION = '0.22.17';
+  var TOOL_VERSION = '0.22.18';
   var state = { labs: { reports: [], results: [] } };
   var main = document.getElementById('main-content');
   var sex = null; // never set: ranges come only from the report itself
@@ -28,7 +28,7 @@
     if (!r.on || !r.rwhy || r.rok) return '';
     var chips = (r.ralts || []).map(function (x) { return '<button type="button" class="lab-chip" data-rfix="' + i + '" data-v="' + esc(x) + '">' + esc(x) + '</button>'; }).join('');
     return '<tr class="lab-doubtrow lab-rangerow" data-rfor="' + i + '"><td colspan="8"><div class="lab-dr"><div class="lab-dr-h"><strong>Please double check the range on the report</strong><span>Reading confidence is low for it. Digits such as 1 and 7, 3 and 8, or 0 and 6 are easy to mix up in a picture.</span></div>' +
-      '<div class="lab-dr-row"><span class="lab-dr-l">Look at the page. The range says</span><span class="lab-dr-c"><button type="button" class="lab-yes" data-rok="' + i + '">&#10003; ' + esc(r.ref) + ' is right</button>' + (chips ? '<span class="lab-dr-or">or</span>' + chips : '') + '</span></div>' +
+      '<div class="lab-dr-row"><span class="lab-dr-l">Look at the page. Which range does it show? Tap one.</span><span class="lab-dr-c"><button type="button" class="lab-chip" data-rok="' + i + '">' + esc(r.ref) + '</button>' + (chips ? '<span class="lab-dr-or">or</span>' + chips : '') + '</span></div>' +
       '<div class="lab-dr-note">Not one of these? Edit the row and type the range the page shows.</div></div></td></tr>';
   }
   function vfRow(r, i) {
@@ -46,14 +46,14 @@
     var a = r.alts; if (!a) return { r: '', v: '' };
     function chips(l, att) { return l.map(function (x) { return '<button type="button" class="lab-chip" ' + att + '="' + i + '" data-v="' + esc(x) + '">' + esc(x) + '</button>'; }).join(''); }
     return {
-      r: a.r && a.r.length ? '<div class="lab-dr-row"><span class="lab-dr-l">The range on the report may say</span><span class="lab-dr-c">' + chips(a.r, 'data-rfix') + '</span></div>' : '',
+      r: a.r && a.r.length ? '<div class="lab-dr-row"><span class="lab-dr-l">Other readings of the range</span><span class="lab-dr-c">' + chips(a.r, 'data-rfix') + '</span></div>' : '',
       v: a.v && a.v.length ? '<span class="lab-dr-or">or</span>' + chips(a.v, 'data-fix') : ''
     };
   }
   function doubtRow(r, i) {
     if (!r.on || !r.doubt || r.dok || String(r.value) !== String(r.doubt)) return '';
     var v = String(r.doubt).replace(/\s*[#*]+\s*$/, ''), b = '';
-    if (r.dwhy) { var al = altsHtml(r, i); return '<tr class="lab-doubtrow" data-dfor="' + i + '"><td colspan="8"><div class="lab-dr"><div class="lab-dr-h"><strong>Please double check this number</strong><span>Reading confidence is low. Digits such as 1 and 7, 3 and 8, or 0 and 6 are easy to mix up in a picture.</span></div>' + al.r + '<div class="lab-dr-row"><span class="lab-dr-l">Look at the page. The number says</span><span class="lab-dr-c"><button type="button" class="lab-yes" data-dok="' + i + '">&#10003; ' + esc(v) + ' is right</button>' + al.v + '</span></div><div class="lab-dr-note">Not one of these? Edit the row and type what the page says.</div></div></td></tr>'; }
+    if (r.dwhy) { var al = altsHtml(r, i); return '<tr class="lab-doubtrow" data-dfor="' + i + '"><td colspan="8"><div class="lab-dr"><div class="lab-dr-h"><strong>Please double check this number</strong><span>Reading confidence is low. Digits such as 1 and 7, 3 and 8, or 0 and 6 are easy to mix up in a picture.</span></div>' + al.r + '<div class="lab-dr-row"><span class="lab-dr-l">Look at the page. Which number does it show? Tap one.</span><span class="lab-dr-c"><button type="button" class="lab-chip" data-dok="' + i + '">' + esc(v) + '</button>' + al.v + '</span></div><div class="lab-dr-note">Not one of these? Edit the row and type what the page says.</div></div></td></tr>'; }
     b += ' <button type="button" class="btn secondary lab-fixbtn" data-dok="' + i + '">It says ' + esc(v) + '</button>';
     for (var k = 1; k < v.length; k++) { var c = v.slice(0, k) + '.' + v.slice(k); b += ' <button type="button" class="btn secondary lab-fixbtn" data-fix="' + i + '" data-v="' + esc(c) + '">' + esc(c) + '</button>'; }
     return '<tr class="lab-doubtrow" data-dfor="' + i + '"><td colspan="8"><strong>Reading confidence is low.</strong> The picture was read as “' + esc(v) + '” and a decimal point may have been lost. Please double check it against the page, then pick what it says or type it in the Result box:' + b + '</td></tr>';
@@ -1129,6 +1129,9 @@
     return c;
   }
   /* lines on a page that look like a result but were not read as any row (nothing is dropped silently) */
+  /* lines the person chose to ignore stay ignored on every page of this report (matched on letters only, so page numbers and dates do not matter) */
+  function ignKey(cells, line) { var f = String(cells && cells[0] ? cells[0].text || '' : '').toLowerCase().replace(/[^a-z]/g, ''); return { f: f.length >= 6 ? f : '', l: String(line || '').toLowerCase().replace(/[^a-z]/g, '') }; }
+  function isIgnored(cells, line) { var k = ignKey(cells, line), g = cur.ign || []; return g.some(function (q) { return (q.l && q.l === k.l) || (q.f && q.f === k.f); }); }
   function unreadOn(n) {
     var pg = (cur.pages || []).filter(function (q) { return q.page === n; })[0]; if (!pg) return [];
     var boxes = cur.rows.filter(function (r) { return r.page === n && r.box; }).map(function (r) { return r.box; }), names = cur.rows.filter(function (r) { return r.page === n; }).map(function (r) { return String(r.name || '').toLowerCase().replace(/\s+/g, ' ').trim(); });
@@ -1142,14 +1145,15 @@
       if (boxes.some(function (b) { return Math.abs(b.y1 + 2 - r.y) < Math.max(2, r.h * 0.6); })) return;
       if (names.some(function (nm) { return nm && (nm.indexOf(f) === 0 || f.indexOf(nm) === 0); })) return;
       if (/^(\/?[hl]pf\b|method\b|\(|[<>]|\d+(\.\d+)?\s*[-\u2013])/i.test(f) && boxes.some(function (b) { return r.y >= b.y1 - 2 && r.y <= b.y2 + r.h * 2.5; })) return;
+      if (isIgnored(r.cells, line)) return;
       out.push({ line: line, cells: r.cells, y: r.y, h: r.h });
     });
     return out;
   }
   function unreadHtml(list) {
     if (!list.length) return '';
-    return '<div class="lab-unread"><p class="lab-unread-h"><strong>' + list.length + ' line' + (list.length === 1 ? '' : 's') + ' on this page not read as a test.</strong> Tap a line to see it on the page. If it is a result, make it a row and correct it.</p><ul>' +
-      list.slice(0, 15).map(function (u, k) { return '<li><button type="button" class="lab-ur-line" data-ur="' + k + '">' + esc(u.line) + '</button><button type="button" class="btn secondary lab-ur-add" data-urmk="' + k + '">Make it a row</button></li>'; }).join('') + '</ul>' + (list.length > 15 ? '<p class="lab-fine">Showing the first 15.</p>' : '') + '</div>';
+    return '<div class="lab-unread"><p class="lab-unread-h"><strong>' + list.length + ' line' + (list.length === 1 ? '' : 's') + ' on this page not read as a test.</strong> Tap a line to see it on the page. If it is a result, make it a row and correct it. If it is not (a name, an address), ignore it and it stays ignored on the other pages.</p><ul>' +
+      list.slice(0, 15).map(function (u, k) { return '<li><button type="button" class="lab-ur-line" data-ur="' + k + '">' + esc(u.line) + '</button><button type="button" class="btn secondary lab-ur-add" data-urmk="' + k + '">Make it a row</button><button type="button" class="btn secondary lab-ur-add" data-urig="' + k + '">Ignore</button></li>'; }).join('') + '</ul>' + (list.length > 15 ? '<p class="lab-fine">Showing the first 15.</p>' : '') + '</div>';
   }
   function activeRows(n) { var out = []; cur.rows.forEach(function (r, i) { if (r.page === n) out.push(i); }); return out; }
   function openWalk(r) {
@@ -1280,6 +1284,7 @@
     document.getElementById('lab-tick-all').addEventListener('change', function (e) { tickAll(e.target.checked); });
     document.getElementById('lab-tick-btn').addEventListener('click', function () { tickAll(true); });
     host.querySelectorAll('[data-ur]').forEach(function (b) { b.addEventListener('click', function () { var u = unread[+b.getAttribute('data-ur')]; if (u) highlight({ x1: Math.min.apply(null, u.cells.map(function (c) { return c.x; })), x2: Math.max.apply(null, u.cells.map(function (c) { return c.x2; })), y1: u.y - 2, y2: u.y + u.h }); }); });
+    host.querySelectorAll('[data-urig]').forEach(function (b) { b.addEventListener('click', function () { var u = unread[+b.getAttribute('data-urig')]; if (!u) return; (cur.ign = cur.ign || []).push(ignKey(u.cells, u.line)); paintWalk(); }); });
     host.querySelectorAll('[data-urmk]').forEach(function (b) { b.addEventListener('click', function () {
       var u = unread[+b.getAttribute('data-urmk')]; if (!u) return;
       var row = rowFromLine(u, n, pord.length && pord[pord.length - 1] !== 'No panel' ? pord[pord.length - 1] : ''); learnLine(u, row.name);

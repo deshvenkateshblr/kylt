@@ -6,7 +6,7 @@
   var QUAL = /^(negative|positive|nil|absent|present|trace|clear|reactive|non[- ]?reactive|normal|abnormal|detected|not detected|pale yellow|yellow|straw|hazy|turbid|adequate|nill|\+{1,4}|\d\+)$/i;
   function isQual(t) { return QUAL.test(t) || (FUZZY && qualWord(t)); }
   var QUAL_BAD = /^(positive|present|reactive|detected|abnormal|turbid|\+{1,4}|\d\+)$/i;
-  var HEADER_WORDS = /(test|investigation|parameter|analyte|result|value|observed|unit|reference|range|interval|normal|method|flag|biological|bio\.?)/i;
+  var HEADER_WORDS = /(test|investigation|parameter|analyte|result|value|observed|unit|reference|referral|referred|range|interval|normal|method|flag|biological|bio\.?)/i;
   var SKIP_NAME = /^(page|patient|name|age|sex|gender|doctor|dr\b|ref\.? by|referred|sample|specimen|collected|collection|received|reported|report|date|time|lab|registered|barcode|sid|uhid|mobile|phone|address|email|test name|investigation|method|comments?|note|interpretation|disclaimer|end of report|printed|authori[sz]ed|pathologist|technician|signature|verified|booking)/i;
   /* a panel heading is a short line naming a kind of test; names of labs, cities and addresses are not */
   var PANEL_WORD = /(profile|panel|count|function|studies|examination|routine|screen|haemogram|hemogram|\bcbc\b|\blft\b|\bkft\b|\brft\b|\btft\b|hba1c|electrolytes|vitamin|\biron\b|lipid|thyroid|liver|kidney|renal|urine|stool|hormone|serology|coagulation|biochemistry|haematology|hematology|immunology|microbiology|pathology|diabet|cardiac|markers?|differential|sugar|glucose|cholesterol|minerals|enzymes)/i;
@@ -128,6 +128,12 @@
   }
   /* A value keeps the heading printed above it, unless that heading is clearly about another kind of test than the value is
      (a note under the thyroid table must not become the panel of CA-125). Then the value is listed under its own test name. */
+  /* "Investigation Performed : COMPLETE BLOOD COUNT" is the panel "Complete Blood Count" */
+  function cleanHeading(line) {
+    var h = String(line || '').replace(/\s+/g, ' ').trim().replace(/^[A-Za-z]nvestigations?\s*(performed|done|requested|name)?\s*[:\-\u2013]?\s*/i, '').replace(/^(tests?\s*(performed|done|name)?|panel|profile name)\s*[:\-\u2013]\s*/i, '').trim();
+    if (/complete blood$/i.test(h)) h += ' Count';
+    return h || String(line || '').replace(/\s+/g, ' ').trim();
+  }
   function panelFor(heading, key) {
     if (!heading || !key) return heading || '';
     var an = null; ANALYTES.forEach(function (x) { if (x.key === key) an = x; });
@@ -169,6 +175,17 @@
     if (!its.length) return [];
     var hs = its.map(function (i) { return i.h; }).sort(function (a, b) { return a - b; });
     var med = hs[Math.floor(hs.length / 2)] || 9, tol = Math.max(2, med * 0.45);
+    // a tilted scan: find the slope that lines the text up into the sharpest rows, and straighten the heights
+    if (its.length >= 12) {
+      var xs = its.map(function (i) { return i.x; }).sort(function (a, b) { return a - b; }), xc = xs[Math.floor(xs.length / 2)], bw = Math.max(1.5, med * 0.5), best = 0, bestScore = -1, zeroScore = 0;
+      for (var sl = -0.06; sl <= 0.0601; sl += 0.002) {
+        var bins = {}, sc = 0; its.forEach(function (i) { var k = Math.round((i.y - sl * (i.x - xc)) / bw); bins[k] = (bins[k] || 0) + 1; });
+        Object.keys(bins).forEach(function (k) { sc += bins[k] * bins[k]; });
+        if (Math.abs(sl) < 0.0005) zeroScore = sc;
+        if (sc > bestScore) { bestScore = sc; best = sl; }
+      }
+      if (Math.abs(best) >= 0.004 && bestScore > zeroScore * 1.06) its.forEach(function (i) { i.y = i.y - best * (i.x - xc); });
+    }
     its.sort(function (a, b) { return b.y - a.y || a.x - b.x; });
     var rows = [];
     its.forEach(function (it) {
@@ -187,7 +204,18 @@
       });
       r.cells = cells; r.h = Math.max.apply(null, cells.map(function (c) { return c.h; }));
     });
-    return rows;
+    // a unit / range / method line printed just under its test, with nothing in the name column, belongs to the row above
+    var out = [];
+    rows.forEach(function (r) {
+      var p = out.length ? out[out.length - 1] : null;
+      if (p && p.cells.length >= 2 && r.cells.length <= 4 && p.y - r.y > 0.3 * p.h && p.y - r.y < 2.6 * p.h && r.cells[0].x > p.cells[1].x - 8 &&
+          r.cells.every(function (c) { return p.cells.every(function (q) { return Math.abs(c.x - q.x) > 15; }); }) &&
+          (NUM.test(p.cells[1].text.trim()) || QUAL.test(p.cells[1].text.trim()) || CRANGE.test(p.cells[1].text.trim())) &&
+          r.cells.some(function (c) { return /^\/?[HL]PF$|^[<>]?=?\s*\d[\d.\s]*([-\u2013]\s*\d[\d.]*)?$|^(microscopy|strip|method)/i.test(c.text.trim()) || QUAL.test(c.text.trim()); })) {
+        p.cells = p.cells.concat(r.cells).sort(function (a, b) { return a.x - b.x; }); p.h = Math.max(p.h, r.h);
+      } else out.push(r);
+    });
+    return out;
   }
 
   /* ---- header detection ---- */
@@ -200,7 +228,7 @@
       if (/(test|investigation|parameter|analyte)/.test(t) && !cols.name) cols.name = cx;
       else if (/(result|value|observed)/.test(t) && !cols.value) cols.value = cx;
       else if (/\bunits?\b/.test(t) && !cols.unit) cols.unit = cx;
-      else if (/(reference|range|interval|normal|biological|bio\.?)/.test(t) && !cols.ref) cols.ref = cx;
+      else if (/(reference|referral|referred|range|interval|normal|biological|bio\.?)/.test(t) && !cols.ref) cols.ref = cx;
       else if (/flag/.test(t)) cols.flag = cx;
       else if (/(method|technique|methodology)/.test(t)) cols.method = cx;
     });
@@ -500,7 +528,7 @@
             if (r.cells.length === 1 && /^\(.*\)$/.test(line)) { last.name += ' ' + line; last.analyte = (matchAnalyte(last.name) || {}).key || last.analyte; return; }
             if (/^(male|female|m\s*[:\-]|f\s*[:\-]|[<>]=?|\d+(\.\d+)?\s*(-|\u2013|to)\s*\d|up to|desirable|optimal|borderline|normal|high|low|deficien|insufficien|sufficien|\d+(\.\d+)?\s*[-:]?\s*(normal|desirable|optimal|borderline|high|low))/i.test(line) && r.cells.length <= 3) { last.ref = (last.ref + ' ' + line).trim(); last.y = r.y; return; }
           }
-          if (r.cells.length <= 2 && line.length < 60 && !/\d{3,}/.test(line) && /[A-Za-z]{4,}/.test(line) && !SKIP_NAME.test(line) && isPanelHeading(line)) cat = line.replace(/\s+/g, ' ');
+          if (r.cells.length <= 2 && line.length < 60 && !/\d{3,}/.test(line) && /[A-Za-z]{4,}/.test(line) && !SKIP_NAME.test(line) && isPanelHeading(line)) cat = cleanHeading(line);
           return;
         }
         var name = (parts.name || '').replace(/\s+/g, ' ').trim();
@@ -538,7 +566,7 @@
     var ocrPg = {}; pages.forEach(function (pg) { if (pg.ocr || pg.pictureText) ocrPg[pg.page] = 1; });
     // A value printed in bold when most values on its page are not is the report's own way of highlighting it.
     guard(function () {
-      var byPg = {}; each(tests, function (t) { if (t.aside || t.vb < 0 || !/^[<>]?\s*-?\d/.test(String(t.value))) return; (byPg[t.page] = byPg[t.page] || []).push(t); });
+      var byPg = {}; each(tests, function (t) { if (t.aside || t.vb < 0 || !/^([<>]?\s*-?\d|(absent|present|nil|trace|clear|negative|positive|reactive|non-?reactive)\b)/i.test(String(t.value))) return; (byPg[t.page] = byPg[t.page] || []).push(t); });
       Object.keys(byPg).forEach(function (k) { var l = byPg[k], nb = l.filter(function (t) { return t.vb === 1 && !t.nb; }).length; if (!nb || nb > l.length * 0.5 || l.length < 4) return; l.forEach(function (t) { if (t.vb === 1 && !t.nb && !t.flag) t.flag = 'bold'; }); });
     });
     each(tests, function (t) {
@@ -602,6 +630,8 @@
         cand.concat(UNITS).some(function (x, ix2) { var kk = uNorm(x), d = lev(uu, kk, 2); if (d <= (kk.length >= 4 ? 2 : 1) && uu.length >= 2 && (kk.length >= 3 || (ix2 === 0 && t.aunit))) { if (ix2 === 0 && t.aunit) { best = x; return true; } if (best === null) best = x; else if (best !== x && lev(uu, uNorm(best), 2) >= d) { best = '__tie'; } } return false; });
         if (best && best !== '__tie') { was.unit = t.unit; t.unit = best; }
       }
+      // show the micro sign the way labs print it (display only; comparison still folds it to "u")
+      if (t.unit) { var mu = t.unit.replace(/^(thou|cells|10\^3|10\^6|million|mill)\/[uµμg]L$/i, function (m, a) { return a.toLowerCase() + '/\u00b5L'; }).replace(/^[uμ](g|IU|mol)\//, '\u00b5$1/').replace(/^(\w+)\/uL$/, '$1/\u00b5L'); if (mu !== t.unit) t.unit = mu; }
       if (was.name || was.unit) t.was = was;
     });
     // On a picture, a number is held for a second look whenever the reading may be wrong. It is only ever about how sure the reading is:

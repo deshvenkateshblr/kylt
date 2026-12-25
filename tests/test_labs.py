@@ -231,7 +231,7 @@ with sync_playwright() as p:
     pt = newpage(b); pt.goto(BASE + 'index.html'); pt.wait_for_selector('#lab-file', state='attached')
     pt.set_input_files('#lab-file', os.path.join(FX, 'style_r_picture_textlayer.pdf')); pt.wait_for_selector('.lab-vt-row', timeout=60000); pt.wait_for_timeout(600)
     check(pt.locator('.lab-rangerow').count() >= 1 and '11.2 - 14.4' in pt.inner_text('.lab-rangerow >> nth=0'), 'a misread printed range has its own check card with the likely readings', pt.inner_text('#lab-walk-left')[:300])
-    pt.click('.lab-rangerow >> nth=0 >> .lab-chip >> nth=0'); pt.wait_for_timeout(300)
+    pt.click('.lab-rangerow >> nth=0 >> [data-rfix] >> nth=0'); pt.wait_for_timeout(300)
     check(pt.input_value('.lab-vt-row >> nth=0 >> input[data-f=ref]') == '11.2 - 14.4' and pt.locator('.lab-rangerow').count() == 0, 'picking the range reading puts it in the row and closes the range card')
     ck = pt.evaluate("() => [...document.querySelectorAll('.lab-vt-row')].map(r => r.querySelector('[data-f=ok]').disabled)")
     check(not ck[0], 'a row held only on reading confidence can be ticked directly', str(ck))
@@ -903,12 +903,29 @@ with sync_playwright() as p:
     check(ur2 == ['LEUKOCYTES|PRESENT||ABSENT|', 'PUS CELLS|4 - 5|/HPF|0-4|', 'CASTS|ABSENT||ABSENT|'], 'a unit line wrapped under its test (/HPF 0-4) is joined to the row above', str(ur2))
     pg7 = [{'page': 1, 'ocr': {'conf': 90, 'low': 0, 'words': 10}, 'rows': [rw([cc(10, 'Lnvestigation Performed : Complete Btood Count')], 5), rw([cc(10, 'Test'), cc(150, 'Result'), cc(220, 'Unit'), cc(280, 'Reference')], 10), rw([cc(10, 'Haemoglobin'), cc(150, '13.5'), cc(220, 'g/dL'), cc(280, '13.0 - 17.0')], 20), rw([cc(10, 'MCV'), cc(150, '88'), cc(220, 'fL'), cc(280, '83 - 101')], 30)]}]
     pn = pd.evaluate("(P) => LabParse.extract(P, null, [1], null).tests.map(t => t.category)", pg7)
-    check(pn and pn[0] and 'Investigation' in pn[0] and 'Blood' in pn[0] and 'Lnvest' not in pn[0] and 'Btood' not in pn[0], 'typing slips in a panel heading read from a picture are put right', str(pn))
+    check(pn and pn[0] == 'Complete Blood Count', 'a panel heading read from a picture loses the Investigation Performed label and its typing slips', str(pn))
+    print('Neutral choices, referral column, micro sign, ignore, ink bold')
+    pq = pd
+    pg8 = [{'page': 1, 'ocr': {'conf': 90, 'low': 0, 'words': 10}, 'rows': [rw([cc(10, 'Test'), cc(150, 'Result'), cc(220, 'Unit'), cc(280, 'Referral Values')], 10), rw([cc(10, 'MCH(CALCULATED)'), cc(150, '28.4'), cc(220, 'pg'), cc(280, '27 - 32')], 20), rw([cc(10, 'TOTAL WBC COUNT'), cc(150, '7.77'), cc(220, 'Thou/gL'), cc(280, '4 - 10')], 30)]}]
+    rf = pq.evaluate("(P) => LabParse.extract(P, null, [1], null).tests.map(t => [t.name, t.value, t.unit, t.ref].join('|'))", pg8)
+    check(rf == ['MCH(CALCULATED)|28.4|pg|27 - 32', 'TOTAL WBC COUNT|7.77|thou/\u00b5L|4 - 10'], 'a Referral Values column is read, and the micro sign is shown', str(rf))
+    ib = pq.evaluate("""() => {
+      const cv = document.createElement('canvas'); cv.width = 600; cv.height = 200; const c = cv.getContext('2d'); c.fillStyle = '#fff'; c.fillRect(0, 0, 600, 200); c.fillStyle = '#000';
+      const ws = []; [['4.13', 1], ['5.2', 0], ['7.7', 0], ['8.8', 0], ['9.1', 0]].forEach((p, i) => { c.font = (p[1] ? 'bold ' : '') + '26px Arial'; c.fillText(p[0], 20 + i * 110, 60); ws.push({ text: p[0], bbox: { x0: 20 + i * 110, x1: 20 + i * 110 + c.measureText(p[0]).width, y0: 38, y1: 66 } }); });
+      LabOcr.inkBold(ws, cv); return ws.map(w => !!w.bold); }""")
+    check(ib == [True, False, False, False, False], 'a value printed heavier than the others on a picture page is seen as bold', str(ib))
     cl = pd.evaluate("(c) => { const a = LabParse.checkLine(c[0], { pictureText: true }), b = LabParse.checkLine(c[1], { pictureText: true }); return [a && [a.name, a.value, a.unit, a.ref].join('|'), b && [b.name, b.value].join('|')]; }", [[cc(10, 'CA5T5'), cc(150, 'ABSENT'), cc(280, 'ABSENT')], [cc(10, 'BACTERIA'), cc(150, 'ABASENT'), cc(280, 'ABSENT')]])
     check(cl == ['CASTS|ABSENT||ABSENT', 'BACTERIA|ABSENT'], 'a line you made into a row gets the same typo tidy as any other row', str(cl))
     pg8 = [{'page': 1, 'pictureText': True, 'rows': [rw([cc(10, 'Parameter'), cc(150, 'Results'), cc(220, 'Units'), cc(280, 'referral values')], 10), rw([cc(10, 'COLOUR Pale'), cc(150, 'Yellow'), cc(280, 'Pale Yellow')], 20), rw([cc(10, 'Epithelial cell'), cc(150, '3 - 4'), cc(220, '/HPF'), cc(280, '0-4')], 30), rw([cc(10, 'RBCs'), cc(150, 'NIL'), cc(220, '/HPF'), cc(280, 'NIL')], 40), rw([cc(10, 'ALANINE TRANSAMINASE (SGPT)'), cc(150, '25'), cc(220, 'U/L'), cc(280, 't7 - 63')], 50)]}]
     r8 = pd.evaluate("(P) => { const g = LabParse.guessCols(P, [1]); return LabParse.extract(P, null, [1], g && g.cols).tests.map(t => [t.name, t.value, t.ref, t.rwhy ? (t.ralts || [])[0] : ''].join('|')); }", pg8)
     check(r8[0] == 'COLOUR|Pale Yellow|Pale Yellow|' and r8[-1] == 'ALANINE TRANSAMINASE (SGPT)|25|t7 - 63|17 - 63', 'a result split across the name ("COLOUR Pale" + "Yellow") is put back, and a range with a letter for a digit is offered its likely reading', str(r8))
+    sk_rows = [('Parameter', 'Results', 'Units', 'referral values', 'Method'), ('BLOOD', 'ABSENT', '', 'ABSENT', 'Strip'), ('URINE GLOBULIN', 'ABSENT', '', 'ABSENT', 'Strip'), ('PUS CELLS', '4 - 5', '/HPF', '0-4', 'Microscopy'), ('Epithelial cell', '3 - 4', '/HPF', '0-4', 'Microscopy'), ('RBCs', 'NIL', '/HPF', 'NIL', 'Microscopy'), ('CASTS', 'ABSENT', '', 'ABSENT', 'Microscopy'), ('HYALINE CAST', 'ABSENT', '', 'ABSENT', 'Microscopy')]
+    sk_items = []
+    for i_, r_ in enumerate(sk_rows):
+        for x_, v_ in zip((30, 200, 270, 340, 450), r_):
+            if v_: sk_items.append({'str': v_, 'transform': [1, 0, 0, 10, x_, 760 - i_ * 22 - 0.02 * x_ - (6 if x_ == 340 and i_ > 3 else 0)], 'width': len(v_) * 5, 'height': 10})
+    sk = pd.evaluate("(it) => LabParse.rowsFromItems(it).map(r => r.cells.map(c => c.text).join('|'))", sk_items)
+    check(len(sk) == len(sk_rows) and sk[4] == 'Epithelial cell|3 - 4|/HPF|0-4|Microscopy' and sk[-1].startswith('HYALINE CAST|ABSENT'), 'a tilted scan with the range printed a little lower is still read row by row', str(sk))
     pgs[0]['ocr'] = None
     res = pd.evaluate("(P) => LabParse.extract(P, null, [1], null).tests.map(t => !!t.doubt)", pgs)
     check(not any(res), 'a number read from real text is not held by that check', str(res))
