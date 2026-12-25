@@ -900,6 +900,8 @@ with sync_playwright() as p:
     pg7 = [{'page': 1, 'ocr': {'conf': 90, 'low': 0, 'words': 10}, 'rows': [rw([cc(10, 'Lnvestigation Performed : Complete Btood Count')], 5), rw([cc(10, 'Test'), cc(150, 'Result'), cc(220, 'Unit'), cc(280, 'Reference')], 10), rw([cc(10, 'Haemoglobin'), cc(150, '13.5'), cc(220, 'g/dL'), cc(280, '13.0 - 17.0')], 20), rw([cc(10, 'MCV'), cc(150, '88'), cc(220, 'fL'), cc(280, '83 - 101')], 30)]}]
     pn = pd.evaluate("(P) => LabParse.extract(P, null, [1], null).tests.map(t => t.category)", pg7)
     check(pn and pn[0] and 'Investigation' in pn[0] and 'Blood' in pn[0] and 'Lnvest' not in pn[0] and 'Btood' not in pn[0], 'typing slips in a panel heading read from a picture are put right', str(pn))
+    cl = pd.evaluate("(c) => { const a = LabParse.checkLine(c[0], { pictureText: true }), b = LabParse.checkLine(c[1], { pictureText: true }); return [a && [a.name, a.value, a.unit, a.ref].join('|'), b && [b.name, b.value].join('|')]; }", [[cc(10, 'CA5T5'), cc(150, 'ABSENT'), cc(280, 'ABSENT')], [cc(10, 'BACTERIA'), cc(150, 'ABASENT'), cc(280, 'ABSENT')]])
+    check(cl == ['CASTS|ABSENT||ABSENT', 'BACTERIA|ABSENT'], 'a line you made into a row gets the same typo tidy as any other row', str(cl))
     pgs[0]['ocr'] = None
     res = pd.evaluate("(P) => LabParse.extract(P, null, [1], null).tests.map(t => !!t.doubt)", pgs)
     check(not any(res), 'a number read from real text is not held by that check', str(res))

@@ -656,6 +656,7 @@ html.lab-dk-open, html.lab-dk-open body { overflow: hidden; }
   .lab-vt tr.lab-vt-row > td.c-unit::before { content: 'Unit'; }
   .lab-vt tr.lab-vt-row > td.c-ref::before { content: 'Range on report'; }
   .lab-vt .c-name input { font-weight: 600; }
+  .lab-vt tr.lab-vt-row > td.c-met, .lab-vt tr.lab-vt-row > td.c-st { display: none; }
   .lab-vt tr.lab-vt-row.active { box-shadow: inset 5px 0 0 #e0903a; }
   .lab-vt tr > td[colspan] { display: block; width: auto; }
   .lab-vt tr.lab-vt-panel td { display: block; }

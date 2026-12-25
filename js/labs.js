@@ -2,7 +2,7 @@
    Stand-alone: needs only data.labs.js, pdf.js, fflate, labs-binder.js, labs-parse.js. The file is read in this browser and is never
    uploaded. The confirmed values and the original files are kept in this browser (IndexedDB) and travel in a .kylt bundle. */
 (function () {
-  var TOOL_VERSION = '0.22.13';
+  var TOOL_VERSION = '0.22.14';
   var state = { labs: { reports: [], results: [] } };
   var main = document.getElementById('main-content');
   var sex = null; // never set: ranges come only from the report itself
@@ -1108,7 +1108,13 @@
   }
   function rowFromLine(u, n, panel) {
     var lr = LabParse.looseRow(u.cells), an = LabParse.matchAnalyte(lr.name) || {}, row = { panel: panel || '', method: lr.method, page: n, user: true, box: { x1: Math.min.apply(null, u.cells.map(function (c) { return c.x; })), x2: Math.max.apply(null, u.cells.map(function (c) { return c.x2; })), y1: u.y - 2, y2: u.y + u.h }, name: lr.name, analyte: an.key || '', value: lr.value, unit: lr.unit || an.unit || '', ref: lr.ref, flag: '', status: '', band: '', on: true, ok: false };
-    row.status = stat(row).status; return row;
+    row.status = stat(row).status;
+    // the same reading as any other row: typo tidy, unit tidy, reading-confidence checks
+    try {
+      var sp = (cur.pages || []).filter(function (q) { return q.page === n; })[0] || {}, t = LabParse.checkLine(u.cells, { ocr: sp.ocr, pictureText: sp.pictureText });
+      if (t && t.name) { var rr = toRows([t])[0]; delete rr.o; rr.page = n; rr.box = row.box; rr.user = true; rr.on = true; rr.why = ''; rr.ok = false; if (panel) rr.panel = panel; if (!rr.method) rr.method = row.method; row = rr; }
+    } catch (e) {}
+    return row;
   }
   function autoPromote(n) {
     var L = labs(), mem = Array.isArray(L.learn) ? L.learn : []; if (!mem.length) return 0;

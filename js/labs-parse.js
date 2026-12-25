@@ -234,7 +234,7 @@
     // a count printed as a span with spaces ("4 - 5") for a test that is counted per field
     if (/^\d{1,3}$/.test(toks[vi]) && /^[-\u2013]$/.test(toks[k] || '') && /^\d{1,3}$/.test(toks[k + 1] || '')) { var an = matchAnalyte(out.name); if ((an && an.unit === '/hpf') || /hpf|lpf/i.test(toks.join(' '))) { out.value = toks[vi] + '-' + toks[k + 1]; k += 2; } }
     if (/^(H|L|High|Low|HH|LL|\*|#|\u2191|\u2193)$/i.test(toks[k] || '')) { out.flag = toks[k]; k++; }
-    if (toks[k] && (UNIT.test(toks[k]) || /^\/[HL]PF$/i.test(toks[k])) && !NUM.test(toks[k]) && !/^(to|up|less|more|above|below|male|female|m|f)$/i.test(toks[k])) { out.unit = toks[k]; k++; }
+    if (toks[k] && (UNIT.test(toks[k]) || /^\/[HL]PF$/i.test(toks[k])) && !NUM.test(toks[k]) && !(QUAL.test(toks[k]) || qualWord(toks[k])) && !/^(to|up|less|more|above|below|male|female|m|f)$/i.test(toks[k])) { out.unit = toks[k]; k++; }
     out.ref = toks.slice(k).join(' ');
     return out;
   }
@@ -509,11 +509,11 @@
         var unit = (parts.unit || '').trim(), ref = (parts.ref || '').trim(), method = (parts.method || '').trim();
         if (!method) r.cells.forEach(function (c, ci) { if (ci > 0 && !method && isMethod(c.text) && c.text !== name) { method = c.text; ref = ref.replace(c.text, '').trim(); } });
         if (/^[HL]PF$/i.test(unit)) unit = '/' + unit.toUpperCase();   // "HPF" read without its slash
-        if (!a && !ref && !unit) return;            // address lines, ids and other noise
+        if (!a && !ref && !unit && !pg.keepAll) return;            // address lines, ids and other noise
         var rawVal = (parts.value || '').trim();
         var rangeLike = /\d\s*[-\u2013]\s*\d|[<>\u2264\u2265]\s*=?\s*\d|\b(desirable|normal|optimal|borderline|negative|positive|absent|present)\b/i;
-        if (!a && !unit && !rangeLike.test(ref)) return;            // no unit and no real range: an address or id, not a result
-        if (/[,;:]$/.test(rawVal) || /\b(floor|road|street|plot|flat|door|building|block|sector|nagar|main|cross|layout|pin ?code|opp|near)\b/i.test(line)) { if (!a) return; }
+        if (!a && !unit && !rangeLike.test(ref) && !pg.keepAll) return;            // no unit and no real range: an address or id, not a result
+        if (/[,;:]$/.test(rawVal) || /\b(floor|road|street|plot|flat|door|building|block|sector|nagar|main|cross|layout|pin ?code|opp|near)\b/i.test(line)) { if (!a && !pg.keepAll) return; }
         var first = r.cells[0], box = { x1: Math.min.apply(null, r.cells.map(function (c) { return c.x; })), x2: Math.max.apply(null, r.cells.map(function (c) { return c.x2; })), y1: r.y - 2, y2: r.y + r.h };
         var t = { aunit: a ? a.unit || '' : '', page: pg.page, y: r.y, category: panelFor(cat, a ? a.key : ''), name: name, analyte: a ? a.key : '', value: (parts.value || '').trim(), unit: unit || (a ? a.unit : ''), ref: ref, flag: (parts.flag || '').trim(), method: method.slice(0, 60), box: box };
         t.ref = cleanRef(t.ref);
@@ -550,14 +550,14 @@
     // The row keeps what the picture said in `was` so the person can see it.
     var TOK = null, UNITS = ['gm%', 'g%', 'mg%', 'mg/dL', 'g/dL', 'gm/dL', 'IU/L', 'U/L', 'mmol/L', 'mEq/L', 'ng/mL', 'pg/mL', 'ug/dL', 'ng/dL', 'uIU/mL', 'mIU/L', 'fL', 'pg', '%', 'thou/uL', 'thou/cumm', 'million/cumm', 'mill/cumm', '/cumm', '/hpf', 'mm/hr', 'mm/1sthr', 'sec', 'ratio', 'g/L', 'mg/L', 'umol/L', 'cells/uL', 'lakhs/cumm', '10^3/uL', '10^6/uL', 'mL', 'L', 'dL', 'cc', 'mmHg', 'kg', 'cm', 'mm', 'hrs', 'min', 'IU/mL', 'U/mL', 'mg/g', 'ug/L', 'nmol/L', 'pmol/L', 'mOsm/kg', 'mg/24hrs', 'g/24hrs'];
     function uNorm(u) { return String(u || '').toLowerCase().replace(/[\s.]/g, '').replace(/[\u00b5\u03bc]/g, 'u').replace(/^gm/, 'g').replace(/\/(cumm|cu\.?mm|mm3)$/, '/cumm'); }
-    function tokDict() { if (TOK) return TOK; TOK = {}; var ix = index(); Object.keys(ix.exact).forEach(function (k) { k.split(' ').forEach(function (w) { if (w.length >= 4 && /^[a-z]+$/.test(w)) TOK[w] = 1; }); }); return TOK; }
+    function tokDict() { if (TOK) return TOK; TOK = {}; var ix = index(); Object.keys(ix.exact).forEach(function (k) { k.split(' ').forEach(function (w) { if (w.length >= 4 && /^[a-z]+$/.test(w)) TOK[w] = 1; }); }); ['casts', 'crystals', 'bacteria', 'leukocytes', 'epithelial', 'hyaline', 'globulin', 'granular', 'amorphous', 'yeast', 'mucus', 'spermatozoa', 'urobilinogen', 'bilirubin', 'ketone', 'bodies', 'colour', 'color', 'appearance', 'sugar', 'protein', 'albumin', 'specific', 'gravity', 'cells'].forEach(function (w) { TOK[w] = 1; }); return TOK; }
     function lev(a, b, mx) { if (Math.abs(a.length - b.length) > mx) return mx + 1; var d = [], i, j; for (i = 0; i <= a.length; i++) d[i] = [i]; for (j = 1; j <= b.length; j++) d[0][j] = j; for (i = 1; i <= a.length; i++) for (j = 1; j <= b.length; j++) d[i][j] = Math.min(d[i - 1][j] + 1, d[i][j - 1] + 1, d[i - 1][j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1)); return d[a.length][b.length]; }
     function styleLike(raw, w, caps) { return caps || raw === raw.toUpperCase() ? w.toUpperCase() : /^[A-Z]/.test(raw) ? w.charAt(0).toUpperCase() + w.slice(1) : w; }
     function fixWord(tok, dict, caps) {
-      var m = tok.match(/^([^A-Za-z]*)([A-Za-z]{4,})([^A-Za-z]*)$/); if (!m) return tok;
+      var m = tok.match(/^([^A-Za-z0-9]*)([A-Za-z0-9]{4,})([^A-Za-z0-9]*)$/); if (!m || !/[A-Za-z]{2}/.test(m[2])) return tok;
       var low = m[2].toLowerCase(); if (dict[low]) return tok;
-      var f = fold(low), hit = [], exact = [];
-      Object.keys(dict).forEach(function (w) { if (fold(w) === f) exact.push(w); else if (low.length >= 5 && lev1(fold(w), f)) hit.push(w); });
+      var f = fold(low), hit = [], exact = [], digits = /\d/.test(low);   // a word with digits in it ("CA5T5") is only put right on an exact look-alike match
+      Object.keys(dict).forEach(function (w) { if (fold(w) === f) exact.push(w); else if (!digits && low.length >= 5 && lev1(fold(w), f)) hit.push(w); });
       if (exact.length) hit = exact;
       return hit.length === 1 ? m[1] + styleLike(m[2], hit[0], caps) + m[3] : tok;
     }
@@ -568,6 +568,14 @@
       if (!ocrPg[t.page] || !t.category) return;
       var hd = String(t.category), caps = hd === hd.toUpperCase(), dict = panelDict();
       t.category = hd.split(/(\s+)/).map(function (w) { return /\s/.test(w) ? w : fixWord(w, dict, caps); }).join('');
+    });
+    // a result word read with a slip ("ABASENT", "PRESETN") is shown as the word it is
+    var QSHOW = ['absent', 'present', 'nil', 'trace', 'negative', 'positive', 'reactive', 'detected', 'clear', 'turbid', 'hazy', 'adequate', 'yellow', 'straw', 'amber'];
+    each(tests, function (t) {
+      if (!ocrPg[t.page] || !t.value || /\d/.test(t.value) || QUAL.test(String(t.value).trim())) return;
+      var f = fold(t.value).replace(/[\s\-]+/g, ''); if (f.length < 5) return;
+      var hit = QSHOW.filter(function (w) { var fw = fold(w); return fw === f || lev1(fw, f) || swap1(fw, f); });
+      if (hit.length === 1) { var caps = t.value === t.value.toUpperCase(); t.value = caps ? hit[0].toUpperCase() : hit[0].charAt(0).toUpperCase() + hit[0].slice(1); }
     });
     var upperPage = {}; each(tests, function (t) { if (!ocrPg[t.page] || t.aside) return; var u = upperPage[t.page] = upperPage[t.page] || { u: 0, n: 0 }; u.n++; if (/[A-Z]{3}/.test(t.name) && t.name === String(t.name).toUpperCase()) u.u++; });
     each(tests, function (t) {
@@ -737,6 +745,13 @@
     out.method = left.join(' ').slice(0, 60);
     return out;
   }
-  root.LabParse = { looseRow: looseRow, findingsOf: findingsOf, panelFor: panelFor, isPanelHeading: isPanelHeading, judge: judge, proseRef: proseRef, isUnitOk: isUnitOk, nameFragment: nameFragment, classifyPages: classifyPages, topicOfAnalyte: topicOfAnalyte, guessCols: guessCols, pageScore: pageScore, pickPages: pickPages, rowsFromItems: rowsFromItems, extract: extract, statusFor: statusFor, matchAnalyte: matchAnalyte, norm: norm, isoDate: isoDate };
+  /* One line the person chose to add: run it through the same reading as any other row (typo tidy, unit tidy, reading-confidence checks),
+     keeping it even when the reader would normally have set such a line aside. Returns the row as read, or null. */
+  function checkLine(cells, flags) {
+    flags = flags || {};
+    var P = [{ page: 1, keepAll: true, ocr: flags.ocr || null, pictureText: !!flags.pictureText, rows: [{ y: 5, h: 8, cells: [{ x: 0, x2: 40, text: 'Test' }, { x: 100, x2: 140, text: 'Result' }, { x: 160, x2: 200, text: 'Unit' }, { x: 220, x2: 280, text: 'Reference' }] }, { y: 20, h: 8, cells: cells.map(function (c) { return { x: c.x, x2: c.x2, text: c.text, b: c.b, vf: c.vf }; }) }] }];
+    try { var ex = extract(P, null, [1], null); return ex && ex.tests && ex.tests[0] || null; } catch (e) { return null; }
+  }
+  root.LabParse = { checkLine: checkLine, looseRow: looseRow, findingsOf: findingsOf, panelFor: panelFor, isPanelHeading: isPanelHeading, judge: judge, proseRef: proseRef, isUnitOk: isUnitOk, nameFragment: nameFragment, classifyPages: classifyPages, topicOfAnalyte: topicOfAnalyte, guessCols: guessCols, pageScore: pageScore, pickPages: pickPages, rowsFromItems: rowsFromItems, extract: extract, statusFor: statusFor, matchAnalyte: matchAnalyte, norm: norm, isoDate: isoDate };
   if (typeof module !== 'undefined' && module.exports) module.exports = root.LabParse;
 })(typeof window !== 'undefined' ? window : globalThis);
