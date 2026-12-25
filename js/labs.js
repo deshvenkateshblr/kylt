@@ -2,7 +2,7 @@
    Stand-alone: needs only data.labs.js, pdf.js, fflate, labs-binder.js, labs-parse.js. The file is read in this browser and is never
    uploaded. The confirmed values and the original files are kept in this browser (IndexedDB) and travel in a .kylt bundle. */
 (function () {
-  var TOOL_VERSION = '0.22.20';
+  var TOOL_VERSION = '0.22.22';
   var state = { labs: { reports: [], results: [] } };
   var main = document.getElementById('main-content');
   var sex = null; // never set: ranges come only from the report itself
@@ -1008,12 +1008,17 @@
     var id = 'r' + Date.now().toString(36);
     var nr2 = { id: id, date: d, lab: (cur.meta.lab || '').slice(0, 60), n: 0, t: reportTopics().slice(0, 120), pg: cur.pages ? cur.pages.length : 0 }, fd2 = cur.pages && cur.cls ? LabParse.findingsOf(cur.pages, cur.cls) : []; if (fd2.length) { nr2.fd = fd2; } L.reports.push(nr2);
     if (cur.file) LabBinder.put(id, cur.file);
-    persist(); renderList(); msg('Kept the report. Find it under Reports you added.');
+    persist(); renderList(); msg('Kept the report. Here is what was kept; it is also under Reports you added.'); openReport(id);
   }
   function reread() {
     var out = LabParse.extract(cur.pages, sex, cur.sel, cur.cols);
     cur.rows = toRows(out.tests); if (cur.walk) cur.walk.ok = {}; if (!cur.meta.date) cur.meta.date = out.meta.date; if (!cur.meta.lab) cur.meta.lab = out.meta.lab;
     paintGuess();
+  }
+  /* what will be kept, shown before keeping: the printed title and each section in the report's own words */
+  function fdPreview() {
+    var fd = LabParse.findingsOf(cur.pages || [], cur.cls || []); if (!fd.length) return '';
+    return '<div class="lab-pages-t">What will be kept</div><dl class="lw-fd">' + fd.slice(0, 12).map(function (x) { return x.ti ? '<dt class="lw-fd-title">' + esc(x.t) + '</dt><dd hidden></dd>' : '<dt>' + esc(x.h) + '</dt><dd>' + esc(x.t.length > 160 ? x.t.slice(0, 160) + '\u2026' : x.t) + '</dd>'; }).join('') + '</dl>' + (fd.length > 12 ? '<p class="lab-fine">And ' + (fd.length - 12) + ' more sections. Everything is kept; open the report after keeping to read it all.</p>' : '');
   }
   function pageListHtml() {
     return '<li><strong>What each page is:</strong><ul class="lab-pagelist">' + (cur.cls || []).map(function (c) {
@@ -1038,7 +1043,7 @@
     g.querySelectorAll('[data-showpg]').forEach(function (b) { b.addEventListener('click', function () { showPage(+b.getAttribute('data-showpg')); }); });
     var fnd = (cur.cls || []).filter(function (c) { return c.kind === 'findings'; });
     var nb = document.getElementById('lab-notebox');
-    if (nb) nb.innerHTML = fnd.length ? '<div class="lab-pages-t">Written report found</div><p class="lab-fine">' + esc(fnd.map(function (c) { return 'Page ' + c.page + ' looks like ' + c.topics[0]; }).join('; ')) + '. These carry no numbers to read. You can keep the report and its file under that name.</p>' +
+    if (nb) nb.innerHTML = fnd.length ? '<div class="lab-pages-t">Written report found</div><p class="lab-fine">' + esc(fnd.map(function (c) { return 'Page ' + c.page + ' looks like ' + c.topics[0]; }).join('; ')) + '. These carry no numbers to read. You can keep the report and its file under that name.</p>' + fdPreview() +
       '<div class="lab-meta"><label>Report date <input type="date" id="lab-note-date" value="' + esc(cur.meta.date || '') + '"></label> <button type="button" class="btn secondary" id="lab-note">Keep as a report without values</button></div>' : '';
     var nbtn = document.getElementById('lab-note'); if (nbtn) nbtn.addEventListener('click', saveNote);
     var cf = document.getElementById('lab-colfix');

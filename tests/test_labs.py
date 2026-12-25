@@ -159,7 +159,10 @@ with sync_playwright() as p:
     check('Echocardiogram' in pg.inner_text('#lab-guess') and pg.locator('#lab-note').count() == 1, 'echo report recognised as a written report')
     gt = pg.inner_text('#lab-guess')
     check('Each result row reads' not in gt and 'looks like summary' not in gt and 'written report' in gt.lower() and pg.locator('#lab-colfix .lab-eg').count() == 0, 'a written report shows no column or table wording', gt[:300])
-    pg.fill('#lab-note-date', '2026-03-14'); pg.click('#lab-note'); pg.wait_for_timeout(500)
+    check(pg.locator('#lab-notebox .lw-fd dt').count() >= 1, 'before keeping, the title and sections that will be kept are shown', pg.inner_text('#lab-notebox')[:200])
+    pg.fill('#lab-note-date', '2026-03-14'); pg.click('#lab-note'); pg.wait_for_selector('.lw-fd', timeout=8000)
+    check(pg.locator('.lw-fd dt').count() >= 1, 'keeping a written report opens it so the findings can be reviewed', pg.inner_text('main')[:200])
+    pg.reload(); pg.wait_for_selector('.lab-reports li:not(.lab-month)', timeout=8000)
     check('written report' in pg.inner_text('.lab-reports'), 'written report kept without values')
     pg.context.close()
 
