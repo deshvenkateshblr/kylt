@@ -38,6 +38,7 @@ def build(layout, ocr, typos):
             if n == 'URINE GLOBULIN': vv = 'ABASENT'
             if n == 'LEUKOCYTES': vv = 'PRESETN'
             if n == 'Haemoglobin': nn = 'Haemoglobln'
+            if n == 'CASTS': nn = 'CA5T5'
         meth = 'Microscopy' if kind == 'count' else 'Strip'
         if layout['merged']:
             add([cell(10, ' '.join(x for x in (nn, vv, u, r, meth if layout['method'] else '') if x))]); continue
@@ -67,6 +68,11 @@ with sync_playwright() as p:
                 # a count printed as a span keeps its value
                 pus = [t for t in got if t['n'].upper().startswith('PUS') and not t['a']]
                 wrong = [] if not pus or pus[0]['v'].replace(' ', '') == '4-5' else ['PUS value ' + pus[0]['v']]
+                if typos:
+                    for (n, v, u, r, k) in TRUTH:
+                        if n in ('URINE GLOBULIN', 'LEUKOCYTES', 'CASTS'):
+                            m = [t for t in got if not t['a'] and n.lower()[:5] in t['n'].lower()]
+                            if m and m[0]['v'] != v: wrong.append('%s read as %s' % (n, m[0]['v']))
                 if not typos:
                     for (n, v, u, r, k) in TRUTH:
                         m = [t for t in got if not t['a'] and (n.lower()[:5] in t['n'].lower())]

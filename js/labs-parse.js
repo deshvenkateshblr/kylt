@@ -362,7 +362,7 @@
     var rangeLike = /\d\s*[-–]\s*\d|[<>≤≥]\s*=?\s*\d|\b(desirable|normal|optimal|borderline|negative|positive|absent|present)\b/i.test(t.ref || '');
     if (!a && nameFragment(t.name)) return 'The name reads like part of a sentence, not a test.';
     // a short plain name with a result printed as a word (ABSENT, PRESENT, TRACE...) is a result even if the test is not one we know; the unit/range columns then often hold the expected word or the method
-    if (qualWord(val) && /^[A-Za-z][A-Za-z \/&.\-]{2,40}$/.test(t.name) && t.name.split(/\s+/).length <= 5 && !refProse && !/^(normal|abnormal)$/i.test(val)) {
+    if (qualWord(val) && /^[A-Za-z][A-Za-z0-9 \/&.\-]{2,40}$/.test(t.name) && /[A-Za-z]{2}/.test(t.name) && t.name.split(/\s+/).length <= 5 && !refProse && !/^(normal|abnormal)$/i.test(val)) {
       if (t.unit && qualWord(t.unit) && !(t.ref && qualWord(t.ref))) { if (t.ref && !t.method && !refProse) t.method = String(t.ref).slice(0, 60); t.ref = t.unit; t.unit = ''; } else if (t.unit && !isUnitOk(t.unit, a)) { if (!t.ref) t.ref = t.unit; t.unit = ''; }
       return '';
     }
