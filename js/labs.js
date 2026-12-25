@@ -2,7 +2,7 @@
    Stand-alone: needs only data.labs.js, pdf.js, fflate, labs-binder.js, labs-parse.js. The file is read in this browser and is never
    uploaded. The confirmed values and the original files are kept in this browser (IndexedDB) and travel in a .kylt bundle. */
 (function () {
-  var TOOL_VERSION = '0.22.19';
+  var TOOL_VERSION = '0.22.20';
   var state = { labs: { reports: [], results: [] } };
   var main = document.getElementById('main-content');
   var sex = null; // never set: ranges come only from the report itself
@@ -101,7 +101,7 @@
     });
   }
   /* values read before this was fixed may carry a heading from another test; list them under their own test */
-  function cleanFd(a) { if (!Array.isArray(a) || !a.length) return undefined; return a.slice(0, 60).map(function (x) { return { h: String(x && x.h || '').slice(0, 60), t: String(x && x.t || '').slice(0, 700) }; }).filter(function (x) { return x.t; }); }
+  function cleanFd(a) { if (!Array.isArray(a) || !a.length) return undefined; return a.slice(0, 60).map(function (x) { var o = { h: String(x && x.h || '').slice(0, 60), t: String(x && x.t || '').slice(0, 1500) }; if (x && x.ti) o.ti = 1; return o; }).filter(function (x) { return x.t; }); }
   function tidyPanels() { if (!window.LabParse || !LabParse.panelFor) return; labs().results.forEach(function (x) { if (x.k) x.p = LabParse.panelFor(x.p, x.k); }); }
   function fileInfo() { var L = labs(); if (!L.file || typeof L.file !== 'object') L.file = {}; return L.file; }
   function fmtStamp(ms) {
@@ -563,7 +563,7 @@
       var tabNow = which === 'file' && hasFile ? 'file' : 'values';
       var panels = {}, order = []; rest.forEach(function (x) { if (!panels[x.p]) { panels[x.p] = []; order.push(x.p); } panels[x.p].push(x); });
       var vals;
-      if (!rows.length && r.fd && r.fd.length) vals = '<h3 class="lw-sec-h">What the report says</h3><dl class="lw-fd">' + r.fd.map(function (x) { return '<dt>' + esc(x.h) + '</dt><dd>' + esc(x.t) + '</dd>'; }).join('') + '</dl><p class="lab-fine">These are the report\'s own words, copied as they were printed. Nothing here is interpreted.</p>';
+      if (!rows.length && r.fd && r.fd.length) vals = '<h3 class="lw-sec-h">What the report says</h3><dl class="lw-fd">' + r.fd.map(function (x) { return x.ti ? '<dt class="lw-fd-title">' + esc(x.t) + '</dt><dd hidden></dd>' : '<dt>' + esc(x.h) + '</dt><dd>' + esc(x.t) + '</dd>'; }).join('') + '</dl><p class="lab-fine">These are the report\'s own words, copied as they were printed. Nothing here is interpreted.</p>';
       else if (!rows.length) vals = '<p class="lab-lc-none">' + (r.t ? 'This is a written report: ' + esc(r.t) + '. No values were read from it.' : 'No values have been read from this report yet.') + '</p>' + (hasFile && !r.t ? '<p><button type="button" class="lp-btn lp-btn-sm" id="lw-r-read">Read the values now</button></p>' : '');
       else vals = '<h3 class="lw-sec-h">Highlighted on the report</h3>' + (marked.length ? '<ul class="lab-mks">' + marked.map(markedItem).join('') + '</ul>' : '<p class="lab-lc-none">Nothing is highlighted on this report.</p>') +
         (rest.length ? '<h3 class="lw-sec-h">Everything else</h3>' + order.map(function (pn) { return '<details class="lab-lc-rest lw-panel" open><summary>' + esc(pn) + '</summary><ul class="lab-rest">' + panels[pn].map(restItem).join('') + '</ul></details>'; }).join('') : '') +
@@ -603,7 +603,7 @@
         var inc = (r.n ? r.n + ' values read' : r.t ? 'written report, no values' : 'file only, values not read') + (r.pg ? ' \u00b7 ' + r.pg + ' page' + (r.pg === 1 ? '' : 's') : '');
         return '<li class="lr">' + (selMode ? '<input type="checkbox" class="lr-pick" data-pick="' + esc(r.id) + '" aria-label="Include in the saved file"' + (picked[r.id] !== false ? ' checked' : '') + '>' : '') +
           '<div class="lr-main" data-open="' + esc(r.id) + '"><div class="lr-top"><strong class="lr-date">' + esc(fmtDate(r.date)) + '</strong>' + (r.lab ? '<span class="lr-lab">' + esc(r.lab) + '</span>' : '') + (r.ds === 'name' ? '<span class="lab-when">date from the file name, please check</span>' : '') + '</div>' +
-          (what ? '<div class="lr-what">' + esc(what) + '</div>' : '') + (r.h && !r.n ? '<div class="lr-what">Sections: ' + esc(r.h) + '</div>' : '') +
+          (what ? '<div class="lr-what">' + esc(what) + '</div>' : '') + (r.fd && r.fd[0] && r.fd[0].ti && !r.n ? '<div class="lr-what">' + esc(r.fd[0].t) + '</div>' : (r.h && !r.n ? '<div class="lr-what">Sections: ' + esc(r.h) + '</div>' : '')) +
           '<div class="lr-inc">' + esc(inc) + '</div></div>' +
           '<div class="lr-act"><button type="button" class="lr-btn lr-primary" data-view="' + esc(r.id) + '">Open</button>' + (haveFile[r.id] ? '<button type="button" class="lr-btn" data-read="' + esc(r.id) + '">' + (r.n ? 'Read again' : 'Read values') + '</button>' : '<span class="lab-when">no file kept</span>') +
           (r.a ? '<button type="button" class="lr-btn" data-rr="' + esc(r.id) + '">Reading report</button>' : '') + '<button type="button" class="lr-btn lr-del" data-del="' + esc(r.id) + '">Remove</button></div></li>';
@@ -811,7 +811,7 @@
         return Promise.all(L.reports.filter(function (r) { return r.date === s.date; }).map(function (r) { return LabBinder.get(r.id).then(function (rec) { return rec && sameBytes(rec.bytes, bytes); }); })).then(function (same) { return same.some(Boolean) ? null : bytes; });
       }).then(function (bytes) {
         if (!bytes) { skipped++; return null; }
-        var id = uid(); var nr = { id: id, date: s.date, lab: s.lab, n: 0, t: String(s.ft || '').slice(0, 120), pg: s.pg || 0, h: String(s.heads || '').slice(0, 200), ds: s.src || 'typed' }; if (s.fd && s.fd.length) nr.fd = s.fd; L.reports.push(nr);
+        var id = uid(); var nr = { id: id, date: s.date, lab: s.lab, n: 0, t: String(s.ft || '').slice(0, 120), pg: s.pg || 0, h: String(s.heads || '').slice(0, 200), ds: s.src || 'typed' }; if (s.fd && s.fd.length) { nr.fd = s.fd; } L.reports.push(nr);
         return LabBinder.put(id, { name: s.name, type: s.file.type || 'application/pdf', bytes: bytes });
       });
     })).then(function () { var nAdd = items.length - skipped; persist(); renderList(); (function (t) { var m = document.getElementById('lab-keep-msg'); if (m) m.textContent = t; })((nAdd ? 'Added ' + nAdd + ' report' + (nAdd === 1 ? '' : 's') + '.' : 'Nothing added.') + (skipped ? ' ' + skipped + ' skipped: you already have that exact file for the same date.' : '') + ' Save a .kylt file to keep a copy, or press Read values on a report to list its results.'); });
@@ -1006,7 +1006,7 @@
     if (!d) { m.textContent = 'Add the date of the report first.'; return; }
     var L = labs(); if (L.reports.length >= 400) { m.textContent = 'That is the most reports one file can keep.'; return; }
     var id = 'r' + Date.now().toString(36);
-    var nr2 = { id: id, date: d, lab: (cur.meta.lab || '').slice(0, 60), n: 0, t: reportTopics().slice(0, 120), pg: cur.pages ? cur.pages.length : 0 }, fd2 = cur.pages && cur.cls ? LabParse.findingsOf(cur.pages, cur.cls) : []; if (fd2.length) nr2.fd = fd2; L.reports.push(nr2);
+    var nr2 = { id: id, date: d, lab: (cur.meta.lab || '').slice(0, 60), n: 0, t: reportTopics().slice(0, 120), pg: cur.pages ? cur.pages.length : 0 }, fd2 = cur.pages && cur.cls ? LabParse.findingsOf(cur.pages, cur.cls) : []; if (fd2.length) { nr2.fd = fd2; } L.reports.push(nr2);
     if (cur.file) LabBinder.put(id, cur.file);
     persist(); renderList(); msg('Kept the report. Find it under Reports you added.');
   }

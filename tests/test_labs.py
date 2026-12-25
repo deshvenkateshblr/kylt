@@ -863,6 +863,7 @@ with sync_playwright() as p:
         if date is None: pw.fill('[data-sd="0"]', '2026-03-14'); date = '2026-03-14'
         check(pw.input_value('[data-sd="0"]') == date, fname + ': the date is read', pw.input_value('[data-sd="0"]'))
         pw.click('#lab-keep-go'); pw.wait_for_selector('.lab-reports li'); pw.click('[data-view]'); pw.wait_for_selector('.lw-fd')
+        if fname == 'style_o_ultrasound.pdf': check(pw.locator('.lw-fd-title').count() == 1, 'the printed title of a written report is kept and shown above its findings', pw.inner_text('.lw-fd')[:120])
         check(needle in pw.inner_text('.lw-fd').lower(), fname + ': the report\'s own words are shown on its page', pw.inner_text('.lw-fd')[:200])
         check('Read the values now' not in pw.inner_text('main'), fname + ': a written report is not offered to be read as values')
         pw.close()

@@ -662,3 +662,4 @@ html.lab-dk-open, html.lab-dk-open body { overflow: hidden; }
   .lab-vt tr.lab-vt-panel td { display: block; }
 }
 @media (max-width: 999px) { .lab-vt tr.lab-vt-row input[data-f=unit], .lab-vt tr.lab-vt-row input[data-f=ref] { font-size: 14px; } }
+.lw-fd dt.lw-fd-title { font-weight: 700; font-size: 18px; letter-spacing: 0; text-transform: none; color: var(--ink, #1f2d2d); margin: 0 0 4px; }

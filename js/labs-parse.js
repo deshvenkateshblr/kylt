@@ -747,8 +747,12 @@
   /* A written report (ultrasound, culture, X-ray ...) is kept word for word as "heading: text" pairs. Nothing is read into it. */
   var FD_SKIP = /^(patient|name|age|sex|gender|dr\b|ref\b|ref\.|referred|referring|barcode|sid\b|uhid|mobile|phone|address|email|registered|collected|collection|sample (collected|received|id)|received|reported|printed|page\b|date|dated|time|lab (no|id)|booking|accession|visit|mr no|mrn|ip no|op no|\*+\s*end of report|end of report|-+\s*end)/i;
   function findingsOf(pages, cls) {
-    var out = [], cur = null;
-    function push() { if (cur && cur.t.trim()) out.push({ h: cur.h.slice(0, 60), t: cur.t.replace(/\s+/g, ' ').trim().slice(0, 700) }); cur = null; }
+    var out = [], cur = null, titled = false;
+    function push() {
+      if (cur && cur.t.trim()) out.push({ h: cur.h.slice(0, 60), t: cur.t.replace(/\s+/g, ' ').trim().slice(0, 1500) });
+      else if (cur && cur.h && !titled) { titled = true; out.unshift({ h: '', t: cur.h.slice(0, 120), ti: 1 }); }   // the printed title of the report
+      cur = null;
+    }
     pages.forEach(function (pg) {
       var c = (cls || []).filter(function (x) { return x.page === pg.page; })[0];
       if (!c || c.kind !== 'findings') return;
