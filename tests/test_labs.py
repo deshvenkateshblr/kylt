@@ -157,6 +157,8 @@ with sync_playwright() as p:
     check(pg.locator('.lp-hero').count() == 1 and pg.locator('.lab-reports li').count() == 0, 'removing a report clears it')
     open_report(pg, 'style_f_echo.pdf')
     check('Echocardiogram' in pg.inner_text('#lab-guess') and pg.locator('#lab-note').count() == 1, 'echo report recognised as a written report')
+    gt = pg.inner_text('#lab-guess')
+    check('Each result row reads' not in gt and 'looks like summary' not in gt and 'written report' in gt.lower() and pg.locator('#lab-colfix .lab-eg').count() == 0, 'a written report shows no column or table wording', gt[:300])
     pg.fill('#lab-note-date', '2026-03-14'); pg.click('#lab-note'); pg.wait_for_timeout(500)
     check('written report' in pg.inner_text('.lab-reports'), 'written report kept without values')
     pg.context.close()
@@ -904,6 +906,13 @@ with sync_playwright() as p:
     pg7 = [{'page': 1, 'ocr': {'conf': 90, 'low': 0, 'words': 10}, 'rows': [rw([cc(10, 'Lnvestigation Performed : Complete Btood Count')], 5), rw([cc(10, 'Test'), cc(150, 'Result'), cc(220, 'Unit'), cc(280, 'Reference')], 10), rw([cc(10, 'Haemoglobin'), cc(150, '13.5'), cc(220, 'g/dL'), cc(280, '13.0 - 17.0')], 20), rw([cc(10, 'MCV'), cc(150, '88'), cc(220, 'fL'), cc(280, '83 - 101')], 30)]}]
     pn = pd.evaluate("(P) => LabParse.extract(P, null, [1], null).tests.map(t => t.category)", pg7)
     check(pn and pn[0] == 'Complete Blood Count', 'a panel heading read from a picture loses the Investigation Performed label and its typing slips', str(pn))
+
+    wr = lambda cells, y: {'y': y, 'h': 9, 'cells': cells}
+    pgw = [{'page': 1, 'rows': [wr([cc(10, 'Referrer:'), cc(80, 'C/O PACKAGE'), cc(250, 'MRN:'), cc(380, 'Date:'), cc(420, '13/05/2025')], 10), wr([cc(100, 'ULTRASONOGRAM OF ABDOMEN & PELVIS')], 30), wr([cc(10, 'LIVER:'), cc(50, 'Normal in size. No focal lesion.')], 50)]}]
+    pgw2 = [{'page': 1, 'rows': [wr([cc(10, 'Referrer:'), cc(250, 'Date :')], 10), wr([cc(10, '13/05/2025')], 20), wr([cc(100, 'ULTRASONOGRAM OF ABDOMEN & PELVIS')], 30), wr([cc(10, 'LIVER:'), cc(50, 'Normal in size. No focal lesion.')], 50)]}]
+    pgw3 = [{'page': 1, 'rows': [wr([cc(10, 'Patient DOB 02/02/1980')], 5), wr([cc(300, '13 May 2025')], 10), wr([cc(100, 'ULTRASONOGRAM OF ABDOMEN & PELVIS')], 30), wr([cc(10, 'LIVER:'), cc(50, 'Normal in size. No focal lesion.')], 50)]}]
+    wd = pd.evaluate("(Ps) => Ps.map(P => { const k = LabParse.pickPages(P); return LabParse.extract(P, null, k.sel, null).meta.date; })", [pgw, pgw2, pgw3])
+    check(wd == ['2025-05-13'] * 3, 'a written report gets its date from a Date: header, a date on the next line, or a bare date near the top (not a birth date)', str(wd))
     print('Neutral choices, referral column, micro sign, ignore, ink bold')
     pq = pd
     pg8 = [{'page': 1, 'ocr': {'conf': 90, 'low': 0, 'words': 10}, 'rows': [rw([cc(10, 'Test'), cc(150, 'Result'), cc(220, 'Unit'), cc(280, 'Referral Values')], 10), rw([cc(10, 'MCH(CALCULATED)'), cc(150, '28.4'), cc(220, 'pg'), cc(280, '27 - 32')], 20), rw([cc(10, 'TOTAL WBC COUNT'), cc(150, '7.77'), cc(220, 'Thou/gL'), cc(280, '4 - 10')], 30)]}]

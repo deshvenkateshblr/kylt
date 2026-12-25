@@ -492,6 +492,7 @@
             dateWait--; var d2 = line.length < 40 ? isoDate(line) : '';
             if (d2) { meta.date = d2; dateTier = 1; meta.dateFrom = lastLine + ' ' + line; found = true; }
           }
+          if (!found && dateTier === 0 && /\bdate\b\s*[:\-]?\s*$/i.test(line) && !isoDate(line)) dateWait = 2;   // "Date :" with the date on the next line
           if (!found && dateTier === 0 && /(registered|reported|received|date)/i.test(line)) {
             var d3 = isoDate(line); if (d3) { meta.date = d3; dateTier = 2; meta.dateFrom = line; }
           }
@@ -735,6 +736,10 @@
     });
     tests = merged;
     FUZZY = false;
+    // a written report (no result rows) often prints its date as a bare date near the top: take the first one that is not a birth date
+    if (!meta.date && !tests.length) guard(function () {
+      pages.slice(0, 2).some(function (pg) { return joinWrapped(pg.rows).slice(0, 15).some(function (r) { var line = r.cells.map(function (c) { return c.text; }).join(' '); if (/(birth|dob|born|age\b|valid|expir)/i.test(line)) return false; var d = isoDate(line); if (d) { meta.date = d; meta.dateFrom = line; return true; } return false; }); });
+    });
     return { meta: meta, tests: tests, aside: asideN };
   }
 
