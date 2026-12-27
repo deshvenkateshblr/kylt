@@ -663,3 +663,11 @@ html.lab-dk-open, html.lab-dk-open body { overflow: hidden; }
 }
 @media (max-width: 999px) { .lab-vt tr.lab-vt-row input[data-f=unit], .lab-vt tr.lab-vt-row input[data-f=ref] { font-size: 14px; } }
 .lw-fd dt.lw-fd-title { font-weight: 700; font-size: 18px; letter-spacing: 0; text-transform: none; color: var(--ink, #1f2d2d); margin: 0 0 4px; }
+
+.lw-deckcard { display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap; background: #fff; border: 1px solid var(--line); border-left: 3px solid var(--indigo, #3f51a3); border-radius: 4px; padding: 16px 20px; margin: 0 0 20px; }
+.lw-deckcard h2 { margin: 0 0 4px; font-size: 20px; }
+.lw-deckcard p { margin: 0; max-width: 46ch; color: var(--muted, #5b6b6b); }
+.lp + .lw-deckcard { margin-top: 20px; }
+.lab-dk-seg { display: inline-flex; border: 1px solid var(--line, #cfd8d3); border-radius: 999px; overflow: hidden; }
+.lab-dk-sg { border: 0; background: #fff; padding: 8px 14px; font: inherit; cursor: pointer; min-height: 40px; }
+.lab-dk-sg.on { background: var(--teal, #1f6f5c); color: #fff; }

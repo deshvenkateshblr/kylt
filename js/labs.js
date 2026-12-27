@@ -2,7 +2,7 @@
    Stand-alone: needs only data.labs.js, pdf.js, fflate, labs-binder.js, labs-parse.js. The file is read in this browser and is never
    uploaded. The confirmed values and the original files are kept in this browser (IndexedDB) and travel in a .kylt bundle. */
 (function () {
-  var TOOL_VERSION = '0.22.22';
+  var TOOL_VERSION = '0.22.23';
   var state = { labs: { reports: [], results: [] } };
   var main = document.getElementById('main-content');
   var sex = null; // never set: ranges come only from the report itself
@@ -197,11 +197,16 @@
       '<label class="lab-vf-chk"><input type="checkbox" id="vf-pin"' + (vflt.pin ? ' checked' : '') + '> Pinned only</label>' +
       '</div><p class="lab-fine" id="vf-count">' + (vfActive() ? 'Showing ' + shownTests + ' of ' + totalTests + ' tests. <a href="#" id="vf-clear">Clear filters</a>' : totalTests + ' tests. Filters use only what the report prints: its dates, its panels and the way it highlights values.') + '</p></div>';
   }
+  var deckItemsN = 0;
+  function deckCardHtml(n) {
+    if (!n) return '';
+    return '<section class="lw-deckcard" aria-label="Doctor\'s view"><div><h2>Doctor\'s view</h2><p>Your latest result for each test, one card at a time. Swipe left or right in the consulting room. Pinned tests come first.</p></div><button type="button" class="lp-btn lab-deck-go">Open Doctor\'s view</button></section>';
+  }
   function landingHtml(have) {
     var t = document.getElementById('lab-landing'); if (!t) return '';
     var h = t.innerHTML;
     if (have) h = h.replace(/<div class="lp-cta">[\s\S]*?<\/div>/, '<div class="lp-cta"><button type="button" class="lp-btn" id="lp-reports">Open my reports (' + have + ') &rarr;</button><label class="lp-btn lp-btn-2" for="lab-file">Read a new report</label><a class="lp-btn lp-btn-3" href="#lp-data">How your data stays private</a></div>');
-    return '<div class="lp">' + h + '</div>';
+    return deckCardHtml(have ? deckItemsN : 0) + '<div class="lp">' + h + '</div>';
   }
   function actionsHtml(have, compact) {
     return '<section class="lw-actions' + (compact ? ' lw-compact' : '') + '" id="lab-keep" aria-label="Add a report">' +
@@ -323,11 +328,11 @@
       var n = shownItems.length;
       ov.innerHTML = '<div class="lab-dk-bar"><button type="button" class="btn secondary lab-dk-x" data-dk="close" aria-label="Close">\u2715 Close</button><span class="lab-dk-pos" id="lab-dk-pos" aria-live="polite"></span>' +
         '<button type="button" class="lab-pin" id="lab-dk-pin" aria-pressed="false" title="Pin this test">\u2606</button></div>' +
-        '<div class="lab-dk-tools"><label class="lab-dk-chip"><input type="checkbox" id="lab-dk-only"' + (only ? ' checked' : '') + '> Highlighted on the report only</label>' +
+        '<div class="lab-dk-tools"><div class="lab-dk-seg" role="group" aria-label="Which tests"><button type="button" class="lab-dk-sg' + (only ? '' : ' on') + '" data-dk-set="all" aria-pressed="' + !only + '">All tests</button><button type="button" class="lab-dk-sg' + (only ? ' on' : '') + '" data-dk-set="hl" aria-pressed="' + only + '">Highlighted</button></div>' +
         '<select id="lab-dk-jump" aria-label="Jump to a test">' + shownItems.map(function (it, i) { return '<option value="' + i + '">' + esc(it.a ? it.a.name : it.list[0].n) + '</option>'; }).join('') + '</select></div>' +
-        (n ? '<div class="lab-dk-track" id="lab-dk-track" tabindex="0">' + shownItems.map(function (it, i) { return deckCard(it, i, n); }).join('') + '</div>' : '<p class="lab-dk-none">Nothing is highlighted on the report in this view.</p>') +
+        (n ? '<div class="lab-dk-track" id="lab-dk-track" tabindex="0">' + shownItems.map(function (it, i) { return deckCard(it, i, n); }).join('') + '</div>' : '<p class="lab-dk-none">Nothing is highlighted on the report among these tests. Tap All tests to see every test.</p>') +
         '<div class="lab-dk-nav"><button type="button" class="btn secondary" data-dk="prev" aria-label="Previous test">\u2039 Previous</button><button type="button" class="btn secondary" data-dk="next" aria-label="Next test">Next \u203a</button></div>';
-      bind(); var k = keepKey ? shownItems.map(function (it) { return it.k; }).indexOf(keepKey) : -1; go(k >= 0 ? k : 0, true);
+      bind(); var k = keepKey ? shownItems.map(function (it) { return it.k; }).indexOf(keepKey) : -1; go(k >= 0 ? k : 0, true); if (window.requestAnimationFrame) requestAnimationFrame(function () { go(idx, true); });
     }
     var track, idx = 0;
     function cur0() { return shownItems[idx]; }
@@ -349,7 +354,7 @@
       ov.querySelectorAll('[data-dk]').forEach(function (b) { b.addEventListener('click', function () { var a = b.getAttribute('data-dk'); if (a === 'close') close(); else if (a === 'prev') go(idx - 1); else if (a === 'next') go(idx + 1); }); });
       ov.querySelectorAll('[data-dk-src]').forEach(function (b) { b.addEventListener('click', function () { var id = b.getAttribute('data-dk-src'); close(); if (id && labs().reports.some(function (q) { return q.id === id; })) openReport(id); }); });
       var jump = document.getElementById('lab-dk-jump'); if (jump) jump.addEventListener('change', function () { go(+jump.value, true); });
-      var o = document.getElementById('lab-dk-only'); if (o) o.addEventListener('change', function () { var k = cur0() && cur0().k; only = o.checked; build(k); });
+      ov.querySelectorAll('[data-dk-set]').forEach(function (b) { b.addEventListener('click', function () { var k = cur0() && cur0().k; only = b.getAttribute('data-dk-set') === 'hl'; build(k); }); });
       var pin = document.getElementById('lab-dk-pin'); if (pin) pin.addEventListener('click', function () { var it = cur0(); if (!it) return; var p = pinsOf(), i = p.indexOf(it.k); if (i >= 0) p.splice(i, 1); else p.push(it.k); persist(); paintMeta(); });
     }
     function key(e) { if (e.key === 'Escape') close(); else if (e.key === 'ArrowRight') { go(idx + 1); e.preventDefault(); } else if (e.key === 'ArrowLeft') { go(idx - 1); e.preventDefault(); } }
@@ -384,7 +389,8 @@
     Object.keys(groups).sort().forEach(function (g) { groups[g].slice().sort(function (x, y) { return (x.a ? x.a.name : x.list[0].n).localeCompare(y.a ? y.a.name : y.list[0].n); }).forEach(function (it) { addDeck({ a: it.a, list: it.list, k: it.k, r: it.list[0] }); }); });
     var have = labs().reports.length;
     var welcome = !have || view === 'home';
-    var html = (welcome ? landingHtml(have) : wsHead(L)) + actionsHtml(have, !welcome) + (!welcome ? '<section class="lw-file" id="lab-filebar" aria-label="Your .kylt file"></section>' : '') +
+    deckItemsN = deckItems.length;
+    var html = (welcome ? landingHtml(have) : wsHead(L) + deckCardHtml(deckItems.length)) + actionsHtml(have, !welcome) + (!welcome ? '<section class="lw-file" id="lab-filebar" aria-label="Your .kylt file"></section>' : '') +
       '<p id="lab-msg" class="lab-msg" role="status"></p>' +
       (!welcome ? filterBar(all, nShown, totalTests) + tabBar() : '');
     if (welcome) {
@@ -395,7 +401,7 @@
       html += '<section id="tab-reports" role="tabpanel" aria-labelledby="tabbtn-reports"' + (tab === 'reports' ? '' : ' hidden') + '><div id="lab-binder"></div></section>' +
         '<section id="tab-latest" role="tabpanel" aria-labelledby="tabbtn-latest"' + (tab === 'latest' ? '' : ' hidden') + '>' + (latestHtml || '<p class="lede" style="color:var(--muted);">No values on file to match against the KYH tests yet.</p>') + '</section>';
       html += '<section id="tab-values" role="tabpanel" aria-labelledby="tabbtn-values"' + (tab === 'values' ? '' : ' hidden') + '>' +
-        (deckItems.length ? '<p class="lab-fine" style="margin:0 0 10px"><button type="button" class="btn" id="lab-deck-open">Swipe through latest values</button> One test at a time, for showing a doctor. Your pinned tests come first.</p>' : '') +
+        (deckItems.length ? '<p class="lab-fine" style="margin:0 0 10px"><button type="button" class="btn" id="lab-deck-open">Open Doctor\'s view</button> Swipe through your latest values, one test at a time. Pinned tests come first.</p>' : '') +
         '<p class="lab-fine" style="margin:0 0 10px"><button type="button" class="btn" id="lab-csv">' + (vfActive() ? 'Export the ' + shown.length + ' values shown (CSV)' : 'Export all values (CSV)') + '</button> One row per value, as printed, with the report\'s own mark. Opens in Excel or Sheets.</p>';
       if (!nShown && all.length) html += '<p class="lede" style="color:var(--muted);">No test matches these filters.</p>';
       if (pinned.length) {
@@ -447,7 +453,7 @@
       a.href = u; a.download = 'kylt-for-kyh-' + j.made + '.json'; document.body.appendChild(a); a.click(); a.remove();
       setTimeout(function () { URL.revokeObjectURL(u); }, 4000); msg('Saved ' + a.download + ' with ' + j.tests.length + ' tests. Import it on the KYH Tests page.');
     });
-    var dko = document.getElementById('lab-deck-open'); if (dko) dko.addEventListener('click', function () { openDeck(deckItems, 0); });
+    Array.prototype.forEach.call(main.querySelectorAll('#lab-deck-open, .lab-deck-go'), function (dko) { dko.addEventListener('click', function () { openDeck(deckItems, 0); }); });
     var shownSet = shown, cb = document.getElementById('lab-csv');
     if (cb) cb.addEventListener('click', function () {
       var L = labs(), rows = L.results.filter(function (x) { return !vfActive() || shownSet.indexOf(x) >= 0; }), text = LabBinder.csv(L.reports, rows, pinsOf()), ds = rows.map(function (x) { return x.d; }).filter(Boolean).sort();
