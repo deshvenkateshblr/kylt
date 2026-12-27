@@ -675,4 +675,6 @@ html.lab-dk-open, html.lab-dk-open body { overflow: hidden; }
 .lab-sum-open:hover { text-decoration-color: currentColor; }
 .lab-dk-one { margin: 0; padding: 4px 16px; border-top: 1px solid var(--line, #cfd8d3); color: var(--muted, #5b6b6b); font-size: 12px; letter-spacing: .04em; text-transform: uppercase; }
 .lab-dk-nav .btn[disabled] { opacity: .4; }
-.lab-dk-rep { font-size: 13px; letter-spacing: .04em; color: var(--teal, #1f6f5c); border-bottom: 1px solid var(--line, #cfd8d3); padding-bottom: 8px; margin-bottom: 10px; }
+.lab-dk-rep { font-size: 13px; letter-spacing: .04em; color: var(--teal, #1f6f5c); margin-bottom: 6px; }
+.lr-old { margin-top: 4px; font-size: 13px; color: var(--muted, #5b6b6b); }
+.lab-dk-one { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }

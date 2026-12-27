@@ -968,7 +968,9 @@ with sync_playwright() as p:
     check(dts[0] == '11 Dec 2026' and dts[-1] == '5 Mar 2026', 'All tests starts with the test from the newest report', str(dts[:2] + dts[-1:]))
     pdv.select_option('#lab-dk-jump', '4'); pdv.wait_for_timeout(400); pdv.click('[data-dk-set=hl]'); pdv.wait_for_timeout(500)
     hd = pdv.evaluate("() => [document.getElementById('lab-dk-pos').textContent, ...[...document.querySelectorAll('.lab-dk-rep')].map(e => e.textContent.slice(0, 22))]")
-    check(hd[0].startswith('1 of 8') and hd[1].startswith('Report of 11 Dec 2026') and hd[-1].startswith('Report of 3 Jun 2026'), 'Highlighted always starts at the newest report with highlighted values, then moves back in time', str(hd))
+    check(hd[0].startswith('1 of 8') and hd[1].startswith('11 Dec 2026') and hd[-1].startswith('3 Jun 2026'), 'Highlighted always starts at the newest report with highlighted values, then moves back in time', str(hd))
+    pdv.click('[data-dk=close]'); pdv.wait_for_timeout(300); open_tab(pdv, 'reports')
+    check(pdv.locator('.lr-old').count() == 0, 'a report read by this version carries no older-version note')
     pdv.close()
 
     b.close()

@@ -2,7 +2,9 @@
    Stand-alone: needs only data.labs.js, pdf.js, fflate, labs-binder.js, labs-parse.js. The file is read in this browser and is never
    uploaded. The confirmed values and the original files are kept in this browser (IndexedDB) and travel in a .kylt bundle. */
 (function () {
-  var TOOL_VERSION = '0.22.30';
+  var TOOL_VERSION = '0.22.31';
+  var READER_REV = '0.22.18';   /* reports read by an older reader than this may be missing newer checks (for example bold highlights in pictures) */
+  function verLt(a, b) { var x = String(a || '0').split('.').map(Number), y = String(b).split('.').map(Number); for (var i = 0; i < 3; i++) { if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) < (y[i] || 0); } return false; }
   var state = { labs: { reports: [], results: [] } };
   var main = document.getElementById('main-content');
   var sex = null; // never set: ranges come only from the report itself
@@ -309,7 +311,7 @@
   function deckCard(it, i, n) {
     var r = it.list[0], nm = it.a ? it.a.name : r.n, earlier = it.list.slice(1, 6), ch = change(it.list);
     return '<section class="lab-dk-c" data-i="' + i + '" aria-roledescription="slide" aria-label="' + (i + 1) + ' of ' + n + ': ' + esc(nm) + '"><div class="lab-dk-in">' +
-      (it.rep ? '<div class="lab-dk-rep">Report of ' + esc(fmtDate(it.rep.d)) + (it.rep.lab ? ' \u00b7 ' + esc(it.rep.lab) : '') + ' \u00b7 highlighted value ' + it.rep.n + ' of ' + it.rep.of + '</div>' : '') +
+      (it.rep ? '<div class="lab-dk-rep">' + esc(fmtDate(it.rep.d)) + (it.rep.lab ? ' \u00b7 ' + esc(it.rep.lab) : '') + ' \u00b7 ' + it.rep.n + ' of ' + it.rep.of + '</div>' : '') +
       '<div class="lab-dk-g">' + esc(r.p || (it.a ? it.a.group : '') || '') + '</div><h2 class="lab-dk-n">' + esc(nm) + '</h2>' +
       '<div class="lab-dk-v"><b>' + esc(r.v) + '</b> <i>' + esc(r.u || '') + '</i></div>' + (r.s ? '<div class="lab-dk-b">' + badge(r.s) + '</div>' : '') +
       '<div class="lab-dk-d">' + esc(fmtDate(r.d)) + '</div>' +
@@ -332,9 +334,9 @@
       return cards;
     }
     function hlSummary() {
-      var reps = {}, rl = [], withAny = {}; shownItems.forEach(function (c) { if (!reps[c.r.r]) { reps[c.r.r] = 1; rl.push(fmtDate(c.r.d)); } });
-      var allDates = {}; labs().results.forEach(function (r) { allDates[r.r] = r.d; }); var nRep = Object.keys(allDates).length;
-      return shownItems.length + ' highlighted value' + (shownItems.length === 1 ? '' : 's') + ' in ' + rl.length + ' of ' + nRep + ' report' + (nRep === 1 ? '' : 's') + ' (' + rl.join(', ') + '). Reports with none are skipped';
+      var reps = {}, nr = 0; shownItems.forEach(function (c) { if (!reps[c.r.r]) { reps[c.r.r] = 1; nr++; } });
+      var tot = {}; labs().results.forEach(function (r) { tot[r.r] = 1; });
+      return shownItems.length + ' highlighted \u00b7 ' + nr + ' of ' + Object.keys(tot).length + ' reports';
     }
     function build(keepKey) {
       shownItems = only ? hlCards() : all; nHl = shownItems.length;
@@ -344,7 +346,7 @@
         '<div class="lab-dk-tools"><div class="lab-dk-seg" role="group" aria-label="Which tests"><button type="button" class="lab-dk-sg' + (only ? '' : ' on') + '" data-dk-set="all" aria-pressed="' + !only + '">All tests</button><button type="button" class="lab-dk-sg' + (only ? ' on' : '') + '" data-dk-set="hl" aria-pressed="' + only + '">Highlighted</button></div>' +
         '<select id="lab-dk-jump" aria-label="Jump to a test">' + shownItems.map(function (it, i) { return '<option value="' + i + '">' + esc(it.a ? it.a.name : it.list[0].n) + (it.rep ? ' \u00b7 ' + esc(fmtDate(it.rep.d)) : '') + '</option>'; }).join('') + '</select></div>' +
         (n ? '<div class="lab-dk-track" id="lab-dk-track" tabindex="0">' + shownItems.map(function (it, i) { return deckCard(it, i, n); }).join('') + '</div>' : '<p class="lab-dk-none">None of the values in this view is highlighted on its report. Tap All tests to see every test.</p>') +
-        (only && n ? '<p class="lab-dk-one">' + hlSummary() + ' \u00b7 v' + TOOL_VERSION + '</p>' : '') + '<div class="lab-dk-nav"><button type="button" class="btn secondary" data-dk="prev" aria-label="Previous test"' + (shownItems.length < 2 ? ' disabled' : '') + '>\u2039 Previous</button><button type="button" class="btn secondary" data-dk="next" aria-label="Next test"' + (shownItems.length < 2 ? ' disabled' : '') + '>Next \u203a</button></div>';
+        (only && n ? '<p class="lab-dk-one" title="KYLT ' + TOOL_VERSION + '">' + hlSummary() + '</p>' : '') + '<div class="lab-dk-nav"><button type="button" class="btn secondary" data-dk="prev" aria-label="Previous test"' + (shownItems.length < 2 ? ' disabled' : '') + '>\u2039 Previous</button><button type="button" class="btn secondary" data-dk="next" aria-label="Next test"' + (shownItems.length < 2 ? ' disabled' : '') + '>Next \u203a</button></div>';
       bind(); var k = keepKey ? shownItems.map(function (it) { return it.k; }).indexOf(keepKey) : -1; go(k >= 0 ? k : 0, true); if (window.requestAnimationFrame) requestAnimationFrame(function () { go(idx, true); });
     }
     var track, idx = 0;
@@ -629,7 +631,7 @@
         return '<li class="lr">' + (selMode ? '<input type="checkbox" class="lr-pick" data-pick="' + esc(r.id) + '" aria-label="Include in the saved file"' + (picked[r.id] !== false ? ' checked' : '') + '>' : '') +
           '<div class="lr-main" data-open="' + esc(r.id) + '"><div class="lr-top"><strong class="lr-date">' + esc(fmtDate(r.date)) + '</strong>' + (r.lab ? '<span class="lr-lab">' + esc(r.lab) + '</span>' : '') + (r.ds === 'name' ? '<span class="lab-when">date from the file name, please check</span>' : '') + '</div>' +
           (what ? '<div class="lr-what">' + esc(what) + '</div>' : '') + (r.fd && r.fd[0] && r.fd[0].ti && !r.n ? '<div class="lr-what">' + esc(r.fd[0].t) + '</div>' : (r.h && !r.n ? '<div class="lr-what">Sections: ' + esc(r.h) + '</div>' : '')) +
-          '<div class="lr-inc">' + esc(inc) + '</div></div>' +
+          '<div class="lr-inc">' + esc(inc) + '</div>' + (r.n && verLt(r.rv, READER_REV) ? '<div class="lr-old">Read by an older version. Read it again to pick up newer checks, such as bold highlights.</div>' : '') + '</div>' +
           '<div class="lr-act"><button type="button" class="lr-btn lr-primary" data-view="' + esc(r.id) + '">Open</button>' + (haveFile[r.id] ? '<button type="button" class="lr-btn" data-read="' + esc(r.id) + '">' + (r.n ? 'Read again' : 'Read values') + '</button>' : '<span class="lab-when">no file kept</span>') +
           (r.a ? '<button type="button" class="lr-btn" data-rr="' + esc(r.id) + '">Reading report</button>' : '') + '<button type="button" class="lr-btn lr-del" data-del="' + esc(r.id) + '">Remove</button></div></li>';
       };
@@ -856,7 +858,7 @@
       var res = (k.labs.results || []).filter(function (x) { return ids[x.r]; });
       if (L.results.length + res.length > MAX_RESULTS) { msg('That bundle has more values than can be kept in one list.'); return; }
       var had0 = !L.reports.length;
-      add.forEach(function (r) { L.reports.push({ id: String(r.id).slice(0, 30), date: String(r.date || '').slice(0, 10), lab: String(r.lab || '').slice(0, 60), n: +r.n || 0, t: String(r.t || '').slice(0, 120), pg: Math.min(+r.pg || 0, 999), h: String(r.h || '').slice(0, 200), ds: /^(text|name|typed)$/.test(r.ds) ? r.ds : '', fd: cleanFd(r.fd) }); });
+      add.forEach(function (r) { L.reports.push({ id: String(r.id).slice(0, 30), date: String(r.date || '').slice(0, 10), lab: String(r.lab || '').slice(0, 60), n: +r.n || 0, t: String(r.t || '').slice(0, 120), pg: Math.min(+r.pg || 0, 999), h: String(r.h || '').slice(0, 200), ds: /^(text|name|typed)$/.test(r.ds) ? r.ds : '', fd: cleanFd(r.fd), rv: /^\d+\.\d+\.\d+$/.test(String(r.rv || '')) ? String(r.rv) : undefined }); });
       (Array.isArray(k.labs.learn) ? k.labs.learn : []).slice(0, 150).forEach(function (q) {
         if (!q || typeof q.n !== 'string' || typeof q.sh !== 'string') return;
         var o = { l: String(q.l || '').slice(0, 60), n: String(q.n).slice(0, 60), sh: String(q.sh).replace(/[^NWUT]/g, '').slice(0, 12) }; L.learn = Array.isArray(L.learn) ? L.learn : [];
@@ -1763,7 +1765,7 @@
       L.results = L.results.filter(function (x) { return !(x.d === date && (key ? x.k === key : x.n === nm)); });
       L.results.push({ r: id, p: String(r.panel || '').trim().slice(0, 40), m: String(r.method || '').trim().slice(0, 60), k: key, n: nm, v: String(r.value).trim().slice(0, 30), u: String(r.unit || '').trim().slice(0, 30), f: String(r.ref || '').trim().slice(0, 120), s: r.status || '', b: r.band || '', d: date });
     });
-    L.reports.push({ id: id, date: date, lab: labName, n: keep.length, t: reportTopics().slice(0, 120), pg: cur && cur.pages ? cur.pages.length : (rep0 && rep0.pg) || 0, h: heads.slice(0, 10).join(' \u00b7 ').slice(0, 200), ds: cur.first && cur.first.date && cur.first.date === date ? 'text' : (rep0 && rep0.ds === 'name' && rep0.date === date ? 'name' : 'typed'), a: audit || undefined });
+    L.reports.push({ id: id, date: date, lab: labName, n: keep.length, t: reportTopics().slice(0, 120), pg: cur && cur.pages ? cur.pages.length : (rep0 && rep0.pg) || 0, h: heads.slice(0, 10).join(' \u00b7 ').slice(0, 200), ds: cur.first && cur.first.date && cur.first.date === date ? 'text' : (rep0 && rep0.ds === 'name' && rep0.date === date ? 'name' : 'typed'), a: audit || undefined, rv: TOOL_VERSION });
     if (cur && cur.file) LabBinder.put(id, cur.file);
     persist();
     renderList();
