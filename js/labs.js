@@ -2,7 +2,7 @@
    Stand-alone: needs only data.labs.js, pdf.js, fflate, labs-binder.js, labs-parse.js. The file is read in this browser and is never
    uploaded. The confirmed values and the original files are kept in this browser (IndexedDB) and travel in a .kylt bundle. */
 (function () {
-  var TOOL_VERSION = '0.22.27';
+  var TOOL_VERSION = '0.22.28';
   var state = { labs: { reports: [], results: [] } };
   var main = document.getElementById('main-content');
   var sex = null; // never set: ranges come only from the report itself
@@ -339,7 +339,7 @@
         '<div class="lab-dk-tools"><div class="lab-dk-seg" role="group" aria-label="Which tests"><button type="button" class="lab-dk-sg' + (only ? '' : ' on') + '" data-dk-set="all" aria-pressed="' + !only + '">All tests</button><button type="button" class="lab-dk-sg' + (only ? ' on' : '') + '" data-dk-set="hl" aria-pressed="' + only + '">Highlighted</button></div>' +
         '<select id="lab-dk-jump" aria-label="Jump to a test">' + shownItems.map(function (it, i) { return '<option value="' + i + '">' + esc(it.a ? it.a.name : it.list[0].n) + (it.rep ? ' \u00b7 ' + esc(fmtDate(it.rep.d)) : '') + '</option>'; }).join('') + '</select></div>' +
         (n ? '<div class="lab-dk-track" id="lab-dk-track" tabindex="0">' + shownItems.map(function (it, i) { return deckCard(it, i, n); }).join('') + '</div>' : '<p class="lab-dk-none">None of the values in this view is highlighted on its report. Tap All tests to see every test.</p>') +
-        (only && n ? '<p class="lab-dk-one">Every value the reports highlight, newest report first. Swipe or tap Next to go on to the next report with highlights.</p>' : '') + '<div class="lab-dk-nav"><button type="button" class="btn secondary" data-dk="prev" aria-label="Previous test"' + (shownItems.length < 2 ? ' disabled' : '') + '>\u2039 Previous</button><button type="button" class="btn secondary" data-dk="next" aria-label="Next test"' + (shownItems.length < 2 ? ' disabled' : '') + '>Next \u203a</button></div>';
+        (only && n ? '<p class="lab-dk-one">Newest report first</p>' : '') + '<div class="lab-dk-nav"><button type="button" class="btn secondary" data-dk="prev" aria-label="Previous test"' + (shownItems.length < 2 ? ' disabled' : '') + '>\u2039 Previous</button><button type="button" class="btn secondary" data-dk="next" aria-label="Next test"' + (shownItems.length < 2 ? ' disabled' : '') + '>Next \u203a</button></div>';
       bind(); var k = keepKey ? shownItems.map(function (it) { return it.k; }).indexOf(keepKey) : -1; go(k >= 0 ? k : 0, true); if (window.requestAnimationFrame) requestAnimationFrame(function () { go(idx, true); });
     }
     var track, idx = 0;
@@ -391,10 +391,14 @@
       if (isPinned(k)) pinned.push({ a: a, r: list[0], list: list, k: k });
       if (list.length > 1 && change(list) && !/^same/.test(change(list))) moved.push({ a: a, r: list[0], list: list, k: k });
     });
+    [flagged, pinned, unmarked].forEach(function (arr) { arr.sort(function (x, y) { var dx = ((x.list && x.list[0]) || x.r || {}).d || '', dy = ((y.list && y.list[0]) || y.r || {}).d || ''; return dy.localeCompare(dx); }); });
     var deckItems = [], seenK = {};
     function addDeck(it) { if (!seenK[it.k]) { seenK[it.k] = 1; deckItems.push(it); } }
     pinned.forEach(addDeck);
-    Object.keys(groups).sort().forEach(function (g) { groups[g].slice().sort(function (x, y) { return (x.a ? x.a.name : x.list[0].n).localeCompare(y.a ? y.a.name : y.list[0].n); }).forEach(function (it) { addDeck({ a: it.a, list: it.list, k: it.k, r: it.list[0] }); }); });
+    /* newest report first: a test whose latest value is from this week comes before one from last month */
+    var restItems = []; Object.keys(groups).forEach(function (g) { groups[g].forEach(function (it) { restItems.push(it); }); });
+    restItems.sort(function (x, y) { return (y.list[0].d || '').localeCompare(x.list[0].d || '') || (x.a ? x.a.name : x.list[0].n).localeCompare(y.a ? y.a.name : y.list[0].n); });
+    restItems.forEach(function (it) { addDeck({ a: it.a, list: it.list, k: it.k, r: it.list[0] }); });
     var have = labs().reports.length;
     var welcome = !have || view === 'home';
     deckItemsN = deckItems.length;
