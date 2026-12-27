@@ -2,7 +2,7 @@
    Stand-alone: needs only data.labs.js, pdf.js, fflate, labs-binder.js, labs-parse.js. The file is read in this browser and is never
    uploaded. The confirmed values and the original files are kept in this browser (IndexedDB) and travel in a .kylt bundle. */
 (function () {
-  var TOOL_VERSION = '0.22.24';
+  var TOOL_VERSION = '0.22.25';
   var state = { labs: { reports: [], results: [] } };
   var main = document.getElementById('main-content');
   var sex = null; // never set: ranges come only from the report itself
@@ -331,7 +331,7 @@
         '<div class="lab-dk-tools"><div class="lab-dk-seg" role="group" aria-label="Which tests"><button type="button" class="lab-dk-sg' + (only ? '' : ' on') + '" data-dk-set="all" aria-pressed="' + !only + '">All tests</button><button type="button" class="lab-dk-sg' + (only ? ' on' : '') + '" data-dk-set="hl" aria-pressed="' + only + '">Highlighted</button></div>' +
         '<select id="lab-dk-jump" aria-label="Jump to a test">' + shownItems.map(function (it, i) { return '<option value="' + i + '">' + esc(it.a ? it.a.name : it.list[0].n) + '</option>'; }).join('') + '</select></div>' +
         (n ? '<div class="lab-dk-track" id="lab-dk-track" tabindex="0">' + shownItems.map(function (it, i) { return deckCard(it, i, n); }).join('') + '</div>' : '<p class="lab-dk-none">Nothing is highlighted on the report among these tests. Tap All tests to see every test.</p>') +
-        '<div class="lab-dk-nav"><button type="button" class="btn secondary" data-dk="prev" aria-label="Previous test">\u2039 Previous</button><button type="button" class="btn secondary" data-dk="next" aria-label="Next test">Next \u203a</button></div>';
+        (only && shownItems.length === 1 ? '<p class="lab-dk-one">Only this test is highlighted in its latest result, so there is nothing to swipe to. Tap <strong>All tests</strong> to go through the rest.</p>' : '') + '<div class="lab-dk-nav"><button type="button" class="btn secondary" data-dk="prev" aria-label="Previous test"' + (shownItems.length < 2 ? ' disabled' : '') + '>\u2039 Previous</button><button type="button" class="btn secondary" data-dk="next" aria-label="Next test"' + (shownItems.length < 2 ? ' disabled' : '') + '>Next \u203a</button></div>';
       bind(); var k = keepKey ? shownItems.map(function (it) { return it.k; }).indexOf(keepKey) : -1; go(k >= 0 ? k : 0, true); if (window.requestAnimationFrame) requestAnimationFrame(function () { go(idx, true); });
     }
     var track, idx = 0;
