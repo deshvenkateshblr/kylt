@@ -2,7 +2,7 @@
    Stand-alone: needs only data.labs.js, pdf.js, fflate, labs-binder.js, labs-parse.js. The file is read in this browser and is never
    uploaded. The confirmed values and the original files are kept in this browser (IndexedDB) and travel in a .kylt bundle. */
 (function () {
-  var TOOL_VERSION = '0.22.26';
+  var TOOL_VERSION = '0.22.27';
   var state = { labs: { reports: [], results: [] } };
   var main = document.getElementById('main-content');
   var sex = null; // never set: ranges come only from the report itself
@@ -309,6 +309,7 @@
   function deckCard(it, i, n) {
     var r = it.list[0], nm = it.a ? it.a.name : r.n, earlier = it.list.slice(1, 6), ch = change(it.list);
     return '<section class="lab-dk-c" data-i="' + i + '" aria-roledescription="slide" aria-label="' + (i + 1) + ' of ' + n + ': ' + esc(nm) + '"><div class="lab-dk-in">' +
+      (it.rep ? '<div class="lab-dk-rep">Report of ' + esc(fmtDate(it.rep.d)) + (it.rep.lab ? ' \u00b7 ' + esc(it.rep.lab) : '') + ' \u00b7 highlighted value ' + it.rep.n + ' of ' + it.rep.of + '</div>' : '') +
       '<div class="lab-dk-g">' + esc(r.p || (it.a ? it.a.group : '') || '') + '</div><h2 class="lab-dk-n">' + esc(nm) + '</h2>' +
       '<div class="lab-dk-v"><b>' + esc(r.v) + '</b> <i>' + esc(r.u || '') + '</i></div>' + (r.s ? '<div class="lab-dk-b">' + badge(r.s) + '</div>' : '') +
       '<div class="lab-dk-d">' + esc(fmtDate(r.d)) + '</div>' +
@@ -322,16 +323,23 @@
     var old = document.getElementById('lab-deck'); if (old) old.remove();
     var all = items, shownItems = items, nHl = 0, only = !!onlyHl, ov = document.createElement('div'); ov.id = 'lab-deck'; ov.className = 'lab-dk'; ov.setAttribute('role', 'dialog'); ov.setAttribute('aria-label', 'Latest values, one test at a time');
     var prevFocus = document.activeElement;
-    function marked(it) { var q = it.list[0].s; return !!q && q !== 'normal'; }
+        /* Highlighted: every value the report itself highlighted, report by report (newest report first), so a doctor can go through them in turn */
+    function hlCards() {
+      var cards = [], perRep = {}, order = 0;
+      all.forEach(function (it) { it.list.forEach(function (r, i) { if (r.s && r.s !== 'normal') { cards.push({ a: it.a, k: it.k, r: r, list: it.list.slice(i), o: order++ }); perRep[r.r] = (perRep[r.r] || 0) + 1; } }); });
+      cards.sort(function (x, y) { return (y.r.d || '').localeCompare(x.r.d || '') || String(x.r.r).localeCompare(String(y.r.r)) || x.o - y.o; });
+      var seen = {}; cards.forEach(function (c) { seen[c.r.r] = (seen[c.r.r] || 0) + 1; c.rep = { n: seen[c.r.r], of: perRep[c.r.r], d: c.r.d, lab: (labs().reports.filter(function (q) { return q.id === c.r.r; })[0] || {}).lab || '' }; });
+      return cards;
+    }
     function build(keepKey) {
-      nHl = all.filter(marked).length; shownItems = only ? all.filter(marked).concat(all.filter(function (q) { return !marked(q); })) : all;
+      shownItems = only ? hlCards() : all; nHl = shownItems.length;
       var n = shownItems.length;
       ov.innerHTML = '<div class="lab-dk-bar"><button type="button" class="btn secondary lab-dk-x" data-dk="close" aria-label="Close">\u2715 Close</button><span class="lab-dk-pos" id="lab-dk-pos" aria-live="polite"></span>' +
         '<button type="button" class="lab-pin" id="lab-dk-pin" aria-pressed="false" title="Pin this test">\u2606</button></div>' +
         '<div class="lab-dk-tools"><div class="lab-dk-seg" role="group" aria-label="Which tests"><button type="button" class="lab-dk-sg' + (only ? '' : ' on') + '" data-dk-set="all" aria-pressed="' + !only + '">All tests</button><button type="button" class="lab-dk-sg' + (only ? ' on' : '') + '" data-dk-set="hl" aria-pressed="' + only + '">Highlighted</button></div>' +
-        '<select id="lab-dk-jump" aria-label="Jump to a test">' + shownItems.map(function (it, i) { return '<option value="' + i + '">' + esc(it.a ? it.a.name : it.list[0].n) + '</option>'; }).join('') + '</select></div>' +
-        (n ? '<div class="lab-dk-track" id="lab-dk-track" tabindex="0">' + shownItems.map(function (it, i) { return deckCard(it, i, n); }).join('') + '</div>' : '<p class="lab-dk-none">Nothing is highlighted on the report among these tests. Tap All tests to see every test.</p>') +
-        (only ? '<p class="lab-dk-one">' + (nHl ? 'The ' + nHl + ' test' + (nHl === 1 ? '' : 's') + ' the report highlights ' + (nHl === 1 ? 'comes' : 'come') + ' first. Keep swiping for the others.' : 'No test is highlighted on the report. All tests follow in order.') + '</p>' : '') + '<div class="lab-dk-nav"><button type="button" class="btn secondary" data-dk="prev" aria-label="Previous test"' + (shownItems.length < 2 ? ' disabled' : '') + '>\u2039 Previous</button><button type="button" class="btn secondary" data-dk="next" aria-label="Next test"' + (shownItems.length < 2 ? ' disabled' : '') + '>Next \u203a</button></div>';
+        '<select id="lab-dk-jump" aria-label="Jump to a test">' + shownItems.map(function (it, i) { return '<option value="' + i + '">' + esc(it.a ? it.a.name : it.list[0].n) + (it.rep ? ' \u00b7 ' + esc(fmtDate(it.rep.d)) : '') + '</option>'; }).join('') + '</select></div>' +
+        (n ? '<div class="lab-dk-track" id="lab-dk-track" tabindex="0">' + shownItems.map(function (it, i) { return deckCard(it, i, n); }).join('') + '</div>' : '<p class="lab-dk-none">None of the values in this view is highlighted on its report. Tap All tests to see every test.</p>') +
+        (only && n ? '<p class="lab-dk-one">Every value the reports highlight, newest report first. Swipe or tap Next to go on to the next report with highlights.</p>' : '') + '<div class="lab-dk-nav"><button type="button" class="btn secondary" data-dk="prev" aria-label="Previous test"' + (shownItems.length < 2 ? ' disabled' : '') + '>\u2039 Previous</button><button type="button" class="btn secondary" data-dk="next" aria-label="Next test"' + (shownItems.length < 2 ? ' disabled' : '') + '>Next \u203a</button></div>';
       bind(); var k = keepKey ? shownItems.map(function (it) { return it.k; }).indexOf(keepKey) : -1; go(k >= 0 ? k : 0, true); if (window.requestAnimationFrame) requestAnimationFrame(function () { go(idx, true); });
     }
     var track, idx = 0;

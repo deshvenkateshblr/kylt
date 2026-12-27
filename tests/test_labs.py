@@ -409,7 +409,7 @@ with sync_playwright() as p:
     check(all(p2.locator('.lab-dk-c').nth(i).inner_text().strip() != '' for i in range(min(ncards, 3))) and 'in range' not in p2.inner_text('#lab-deck').lower() and 'out of range' not in p2.inner_text('#lab-deck').lower(), 'each card shows the value, date and the report\'s own range, with no reading of its own')
     p2.click('#lab-dk-pin'); pinned_now = p2.get_attribute('#lab-dk-pin', 'aria-pressed')
     p2.click('[data-dk-set=hl]'); p2.wait_for_timeout(400)
-    nhl = p2.locator('.lab-dk-c').count(); check(nhl == ncards and p2.locator('.lab-dk-sg.on').inner_text() == 'Highlighted', 'Highlighted puts the marked tests first and keeps every test in the swipe', str(nhl))
+    nhl = p2.locator('.lab-dk-c').count(); check(p2.locator('.lab-dk-sg.on').inner_text() == 'Highlighted' and (nhl == 0 or p2.locator('.lab-dk-rep').count() == nhl), 'Highlighted shows only the values the reports highlight, each with its report', str(nhl))
     if nhl > 1:
         b4 = int(p2.inner_text('#lab-dk-pos').split()[0]); p2.click('[data-dk=next]'); p2.wait_for_timeout(600); check(p2.inner_text('#lab-dk-pos').startswith('%d of %d' % (b4 + 1, nhl)), 'swiping still works in the Highlighted view', p2.inner_text('#lab-dk-pos'))
     p2.click('[data-dk-set=all]'); p2.wait_for_timeout(400); check(p2.locator('.lab-dk-c').count() == ncards, 'All tests brings every test back')
