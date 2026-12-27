@@ -414,6 +414,11 @@ with sync_playwright() as p:
         p2.click('[data-dk=next]'); p2.wait_for_timeout(600); check(p2.inner_text('#lab-dk-pos').startswith('2 of %d' % nhl), 'swiping still works in the Highlighted view', p2.inner_text('#lab-dk-pos'))
     p2.click('[data-dk-set=all]'); p2.wait_for_timeout(400); check(p2.locator('.lab-dk-c').count() == ncards, 'All tests brings every test back')
     p2.click('[data-dk=close]'); p2.wait_for_timeout(300)
+    open_tab(p2, 'values')
+    if p2.locator('#lab-flagged [data-deck-k]').count():
+        nm = p2.locator('#lab-flagged [data-deck-k]').first.inner_text().strip(); p2.locator('#lab-flagged [data-deck-k]').first.click(); p2.wait_for_selector('#lab-dk-track')
+        check(p2.locator('.lab-dk-sg.on').inner_text() == 'Highlighted' and nm.lower() in p2.inner_text('.lab-dk-c >> nth=0').lower() or nm.lower() in p2.inner_text('#lab-deck').lower(), 'tapping a highlighted test opens Doctor\'s view on it, in the Highlighted view', nm)
+        p2.click('[data-dk=close]'); p2.wait_for_timeout(300)
     check(p2.locator('.lw-deckcard .lab-deck-go').count() == 1, "Doctor's view is offered at the top of the page whatever tab you are on")
     p2.click('.lw-deckcard .lab-deck-go'); p2.wait_for_selector('#lab-dk-track'); p2.click('[data-dk=close]'); p2.wait_for_timeout(300)
     check(pinned_now == 'true' and p2.locator('#lab-deck').count() == 0, 'a test can be pinned from the swipe view, and Close returns to the list')

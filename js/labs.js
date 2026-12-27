@@ -2,7 +2,7 @@
    Stand-alone: needs only data.labs.js, pdf.js, fflate, labs-binder.js, labs-parse.js. The file is read in this browser and is never
    uploaded. The confirmed values and the original files are kept in this browser (IndexedDB) and travel in a .kylt bundle. */
 (function () {
-  var TOOL_VERSION = '0.22.23';
+  var TOOL_VERSION = '0.22.24';
   var state = { labs: { reports: [], results: [] } };
   var main = document.getElementById('main-content');
   var sex = null; // never set: ranges come only from the report itself
@@ -151,7 +151,7 @@
     items.forEach(function (f) {
       var r = f.r, earlier = f.list.slice(1, 6);
       h += '<div class="lab-sum-r" role="row">' +
-        '<span class="lab-sum-n" role="cell">' + pinBtn(f.k) + '<span><strong>' + esc(f.a ? f.a.name : r.n) + '</strong><small>' + esc(fmtDate(r.d)) + '</small></span></span>' +
+        '<span class="lab-sum-n" role="cell">' + pinBtn(f.k) + '<span><button type="button" class="lab-sum-open" data-deck-k="' + esc(f.k) + '" title="Open in Doctor\'s view"><strong>' + esc(f.a ? f.a.name : r.n) + '</strong></button><small>' + esc(fmtDate(r.d)) + '</small></span></span>' +
         '<span class="lab-sum-v" role="cell" data-l="Latest"><b>' + esc(r.v) + '</b> <i>' + esc(r.u || '') + '</i> ' + (r.s ? badge(r.s) : '') + '</span>' +
         '<span class="lab-sum-f" role="cell" data-l="Range" title="' + esc(r.f || '') + '">' + (r.f ? esc(r.f) : '<em>none printed</em>') + '</span>' +
         '<span class="lab-sum-c" role="cell" data-l="Change">' + (change(f.list) || '<em>&mdash;</em>') + '</span>' +
@@ -317,10 +317,10 @@
       (earlier.length ? '<ul class="lab-dk-e">' + earlier.map(function (e) { return '<li><b>' + esc(e.v) + '</b> ' + esc(e.u || r.u || '') + '<span>' + esc(fmtDate(e.d)) + '</span>' + (e.s && e.s !== 'normal' ? badge(e.s) : '') + '</li>'; }).join('') + '</ul>' : '') +
       '<div class="lab-dk-a"><button type="button" class="btn secondary" data-dk-src="' + esc(r.r || '') + '">Open this report</button></div></div></section>';
   }
-  function openDeck(items, start) {
+  function openDeck(items, start, onlyHl) {
     if (!items.length) return;
     var old = document.getElementById('lab-deck'); if (old) old.remove();
-    var all = items, shownItems = items, only = false, ov = document.createElement('div'); ov.id = 'lab-deck'; ov.className = 'lab-dk'; ov.setAttribute('role', 'dialog'); ov.setAttribute('aria-label', 'Latest values, one test at a time');
+    var all = items, shownItems = items, only = !!onlyHl, ov = document.createElement('div'); ov.id = 'lab-deck'; ov.className = 'lab-dk'; ov.setAttribute('role', 'dialog'); ov.setAttribute('aria-label', 'Latest values, one test at a time');
     var prevFocus = document.activeElement;
     function marked(it) { var q = it.list[0].s; return !!q && q !== 'normal'; }
     function build(keepKey) {
@@ -410,7 +410,7 @@
       }
       if (flagged.length) {
         html += '<div class="note-block lab-flagged" id="lab-flagged"><span class="k">Marked on the report</span>' + sumTable(flagged) +
-          '<p class="lab-fine">These are the latest results the report itself highlights. They are not a diagnosis.</p></div>';
+          '<p class="lab-fine"><button type="button" class="btn secondary lab-deck-hl">Swipe through these</button> Tap a test name to open it in Doctor\'s view. These are the latest results the report itself highlights. They are not a diagnosis.</p></div>';
       }
       if (moved.length) {
         html += '<details class="note-block lab-unmarked" id="lab-moved"><summary>' + moved.length + ' test' + (moved.length === 1 ? ' has' : 's have') + ' a different number from the earlier date</summary>' +
@@ -453,6 +453,8 @@
       a.href = u; a.download = 'kylt-for-kyh-' + j.made + '.json'; document.body.appendChild(a); a.click(); a.remove();
       setTimeout(function () { URL.revokeObjectURL(u); }, 4000); msg('Saved ' + a.download + ' with ' + j.tests.length + ' tests. Import it on the KYH Tests page.');
     });
+    Array.prototype.forEach.call(main.querySelectorAll('.lab-deck-hl'), function (b) { b.addEventListener('click', function () { var fi = deckItems.filter(function (x) { var q = x.list[0].s; return q && q !== 'normal'; })[0]; openDeck(deckItems, Math.max(0, deckItems.indexOf(fi)), true); }); });
+    Array.prototype.forEach.call(main.querySelectorAll('[data-deck-k]'), function (b) { b.addEventListener('click', function () { var k = b.getAttribute('data-deck-k'), i = 0; deckItems.forEach(function (x, j) { if (x.k === k) i = j; }); openDeck(deckItems, i, !!b.closest('#lab-flagged')); }); });
     Array.prototype.forEach.call(main.querySelectorAll('#lab-deck-open, .lab-deck-go'), function (dko) { dko.addEventListener('click', function () { openDeck(deckItems, 0); }); });
     var shownSet = shown, cb = document.getElementById('lab-csv');
     if (cb) cb.addEventListener('click', function () {

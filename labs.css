@@ -671,3 +671,5 @@ html.lab-dk-open, html.lab-dk-open body { overflow: hidden; }
 .lab-dk-seg { display: inline-flex; border: 1px solid var(--line, #cfd8d3); border-radius: 999px; overflow: hidden; }
 .lab-dk-sg { border: 0; background: #fff; padding: 8px 14px; font: inherit; cursor: pointer; min-height: 40px; }
 .lab-dk-sg.on { background: var(--teal, #1f6f5c); color: #fff; }
+.lab-sum-open { background: none; border: 0; padding: 0; font: inherit; color: inherit; text-align: left; cursor: pointer; text-decoration: underline; text-decoration-color: var(--line, #cfd8d3); text-underline-offset: 3px; }
+.lab-sum-open:hover { text-decoration-color: currentColor; }
