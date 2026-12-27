@@ -957,6 +957,20 @@ with sync_playwright() as p:
     for txt, d in [('Exam Date: 14th March 2026', '2026-03-14'), ('Scan date : March 14, 2026', '2026-03-14'), ('Date of study 2026-03-14', '2026-03-14')]:
         got = pd.evaluate("(t) => LabParse.extract([{page:1,rows:[{y:10,h:8,cells:[{x:10,text:t}]}]}], null, [], null).meta.date", txt)
         check(got == d, 'date wording: ' + txt, str(got))
+    print("Doctor's view: newest report first")
+    pdv = newpage(b); pdv.goto(BASE + 'index.html')
+    for fnm, dt in (('style_c_plain.pdf', None), ('style_b_flags.pdf', '2026-06-03'), ('style_b_flags.pdf', '2026-12-11')):
+        load(pdv, fnm)
+        if dt: pdv.fill('#lab-date', dt)
+        pdv.click('#lab-save'); pdv.wait_for_timeout(700)
+    pdv.click('.lw-deckcard .lab-deck-go'); pdv.wait_for_selector('#lab-deck')
+    dts = pdv.evaluate("() => [...document.querySelectorAll('.lab-dk-c .lab-dk-d')].map(e => e.textContent)")
+    check(dts[0] == '11 Dec 2026' and dts[-1] == '5 Mar 2026', 'All tests starts with the test from the newest report', str(dts[:2] + dts[-1:]))
+    pdv.select_option('#lab-dk-jump', '4'); pdv.wait_for_timeout(400); pdv.click('[data-dk-set=hl]'); pdv.wait_for_timeout(500)
+    hd = pdv.evaluate("() => [document.getElementById('lab-dk-pos').textContent, ...[...document.querySelectorAll('.lab-dk-rep')].map(e => e.textContent.slice(0, 22))]")
+    check(hd[0].startswith('1 of 8') and hd[1].startswith('Report of 11 Dec 2026') and hd[-1].startswith('Report of 3 Jun 2026'), 'Highlighted always starts at the newest report with highlighted values, then moves back in time', str(hd))
+    pdv.close()
+
     b.close()
 
 print('\n%d passed, %d failed' % (passed, failed)); sys.exit(1 if failed else 0)

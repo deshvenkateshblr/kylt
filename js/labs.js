@@ -2,7 +2,7 @@
    Stand-alone: needs only data.labs.js, pdf.js, fflate, labs-binder.js, labs-parse.js. The file is read in this browser and is never
    uploaded. The confirmed values and the original files are kept in this browser (IndexedDB) and travel in a .kylt bundle. */
 (function () {
-  var TOOL_VERSION = '0.22.28';
+  var TOOL_VERSION = '0.22.29';
   var state = { labs: { reports: [], results: [] } };
   var main = document.getElementById('main-content');
   var sex = null; // never set: ranges come only from the report itself
@@ -362,7 +362,7 @@
       ov.querySelectorAll('[data-dk]').forEach(function (b) { b.addEventListener('click', function () { var a = b.getAttribute('data-dk'); if (a === 'close') close(); else if (a === 'prev') go(idx - 1); else if (a === 'next') go(idx + 1); }); });
       ov.querySelectorAll('[data-dk-src]').forEach(function (b) { b.addEventListener('click', function () { var id = b.getAttribute('data-dk-src'); close(); if (id && labs().reports.some(function (q) { return q.id === id; })) openReport(id); }); });
       var jump = document.getElementById('lab-dk-jump'); if (jump) jump.addEventListener('change', function () { go(+jump.value, true); });
-      ov.querySelectorAll('[data-dk-set]').forEach(function (b) { b.addEventListener('click', function () { var k = cur0() && cur0().k; only = b.getAttribute('data-dk-set') === 'hl'; build(k); }); });
+      ov.querySelectorAll('[data-dk-set]').forEach(function (b) { b.addEventListener('click', function () { var k = cur0() && cur0().k; only = b.getAttribute('data-dk-set') === 'hl'; build(only ? null : k); }); });
       var pin = document.getElementById('lab-dk-pin'); if (pin) pin.addEventListener('click', function () { var it = cur0(); if (!it) return; var p = pinsOf(), i = p.indexOf(it.k); if (i >= 0) p.splice(i, 1); else p.push(it.k); persist(); paintMeta(); });
     }
     function key(e) { if (e.key === 'Escape') close(); else if (e.key === 'ArrowRight') { go(idx + 1); e.preventDefault(); } else if (e.key === 'ArrowLeft') { go(idx - 1); e.preventDefault(); } }
