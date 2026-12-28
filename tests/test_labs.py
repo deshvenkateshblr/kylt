@@ -1019,6 +1019,7 @@ with sync_playwright() as p3:
     nm = pp.evaluate("() => [...document.querySelectorAll('.lab-vt-row [data-f=name]')].map(i => i.value)")
     check(len(nm) >= 15 and any('Glucose' in x for x in nm) and any('Sodium' in x for x in nm), 'a phone photo of a ruled table is read after the light is levelled', str(len(nm)))
     check(pp.locator('.lab-doubtrow').count() >= 3, 'numbers the picture reading was unsure of are held for checking')
+    check(pp.locator('.lab-rangerow').count() >= 2, 'ranges the picture reading was unsure of get their own check card')
     check(not pp.errs, 'no script errors on the photo', str(pp.errs[:2]))
     b3.close()
 

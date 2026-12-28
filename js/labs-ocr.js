@@ -26,6 +26,11 @@
     if (!digitW) digitW = makeWorker().then(function (w) { return w.setParameters({ tessedit_char_whitelist: '0123456789.', tessedit_pageseg_mode: '7' }).then(function () { return w; }); }).catch(function (e) { digitW = null; throw e; });
     return digitW;
   }
+  var rangeW = null;
+  function getRangeWorker() {
+    if (!rangeW) rangeW = makeWorker().then(function (w) { return w.setParameters({ tessedit_char_whitelist: '0123456789.-', tessedit_pageseg_mode: '7' }).then(function () { return w; }); }).catch(function () { rangeW = null; return null; });
+    return rangeW;
+  }
   function getWorker() {
     if (worker) return Promise.resolve(worker);
     if (loading) return loading;
@@ -147,6 +152,32 @@
     return p.then(function () {}, function () {});
   }
 
+  /* A printed range such as "13.5 - 17.5" is read a second time from an enlarged crop (digits, point and dash only). A lost decimal point or a
+     digit that changed marks the range for checking (x.rv); the reading is never changed, and nothing is judged against any value. */
+  function verifyRanges(ws, prep) {
+    var RG = /^\d{1,4}(?:\.\d{1,3})?\s*[-\u2013\u2014]\s*\d{1,4}(?:\.\d{1,3})?$/;
+    var todo = ws.filter(function (x) { return RG.test(String(x.text || '').trim()); });
+    if (!todo.length) return Promise.resolve();
+    var p = getRangeWorker();
+    todo.forEach(function (x) {
+      p = p.then(function (w) {
+        if (!w) return w;
+        var b = x.bbox, k = 4, pad = 14, cw = (b.x1 - b.x0 + pad * 2) * k, ch = (b.y1 - b.y0 + pad * 2) * k, cv = document.createElement('canvas');
+        cv.width = cw + 80; cv.height = ch + 80; var cx = cv.getContext('2d'); cx.fillStyle = '#fff'; cx.fillRect(0, 0, cv.width, cv.height);
+        cx.imageSmoothingQuality = 'high'; cx.drawImage(prep, b.x0 - pad, b.y0 - pad, b.x1 - b.x0 + pad * 2, b.y1 - b.y0 + pad * 2, 40, 40, cw, ch);
+        return w.recognize(cv).then(function (r) {
+          var norm = function (v) { return String(v).replace(/[\s\u2013\u2014]/g, function (c) { return /\s/.test(c) ? '' : '-'; }); };
+          var t2 = norm(r.data.text || ''), c1 = norm(x.text || '');
+          var dots = function (v) { return (v.match(/\./g) || []).length; };
+          /* the second reading dropping points the first one saw is not a doubt: the small crop loses points more often than the full page does */
+          if (RG.test(t2) && t2 !== c1 && !(t2.replace(/\./g, '') === c1.replace(/\./g, '') && dots(t2) < dots(c1))) { var m = t2.match(/^([\d.]+)-([\d.]+)$/); x.rv = { alt: m ? m[1] + ' - ' + m[2] : t2, conf: Math.round(x.confidence) }; }
+          else if (x.confidence < 70) x.rv = { alt: '', conf: Math.round(x.confidence) };
+        }).then(function () { cv.width = cv.height = 0; return w; }, function () { cv.width = cv.height = 0; return w; });
+      });
+    });
+    return p.then(function () {}, function () {});
+  }
+
   /* the tilt of the text, from the baselines Tesseract found: the middle of many slopes, so a few odd words do not matter */
   function slopeOf(ws) {
     var v = [];
@@ -229,7 +260,7 @@
         return getWorker().then(function (w) {
           onLog = function (m) { if (onProgress && m && m.status === 'recognizing text') onProgress(m.progress || 0); };
           return w.recognize(prep, {}, { blocks: true });
-        }).then(function (res) { var ws = wordsOf(res.data); return recheck(ws, prep).then(function () { return verifyNumbers(ws, prep); }).then(function () { inkBold(ws, prep); return { ws: ws, prep: prep, pw: pw, ph: ph }; }); });
+        }).then(function (res) { var ws = wordsOf(res.data); return recheck(ws, prep).then(function () { return verifyNumbers(ws, prep); }).then(function () { return verifyRanges(ws, prep); }).then(function () { inkBold(ws, prep); return { ws: ws, prep: prep, pw: pw, ph: ph }; }); });
       });
     }
     /* a photo taken in uneven light, or with table rules over the text, is often read badly: if the first reading is poor, the page is read again
@@ -253,7 +284,7 @@
         if (r.slope) bl -= r.slope * ((b.x0 + b.x1) / 2 - mid); /* a scan that cannot be redrawn level: row positions are levelled instead */
         n++; sum += w.confidence; if (w.confidence < 60) low++;
         /* the printed baseline groups words of one row far better than the box bottom, which drops for g, y, p and brackets */
-        items.push({ str: t, transform: [1, 0, 0, 1, b.x0 * sx, r.ph - bl * sy], width: (b.x1 - b.x0) * sx, height: (b.y1 - b.y0) * sy, conf: w.confidence, vf: w.vf || null, bold: !!w.bold });
+        items.push({ str: t, transform: [1, 0, 0, 1, b.x0 * sx, r.ph - bl * sy], width: (b.x1 - b.x0) * sx, height: (b.y1 - b.y0) * sy, conf: w.confidence, vf: w.vf || null, rv: w.rv || null, bold: !!w.bold });
       });
       try { r.prep.width = r.prep.height = 0; } catch (e) { /* memory is released as soon as the words are read */ }
       return { items: items, conf: n ? Math.round(sum / n) : 0, low: low, n: n };
