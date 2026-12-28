@@ -2,7 +2,7 @@
    Stand-alone: needs only data.labs.js, pdf.js, fflate, labs-binder.js, labs-parse.js. The file is read in this browser and is never
    uploaded. The confirmed values and the original files are kept in this browser (IndexedDB) and travel in a .kylt bundle. */
 (function () {
-  var TOOL_VERSION = '0.22.33';
+  var TOOL_VERSION = '0.22.34';
   var READER_REV = '0.22.18';   /* reports read by an older reader than this may be missing newer checks (for example bold highlights in pictures) */
   function verLt(a, b) { var x = String(a || '0').split('.').map(Number), y = String(b).split('.').map(Number); for (var i = 0; i < 3; i++) { if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) < (y[i] || 0); } return false; }
   var state = { labs: { reports: [], results: [] } };
@@ -62,8 +62,9 @@
   }
   function stat(r) { return LabParse.statusFor(r.value, r.ref, rsex(), r.flag); }
   /* what the person has saved to a .kylt file during this visit: used to warn before Reset data */
-  var savedSig = '';
-  function sigAll() { var L = labs(); return L.reports.map(function (r) { return r.id + ':' + (r.date || '') + ':' + (r.n || 0); }).sort().join(',') + '#' + L.results.length + '#' + (L.pins || []).slice().sort().join('|') + '#' + (L.learn || []).length; }
+  /* a short fingerprint of text, so that edits to values, units and ranges change the "saved" state without keeping a long string */
+  function hash(t) { var h = 5381, i; for (i = 0; i < t.length; i++) h = ((h << 5) + h + t.charCodeAt(i)) | 0; return (h >>> 0).toString(36); }
+  function sigAll() { var L = labs(); return L.reports.map(function (r) { return r.id + ':' + (r.date || '') + ':' + (r.n || 0) + ':' + hash((r.lab || '') + '|' + (r.t || '')); }).sort().join(',') + '#' + L.results.length + ':' + hash(L.results.map(function (x) { return [x.r, x.k, x.n, x.v, x.u, x.f, x.s, x.p].join('~'); }).sort().join('\n')) + '#' + (L.pins || []).slice().sort().join('|') + '#' + (L.learn || []).length + ':' + hash((L.learn || []).map(function (q) { return [q.l, q.n, q.sh].join('~'); }).sort().join('\n')); }
   /* the .kylt file this browser is working with: when it was opened, when it was last saved, and what it held at that moment */
   /* "the same report": same date and the same values (test, number, unit). Names are matched by the analyte key when there is one. */
   function valSig(rows) {
@@ -669,14 +670,14 @@
 
   /* Reset data (application scope, in the footer on every screen): erase everything this app keeps in this browser */
   function resetData() {
-    var L = labs(), n = L.reports.length, saved = (savedSig || fileInfo().sig) && (savedSig || fileInfo().sig) === sigAll();
+    var L = labs(), n = L.reports.length, saved = fileInfo().sig && fileInfo().sig === sigAll();
     var t = 'Reset data: erase everything this app keeps in this browser?\n\n' +
       '\u2022 ' + n + ' report' + (n === 1 ? '' : 's') + ' and their files\n\u2022 every saved value and reading report\n\n' +
       (n === 0 ? 'No reports are stored right now.' : saved ? 'You saved all of them to a .kylt file in this visit, so you can open it again later.' : 'You have NOT saved all of them to a .kylt file in this visit. Press Cancel, save a .kylt file first, then come back to reset.') +
       '\n\nYour .kylt files on your computer are not touched. This cannot be undone.';
     if (!window.confirm(t)) return;
     LabBinder.eraseAll().then(function () {
-      state.labs = { reports: [], results: [] }; tab = 'reports'; view = 'home'; vflt = { dates: [], status: '', panel: '', q: '', pin: false }; picked = {}; haveFile = {}; savedSig = ''; selMode = false; staged = []; cur = null;
+      state.labs = { reports: [], results: [] }; tab = 'reports'; view = 'home'; vflt = { dates: [], status: '', panel: '', q: '', pin: false }; picked = {}; haveFile = {}; selMode = false; staged = []; cur = null;
       renderList(); msg('Everything this app kept in this browser was erased.');
     });
   }
@@ -689,7 +690,7 @@
       var nm = (withData ? 'lab-binder-' : 'lab-files-') + (ds.length ? ds[0] + (ds.length > 1 && ds[ds.length - 1] !== ds[0] ? '_to_' + ds[ds.length - 1] : '') : 'undated') + (withData ? '.kylt' : '.zip');
       var u = URL.createObjectURL(z.blob), a = document.createElement('a'); a.href = u; a.download = nm; document.body.appendChild(a); a.click(); a.remove(); setTimeout(function () { URL.revokeObjectURL(u); }, 4000);
       if (withData) { try { if (window.KYLT_COUNT) KYLT_COUNT('file/save'); } catch (e) { /* anonymous tap count, see js/counter.js */ } }
-      if (withData && sel.length === labs().reports.length) { savedSig = sigAll(); var fi = fileInfo(); fi.sig = savedSig; fi.savedAt = Date.now(); fi.savedAs = nm; persist(); paintFileBar(); }
+      if (withData && sel.length === labs().reports.length) { var fi = fileInfo(); fi.sig = sigAll(); fi.savedAt = Date.now(); fi.savedAs = nm; persist(); paintFileBar(); }
       bm('Saved ' + nm + ' with ' + z.count + ' file' + (z.count === 1 ? '' : 's') + (z.missing ? '. ' + z.missing + ' report' + (z.missing === 1 ? ' has' : 's have') + ' no file kept on this device, so only its values are in the list.' : '.'));
     }).catch(function () { bm('Could not build the file. Try fewer reports.'); });
   }
@@ -849,7 +850,9 @@
     var f = e.target.files && e.target.files[0]; e.target.value = ''; if (!f) return;
     LabBinder.readKylt(f).then(function (k) {
       var L = labs(), have = {}; L.reports.forEach(function (r) { have[r.id] = 1; });
-      var fileIds = {}, matched = {}, dupN = 0, fileRes = k.labs.results || [];
+      var fileIds = {}, matched = {}, dupN = 0, fileRes = k.labs.results || [], upN = 0;
+      /* a report kept as file only here, but with its values read in the file: take the version with values */
+      (k.labs.reports || []).forEach(function (r) { var mine = r && r.id && L.reports.filter(function (q) { return q.id === r.id; })[0]; if (mine && !mine.n && +r.n > 0 && !L.results.some(function (x) { return x.r === r.id; })) { L.reports = L.reports.filter(function (q) { return q.id !== r.id; }); delete have[r.id]; upN++; } });
       (k.labs.reports || []).forEach(function (r) { if (r && r.id) fileIds[r.id] = 1; });
       var add = (k.labs.reports || []).filter(function (r) {
         if (!(r && r.id) || have[r.id]) return false;
@@ -870,13 +873,18 @@
       return Promise.all(Object.keys(k.files).filter(function (id) { return ids[id]; }).map(function (id) { return LabBinder.put(id, k.files[id]); })).then(function () {
         tidyPanels();
         var fi = fileInfo(), L3 = labs(), filePins = Array.isArray(k.labs.pins) ? k.labs.pins.map(String) : [];
-        var covered = L3.reports.every(function (r) { return fileIds[r.id] || matched[r.id]; }) && pinsOf().every(function (q) { return filePins.indexOf(q) >= 0; });
+        var fileLearn = Array.isArray(k.labs.learn) ? k.labs.learn : [], fileRep = {}; (k.labs.reports || []).forEach(function (r) { if (r && r.id) fileRep[r.id] = r; });
+        /* "all saved" only when this browser holds nothing the file lacks: same reports, same values in each, same pins and learned corrections */
+        var covered = L3.reports.every(function (r) {
+          if (matched[r.id]) return true; var fr = fileRep[r.id]; if (!fr || (+fr.n || 0) !== (r.n || 0)) return false;
+          return valSig(fileRes.filter(function (x) { return x.r === r.id; })) === valSig(L3.results.filter(function (x) { return x.r === r.id; }));
+        }) && pinsOf().every(function (q) { return filePins.indexOf(q) >= 0; }) && (L3.learn || []).every(function (q) { return fileLearn.some(function (z) { return z && z.l === q.l && z.n === q.n; }); });
         var nmNew = String(f.name || 'file.kylt').slice(0, 80);
-        if (fi.savedAs && fi.savedAs !== nmNew) { fi.savedAt = 0; fi.savedAs = ''; }   // "last saved" belongs to the file that was saved, not to the one just opened
+        if (fi.savedAs && (fi.savedAs !== nmNew || !covered)) { fi.savedAt = 0; fi.savedAs = ''; }   // "last saved" belongs to the file that was saved, not to the one just opened
         fi.name = nmNew; fi.openedAt = Date.now(); fi.sig = covered ? sigAll() : '';
         persist(); renderList();
         try { if (window.KYLT_COUNT) KYLT_COUNT('file/open'); } catch (e) { /* anonymous tap count, see js/counter.js */ }
-        msg('Added ' + add.length + ' report' + (add.length === 1 ? '' : 's') + ' from the bundle' + (add.length < (k.labs.reports || []).length ? ' (' + ((k.labs.reports || []).length - add.length) + ' already here' + (dupN ? ', ' + dupN + ' with the same date and values' : '') + ')' : '') + '. They are kept in this browser; save a .kylt copy to back them up.');
+        msg('Added ' + add.length + ' report' + (add.length === 1 ? '' : 's') + ' from the bundle' + (add.length < (k.labs.reports || []).length ? ' (' + ((k.labs.reports || []).length - add.length) + ' already here' + (dupN ? ', ' + dupN + ' with the same date and values' : '') + ')' : '') + (upN ? ' ' + upN + ' report' + (upN === 1 ? ' now has' : 's now have') + ' its values from the file.' : '') + (had0 || !add.length ? '. They are kept in this browser; save a .kylt copy to back them up.' : '. They were combined with the reports already here, so this is now one set. Save a new .kylt to keep them together.'));
       });
     }).catch(function () { msg('That file could not be read. Pick a .kylt file saved from this page.'); });
   }
