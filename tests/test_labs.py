@@ -989,6 +989,8 @@ with sync_playwright() as p:
     check(len(rv['rdw']) == 2 and rv['rdw'][1].split('|')[1] == 'rdw_sd' and rv['rdw'][0].split('|')[1] == 'rdw', 'RDW-CV and RDW-SD are two different tests', str(rv['rdw']))
     check(rv['notes'] and 'ASIDE' not in rv['notes'][0], 'a note does not hide the tests under the next panel heading', str(rv['notes']))
     check(rv['held'] and rv['held'][0].startswith('LYMPHOCYTES|'), 'a number held for a second look does not stop its test name being tidied', str(rv['held']))
+    ml = pd.evaluate("() => { const t = LabParse.checkLine([{ x: 30, x2: 100, text: 'Custom Marker' }, { x: 130, x2: 150, text: '12.5' }, { x: 230, x2: 260, text: 'mg/dL' }, { x: 340, x2: 420, text: '5.0 - 15.0' }], {}); return t ? [t.name, t.value, t.unit, t.ref].join('|') : null; }")
+    check(ml == 'Custom Marker|12.5|mg/dL|5.0 - 15.0', 'Make it a row reads a line by its own layout, not by made-up column positions', str(ml))
     cv = pd.evaluate("() => LabBinder.csv([{ id: 'r1', lab: 'X' }], [{ r: 'r1', d: '2026-01-01', p: '', k: '', n: 'Serum Folate Custom', v: '5', u: 'ng/mL', f: '', m: '', s: '' }], ['n:serum folate custom']).split('\\n')[1]")
     check(cv.endswith(',yes'), 'a pinned test that is not in the built-in list is exported as pinned', cv)
 

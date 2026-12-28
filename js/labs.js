@@ -2,7 +2,7 @@
    Stand-alone: needs only data.labs.js, pdf.js, fflate, labs-binder.js, labs-parse.js. The file is read in this browser and is never
    uploaded. The confirmed values and the original files are kept in this browser (IndexedDB) and travel in a .kylt bundle. */
 (function () {
-  var TOOL_VERSION = '0.22.32';
+  var TOOL_VERSION = '0.22.33';
   var READER_REV = '0.22.18';   /* reports read by an older reader than this may be missing newer checks (for example bold highlights in pictures) */
   function verLt(a, b) { var x = String(a || '0').split('.').map(Number), y = String(b).split('.').map(Number); for (var i = 0; i < 3; i++) { if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) < (y[i] || 0); } return false; }
   var state = { labs: { reports: [], results: [] } };
@@ -1153,7 +1153,7 @@
     row.status = stat(row).status;
     // the same reading as any other row: typo tidy, unit tidy, reading-confidence checks
     try {
-      var sp = (cur.pages || []).filter(function (q) { return q.page === n; })[0] || {}, t = LabParse.checkLine(u.cells, { ocr: sp.ocr, pictureText: sp.pictureText });
+      var sp = (cur.pages || []).filter(function (q) { return q.page === n; })[0] || {}, t = LabParse.checkLine(u.cells, { ocr: sp.ocr, pictureText: sp.pictureText }, cur.cols || null);
       if (t && t.name) { var rr = toRows([t])[0]; delete rr.o; rr.page = n; rr.box = row.box; rr.user = true; rr.on = true; rr.why = ''; rr.ok = false; if (panel) rr.panel = panel; if (!rr.method) rr.method = row.method; row = rr; }
     } catch (e) {}
     return row;

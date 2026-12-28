@@ -791,10 +791,10 @@
   }
   /* One line the person chose to add: run it through the same reading as any other row (typo tidy, unit tidy, reading-confidence checks),
      keeping it even when the reader would normally have set such a line aside. Returns the row as read, or null. */
-  function checkLine(cells, flags) {
+  function checkLine(cells, flags, cols) {
     flags = flags || {};
-    var P = [{ page: 1, keepAll: true, ocr: flags.ocr || null, pictureText: !!flags.pictureText, rows: [{ y: 5, h: 8, cells: [{ x: 0, x2: 40, text: 'Test' }, { x: 100, x2: 140, text: 'Result' }, { x: 160, x2: 200, text: 'Unit' }, { x: 220, x2: 280, text: 'Reference' }] }, { y: 20, h: 8, cells: cells.map(function (c) { return { x: c.x, x2: c.x2, text: c.text, b: c.b, vf: c.vf }; }) }] }];
-    try { var ex = extract(P, null, [1], null); return ex && ex.tests && ex.tests[0] || null; } catch (e) { return null; }
+    var P = [{ page: 1, keepAll: true, ocr: flags.ocr || null, pictureText: !!flags.pictureText, rows: [{ y: 20, h: 8, cells: cells.map(function (c) { return { x: c.x, x2: c.x2, text: c.text, b: c.b, vf: c.vf }; }) }] }];
+    try { var ex = extract(P, null, [1], cols || null); return ex && ex.tests && ex.tests[0] || null; } catch (e) { return null; }
   }
   root.LabParse = { checkLine: checkLine, looseRow: looseRow, findingsOf: findingsOf, panelFor: panelFor, isPanelHeading: isPanelHeading, judge: judge, proseRef: proseRef, isUnitOk: isUnitOk, nameFragment: nameFragment, classifyPages: classifyPages, topicOfAnalyte: topicOfAnalyte, guessCols: guessCols, pageScore: pageScore, pickPages: pickPages, rowsFromItems: rowsFromItems, extract: extract, statusFor: statusFor, matchAnalyte: matchAnalyte, norm: norm, isoDate: isoDate };
   if (typeof module !== 'undefined' && module.exports) module.exports = root.LabParse;
