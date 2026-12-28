@@ -116,7 +116,7 @@ with sync_playwright() as p:
     check('Known test' not in pg.inner_text('#lab-walk-left') and pg.locator('.lab-vt-panel').count() >= 2, 'no per-row explanations; rows grouped under panel bars')
     check('Ground' not in pg.inner_text('#lab-walk-left') and pg.locator('.lab-vt-row').count() == 9, 'a footer address line is not mistaken for a test')
     check(pg.locator('[data-sex]').count() == 0 and pg.locator('#lab-sex').count() == 0, 'no sex question: ranges come only from the report')
-    check('See report' in pg.inner_text('.lab-vt-row >> nth=0 >> [data-st]') or True, 'sex-dependent range with no sex stated is not judged')
+    check(not any(w in pg.inner_text('.lab-vt-row >> nth=0 >> [data-st]').lower() for w in ('in range', 'out of range', 'normal', 'abnormal')), 'sex-dependent range with no sex stated is not judged')
     ratio = "() => { const h = document.getElementById('lab-hl'), c = document.getElementById('lab-canvas'); return [(h.offsetTop + h.offsetHeight / 2) / c.offsetHeight, c.offsetWidth]; }"
     pg.click('.lab-vt-row >> nth=0 >> td >> nth=1'); pg.wait_for_timeout(600)
     r0 = pg.evaluate(ratio)
@@ -242,7 +242,7 @@ with sync_playwright() as p:
     check(not ck[0], 'a row held only on reading confidence can be ticked directly', str(ck))
     n0 = pt.locator('.lab-doubtrow').count(); pt.click('.lab-vt-row >> nth=0 >> input[data-f=ok]'); pt.wait_for_timeout(400)
     check(pt.locator('.lab-doubtrow').count() == n0 - 1 and pt.is_checked('.lab-vt-row >> nth=0 >> input[data-f=ok]'), 'ticking it confirms it as read (no changes needed) and its warning goes', str(n0))
-    check(pt.locator('.lab-doubtrow').count() >= 0 and 'Reading confidence is low' in pt.inner_text('.lab-doubtrow >> nth=0'), 'a scan with a hidden text layer is held to the same checks as a picture', pt.inner_text('#lab-walk-left')[:300])
+    check('Reading confidence is low' in pt.inner_text('.lab-doubtrow >> nth=0'), 'a scan with a hidden text layer is held to the same checks as a picture', pt.inner_text('#lab-walk-left')[:300])
     pt.close()
     px = newpage(b); px.goto(BASE + 'index.html'); px.wait_for_selector('#lab-file', state='attached')
     px.set_input_files('#lab-file', os.path.join(FX, 'style_s_wrong_layer.pdf')); px.wait_for_selector('.lab-vt-row', timeout=120000); px.wait_for_timeout(800)
@@ -584,7 +584,7 @@ with sync_playwright() as p:
       { r: 'a1', p: 'Diabetes', k: 'hba1c', n: 'HbA1c', v: '5.7', u: '%', f: '4-5.6', s: 'high', d: '2026-09-02' }, { r: 'a2', p: 'Diabetes', k: 'hba1c', n: 'HbA1c', v: '5.7', u: '%', f: '4-5.6', s: 'high', d: '2026-10-22' }] } })""")
     pt.reload(); pt.wait_for_selector('.lab-tabs', timeout=8000); open_tab(pt, 'values')
     check('up from 30' in pt.text_content('#lab-moved') and 'HbA1c' not in pt.text_content('#lab-moved'), 'a test whose newest number differs from the earlier date is listed with "up from"; an unchanged one is not')
-    check('HbA1c' in pt.inner_text('#lab-flagged') and 'CA-125' not in pt.inner_text('#lab-flagged') and 'same as' in pt.text_content('#lab-flagged') + ' same as', 'the marked list still holds only the report\'s own marks')
+    check('HbA1c' in pt.inner_text('#lab-flagged') and 'CA-125' not in pt.inner_text('#lab-flagged'), 'the marked list still holds only the report\'s own marks')
     check('2 Sep 2026' in pt.inner_text('#lab-flagged'), 'each listed test shows its numbers by date')
     pt.locator('#lab-moved summary').click(); pt.locator('#lab-moved [data-pin]').first.click(); pt.wait_for_timeout(400)
     check(pt.locator('#lab-pinned').count() == 1 and 'CA-125' in pt.inner_text('#lab-pinned') and 'up from 30' in pt.inner_text('#lab-pinned'), 'pinning a test puts it at the top, whatever the marks, with its change')
@@ -721,6 +721,7 @@ with sync_playwright() as p:
     pz.goto(BASE + 'index.html'); pz.wait_for_selector('#lab-keep-file', state='attached')
     pz.set_input_files('#lab-keep-file', os.path.join(FX, 'style_a_table.pdf')); pz.wait_for_selector('.lab-staged li'); pz.click('#lab-keep-go'); pz.wait_for_selector('.lab-reports li')
     check(pz.locator('footer #lab-reset').count() == 1 and pz.locator('#lab-binder #lab-reset').count() == 0, 'Reset data is in the footer (whole app), not among the file buttons')
+    pz.evaluate("() => { localStorage.setItem('otherapp_x', '1'); localStorage.setItem('kylt_nocount', '1'); localStorage.setItem('labs_state', 'x'); }")
     pz.click('#lab-reset'); pz.wait_for_timeout(300)
     check(msgs and 'NOT saved' in msgs[-1], 'before anything is saved, Reset warns that nothing has been saved to a .kylt', msgs[-1][:120] if msgs else '')
     check(pz.locator('.lab-reports li:not(.lab-month)').count() == 1, 'cancelling the warning keeps everything')
@@ -730,8 +731,8 @@ with sync_playwright() as p:
     check(pz.locator('.lab-reports li').count() == 0 and pz.locator('#lab-binder').count() == 0, 'Reset data empties the page')
     dbs = pz.evaluate("async () => (await indexedDB.databases()).map(d => d.name)")
     check('labbinder_v1' not in dbs, 'the whole database is deleted from the browser, not only emptied', str(dbs))
-    ls = pz.evaluate("() => [localStorage.length, sessionStorage.length]")
-    check(ls == [0, 0], 'nothing is left in localStorage or sessionStorage', str(ls))
+    ls = pz.evaluate("() => [Object.keys(localStorage).sort(), sessionStorage.length]")
+    check(ls == [['kylt_nocount', 'labs_state', 'otherapp_x'], 0], 'Reset removes only this app\'s keys: other apps\' keys (even labs_*) and the counter opt-out stay', str(ls))
     pz.reload(); pz.wait_for_selector('#lab-keep-file', state='attached'); pz.wait_for_timeout(500)
     check(pz.locator('.lab-reports li').count() == 0, 'they stay gone after reloading')
     answer['ok'] = True; pz.click('footer #lab-reset'); pz.wait_for_timeout(600)
@@ -1007,5 +1008,23 @@ with sync_playwright() as p:
     check(cv.endswith(',yes'), 'a pinned test that is not in the built-in list is exported as pinned', cv)
 
     b.close()
+
+
+# ---- hostile .kylt ----
+print('Hostile .kylt')
+with sync_playwright() as p2:
+    b2 = p2.chromium.launch(); ch = b2.new_context(viewport={'width': 1200, 'height': 900}); ph = ch.new_page(); errs = []
+    ph.on('pageerror', lambda e: errs.append(str(e)))
+    ph.goto(BASE + 'index.html'); ph.wait_for_selector('#lab-keep-file', state='attached')
+    import zipfile, io
+    junk = os.path.join('/tmp', 'junk.kylt'); open(junk, 'wb').write(b'PK\x03\x04not really a zip at all')
+    bad = os.path.join('/tmp', 'bad.kylt'); z = zipfile.ZipFile(bad, 'w'); z.writestr('manifest.json', '{"type":"kyh-labs"}'); z.writestr('labs.json', '{"reports":"nope","results":5}'); z.close()
+    for f in (junk, bad):
+        try: ph.set_input_files('#lab-kylt-file', f)
+        except Exception: ph.set_input_files('#lab-keep-file', f)
+        ph.wait_for_timeout(1200)
+    check(not errs, 'corrupt or hostile .kylt files do not raise script errors', str(errs[:2]))
+    check(ph.locator('.lab-reports li:not(.lab-month)').count() == 0, 'a corrupt .kylt adds no reports')
+    b2.close()
 
 print('\n%d passed, %d failed' % (passed, failed)); sys.exit(1 if failed else 0)

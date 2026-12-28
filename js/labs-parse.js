@@ -269,45 +269,6 @@
 
   /* ---- reference ranges and status ---- */
   function num(s) { return parseFloat(String(s).replace(/,/g, '')); }
-  function bandsOf(ref) {
-    var out = [], m, re;
-    var lab = '([A-Za-z][A-Za-z \\/]*?)';
-    var op = '(<=|>=|<|>|\u2264|\u2265)?';
-    var nm = '(\\d+(?:\\.\\d+)?)';
-    var reLabel = new RegExp(lab + '\\s*[:\\-]?\\s*' + op + '\\s*' + nm + '(?:\\s*(?:-|\u2013|to)\\s*' + nm + ')?', 'g');
-    var reNum = new RegExp(op + '\\s*' + nm + '(?:\\s*(?:-|\u2013|to)\\s*' + nm + ')?\\s*[:\\-]?\\s*' + lab + '(?=\\s*(?:<|>|\u2264|\u2265|\\d)|\\s*$)', 'g');
-    function runLabel() { var o = []; reLabel.lastIndex = 0; while ((m = reLabel.exec(ref))) o.push({ label: m[1].trim(), op: m[2] || '', a: num(m[3]), b: m[4] ? num(m[4]) : null }); return o; }
-    function runNum() { var o = []; reNum.lastIndex = 0; while ((m = reNum.exec(ref))) o.push({ label: m[4].trim(), op: m[1] || '', a: num(m[2]), b: m[3] ? num(m[3]) : null }); return o; }
-    // Text that starts with a number or comparison reads "<5.7 Normal 5.7-6.4 Prediabetes"; otherwise "Desirable: <200 Borderline: 200-239"
-    var numberFirst = /^\s*[<>\u2264\u2265\d]/.test(ref);
-    out = numberFirst ? runNum() : runLabel();
-    if (out.length < 2) out = numberFirst ? runLabel() : runNum();
-    return out.filter(function (b) { return b.label; });
-  }
-  function inBand(v, b) {
-    if (b.b !== null) return v >= b.a && v <= b.b;
-    if (b.op === '<') return v < b.a; if (b.op === '<=' || b.op === '\u2264') return v <= b.a;
-    if (b.op === '>') return v > b.a; if (b.op === '>=' || b.op === '\u2265') return v >= b.a;
-    return v === b.a;
-  }
-  function bandStatus(label) {
-    var l = label.toLowerCase();
-    if (/(borderline|prediabet|pre-diabet|insufficien|intermediate|moderate)/.test(l)) return 'borderline';
-    if (/(normal|desirable|optimal|sufficien|adequate|low risk|acceptable|non[- ]?diabetic|healthy)/.test(l)) return 'normal';
-    if (/(deficien|low)/.test(l)) return 'low';
-    return 'high';
-  }
-  function sexPart(ref, sex) {
-    if (!/(male|female|\bm\s*[:\-]|\bf\s*[:\-])/i.test(ref)) return ref;
-    var s = sex === 'Female' ? 'f' : sex === 'Male' ? 'm' : null;
-    if (!s) return null;
-    var parts = ref.split(/(?=\b(?:male|female|m|f)\b\s*[:\-])/i).map(function (p) { return p.trim(); }).filter(Boolean);
-    for (var i = 0; i < parts.length; i++) {
-      var p = parts[i].toLowerCase();
-      if (s === 'f' ? /^(female|f)\b/.test(p) : /^(male|m)\b/.test(p)) return parts[i].replace(/^[A-Za-z]+\s*[:\-]?\s*/, '');
-    }
-    return null;
-  }
   /* returns { status, band } ; status is one of normal, borderline, low, high, abnormal or '' (cannot tell) */
   /* The status is only what the report itself marks on the result: H, L, HH, LL, High, Low, an arrow, or a # or * mark (which says
      "outside the range" without saying which side). Numbers are never compared with the printed range here, and nothing is
@@ -550,7 +511,7 @@
         if (!a && !unit && !rangeLike.test(ref) && !pg.keepAll) return;            // no unit and no real range: an address or id, not a result
         if (/[,;:]$/.test(rawVal) || /\b(floor|road|street|plot|flat|door|building|block|sector|nagar|main|cross|layout|pin ?code|opp|near)\b/i.test(line)) { if (!a && !pg.keepAll) return; }
         var first = r.cells[0], box = { x1: Math.min.apply(null, r.cells.map(function (c) { return c.x; })), x2: Math.max.apply(null, r.cells.map(function (c) { return c.x2; })), y1: r.y - 2, y2: r.y + r.h };
-        var t = { aunit: a ? a.unit || '' : '', page: pg.page, y: r.y, category: panelFor(cat, a ? a.key : ''), name: name, analyte: a ? a.key : '', value: (parts.value || '').trim(), unit: unit || (a ? a.unit : ''), ref: ref, flag: (parts.flag || '').trim(), method: method.slice(0, 60), box: box };
+        var t = { aunit: a ? a.unit || '' : '', page: pg.page, y: r.y, category: panelFor(cat, a ? a.key : ''), name: name, analyte: a ? a.key : '', value: (parts.value || '').trim(), unit: unit || (a ? a.unit : ''), unitAssumed: !unit && !!(a && a.unit), ref: ref, flag: (parts.flag || '').trim(), method: method.slice(0, 60), box: box };
         t.ref = cleanRef(t.ref);
         var mk = String(t.value).match(/^([<>]?\s*-?\d[\d,]*(?:\.\d+)?)\s*([#*\u2191\u2193]+|HH|LL|H|L)$/);
         if (mk && !t.flag) { t.value = mk[1].replace(/\s+/g, ''); t.flag = mk[2]; }
@@ -602,7 +563,7 @@
     each(tests, function (t) {
       if (!ocrPg[t.page] || !t.category) return;
       var hd = String(t.category), caps = hd === hd.toUpperCase(), dict = panelDict();
-      t.category = hd.split(/(\s+)/).map(function (w) { return /\s/.test(w) ? w : fixWord(w, dict, caps); }).join('');
+      t.category = hd.split(/(\s+)/).map(function (w) { return /\s/.test(w) ? w : fixWord(w, dict, caps); }).join(''); if (t.category !== hd) (t.was = t.was || {}).category = hd;
     });
     // a result word read with a slip ("ABASENT", "PRESETN") is shown as the word it is
     var QSHOW = ['absent', 'present', 'nil', 'trace', 'negative', 'positive', 'reactive', 'detected', 'clear', 'turbid', 'hazy', 'adequate', 'yellow', 'straw', 'amber'];
@@ -610,7 +571,7 @@
       if (!ocrPg[t.page] || !t.value || /\d/.test(t.value) || QUAL.test(String(t.value).trim())) return;
       var f = fold(t.value).replace(/[\s\-]+/g, ''); if (f.length < 5) return;
       var hit = QSHOW.filter(function (w) { var fw = fold(w); return fw === f || lev1(fw, f) || swap1(fw, f); });
-      if (hit.length === 1) { var caps = t.value === t.value.toUpperCase(); t.value = caps ? hit[0].toUpperCase() : hit[0].charAt(0).toUpperCase() + hit[0].slice(1); }
+      if (hit.length === 1) { var caps = t.value === t.value.toUpperCase(); (t.was = t.was || {}).value = t.value; t.value = caps ? hit[0].toUpperCase() : hit[0].charAt(0).toUpperCase() + hit[0].slice(1); }
     });
     var upperPage = {}; each(tests, function (t) { if (!ocrPg[t.page] || t.aside) return; var u = upperPage[t.page] = upperPage[t.page] || { u: 0, n: 0 }; u.n++; if (/[A-Z]{3}/.test(t.name) && t.name === String(t.name).toUpperCase()) u.u++; });
     each(tests, function (t) {
@@ -635,8 +596,8 @@
         if (best && best !== '__tie') { was.unit = t.unit; t.unit = best; }
       }
       // show the micro sign the way labs print it (display only; comparison still folds it to "u")
-      if (t.unit) { var mu = t.unit.replace(/^(thou|cells|10\^3|10\^6|million|mill)\/[uµμg]L$/i, function (m, a) { return a.toLowerCase() + '/\u00b5L'; }).replace(/^[uμ](g|IU|mol)\//, '\u00b5$1/').replace(/^(\w+)\/uL$/, '$1/\u00b5L'); if (mu !== t.unit) t.unit = mu; }
-      if (was.name || was.unit) t.was = was;
+      if (t.unit) { var mu = t.unit.replace(/^(thou|cells|10\^3|10\^6|million|mill)\/[uµμg]L$/i, function (m, a) { return a.toLowerCase() + '/\u00b5L'; }).replace(/^[uμ](g|IU|mol)\//, '\u00b5$1/').replace(/^(\w+)\/uL$/, '$1/\u00b5L'); if (mu !== t.unit) { was.unit = was.unit || t.unit; t.unit = mu; } }
+      if (was.name || was.unit) t.was = Object.assign(t.was || {}, was);
     });
     // On a picture, a number is held for a second look whenever the reading may be wrong. It is only ever about how sure the reading is:
     // nothing is changed, nothing is judged, and no status comes from it. The person is asked to look at the page.
@@ -731,7 +692,7 @@
     tests.forEach(function (t) { var s = statusFor(t.value, t.ref, useSex, t.flag); t.status = s.status; t.band = ''; });
     // second safety net: a row whose 'name' is a range label ("High: >/=", "Borderline high:", "<130") is a continuation of the test above it,
     // however far away it was printed and whichever column it fell in
-    var BANDISH = /^(very high|borderline high|borderline|high|low|desirable|optimal|near optimal|above optimal|normal|male|female|adult|child|children|upto|up to|risk)\b[^A-Za-z0-9]{0,4}[:\-]|^[<>\u2264\u2265]/i, prev = null, merged = [];
+    var BANDISH = /^(very high|borderline high|borderline|high|low|desirable|optimal|near optimal|above optimal|normal|male|female|adult|child|children|upto|up to|risk)\b[^A-Za-z0-9]{0,4}(?::|-(?=\s))|^[<>\u2264\u2265]/i, prev = null, merged = [];
     tests.forEach(function (t) {
       if (!t.aside && !t.analyte && BANDISH.test(String(t.name).trim()) && prev && prev.page === t.page && (prev.ref || prev.analyte)) {
         prev.ref = cleanRef([prev.ref, t.name, t.value, t.unit, t.ref].filter(Boolean).join(' ')); return;

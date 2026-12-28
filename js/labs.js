@@ -2,7 +2,7 @@
    Stand-alone: needs only data.labs.js, pdf.js, fflate, labs-binder.js, labs-parse.js. The file is read in this browser and is never
    uploaded. The confirmed values and the original files are kept in this browser (IndexedDB) and travel in a .kylt bundle. */
 (function () {
-  var TOOL_VERSION = '0.22.35';
+  var TOOL_VERSION = '0.22.36';
   var READER_REV = '0.22.18';   /* reports read by an older reader than this may be missing newer checks (for example bold highlights in pictures) */
   function verLt(a, b) { var x = String(a || '0').split('.').map(Number), y = String(b).split('.').map(Number); for (var i = 0; i < 3; i++) { if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) < (y[i] || 0); } return false; }
   var state = { labs: { reports: [], results: [] } };
@@ -896,6 +896,7 @@
     if (!el) { el = document.createElement('div'); el.id = 'lw-toast'; el.className = 'lw-toast'; el.setAttribute('role', 'status'); document.body.appendChild(el); }
     el.textContent = t; el.hidden = false; clearTimeout(toastTimer); if (!sticky) toastTimer = setTimeout(function () { el.hidden = true; }, 7000);
   }
+  LabBinder.onWriteFail = function () { msg('This browser would not keep the report file itself (storage may be full or in private mode). Save a .kylt file so nothing is lost.'); };
   function msg(t) { ['lab-msg', 'lab-bmsg'].forEach(function (id) { var m = document.getElementById(id); if (m) m.textContent = t || ''; }); if (t) toast(t); }
   function kindsOf(cls) { var m = {}; (cls || []).forEach(function (c) { m[c.page] = c.kind; }); return m; }
   /* replace: the kept report entry to fill in (its date and lab are kept, and saving updates it instead of adding a second one) */
@@ -970,7 +971,7 @@
     var dom = {};
     tests.forEach(function (t) { if (!t.category && t.analyte) { var tp = LabParse.topicOfAnalyte(t.analyte); if (tp) { (dom[t.page] = dom[t.page] || {})[tp] = ((dom[t.page] || {})[tp] || 0) + 1; } } });
     var main = {}; Object.keys(dom).forEach(function (pg) { var best = '', bn = 0; Object.keys(dom[pg]).forEach(function (k) { if (dom[pg][k] > bn) { bn = dom[pg][k]; best = k; } }); main[pg] = best; });
-    return tests.map(function (t) { return { panel: t.category ? pretty(t.category) : (main[t.page] || ''), method: t.method || '', page: t.page, box: t.box, name: t.name, analyte: t.analyte, value: t.value, unit: t.unit, ref: t.ref, flag: t.flag, status: t.status, band: t.band, on: !t.aside, why: t.aside || '', doubt: t.doubt || '', dwhy: t.dwhy || '', alts: t.alts || null, rwhy: !!t.rwhy, ralts: t.ralts || null, was: t.was || null, vf: t.vf || null }; }); }
+    return tests.map(function (t) { return { panel: t.category ? pretty(t.category) : (main[t.page] || ''), method: t.method || '', page: t.page, box: t.box, name: t.name, analyte: t.analyte, value: t.value, unit: t.unit, uAss: !!t.unitAssumed, ref: t.ref, flag: t.flag, status: t.status, band: t.band, on: !t.aside, why: t.aside || '', doubt: t.doubt || '', dwhy: t.dwhy || '', alts: t.alts || null, rwhy: !!t.rwhy, ralts: t.ralts || null, was: t.was || null, vf: t.vf || null }; }); }
 
   /* ================= first: what we think this report is ================= */
   var ROLES = [['name', 'Test name'], ['value', 'Result'], ['unit', 'Unit'], ['ref', 'Range']];
@@ -1261,9 +1262,9 @@
         var r = cur.rows[i], iss = r.on ? rowIssues(r) : (r.why ? [r.why] : rowIssues(r));
         html += '<tr class="lab-vt-row' + (r.on ? '' : ' off') + (r.ok && r.on ? ' ok' : '') + (iss.length && !r.ok && r.on ? ' warn' : '') + (i === cur.active ? ' active' : '') + '" data-i="' + i + '">' +
           '<td class="c-ok"><input type="checkbox" data-f="ok"' + (r.ok && !needsCheck(r) ? ' checked' : '') + (r.on && tickable(r) ? '' : ' disabled') + ' aria-label="This row matches the page"' + (needsCheck(r) ? ' title="Check the number against the page first"' : '') + '></td>' +
-          '<td class="c-name"><input type="text" data-f="name"' + ro(i) + ' value="' + esc(r.name) + '" title="' + esc(r.was && r.was.name ? 'The picture read this as \u201c' + r.was.name + '\u201d; a typing slip was put right.' : r.name) + '" list="lab-names" aria-label="Test name">' + (iss.length ? '<span class="lab-warn" data-warn title="' + esc(iss.join(' ')) + '">&#9888;</span>' : '<span class="lab-warn" data-warn></span>') + '</td>' +
+          '<td class="c-name"><input type="text" data-f="name"' + ro(i) + ' value="' + esc(r.name) + '" title="' + esc(r.was && (r.was.name || r.was.value || r.was.unit || r.was.category) ? 'The picture read this as \u201c' + (r.was.name || r.was.value || r.was.unit || r.was.category) + '\u201d; a typing slip was put right.' : r.name) + '" list="lab-names" aria-label="Test name">' + (iss.length ? '<span class="lab-warn" data-warn title="' + esc(iss.join(' ')) + '">&#9888;</span>' : '<span class="lab-warn" data-warn></span>') + '</td>' +
           '<td class="c-val"><input type="text" data-f="value"' + ro(i) + ' value="' + esc(r.value) + '" inputmode="decimal" aria-label="Result"></td>' +
-          '<td class="c-unit"><input type="text" data-f="unit"' + ro(i) + ' value="' + esc(r.unit) + '" aria-label="Unit"></td>' +
+          '<td class="c-unit"><input type="text" data-f="unit"' + ro(i) + ' value="' + esc(r.unit) + '" aria-label="Unit"' + (r.uAss ? ' class="lab-assumed" title="No unit is printed on the report. This is the usual unit for this test; check it."' : '') + '></td>' +
           '<td class="c-ref"><input type="text" data-f="ref"' + ro(i) + ' value="' + esc(r.ref) + '" aria-label="Range printed on the report"></td>' +
           '<td class="c-met"><input type="text" data-f="method"' + ro(i) + ' value="' + esc(r.method || '') + '" title="' + esc(r.method || '') + '" aria-label="Method" placeholder="-"></td>' +
           '<td class="c-st" data-st>' + tbadge(r) + '</td>' +

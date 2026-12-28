@@ -22,7 +22,9 @@
       });
     });
   }
-  function put(id, rec) { mem[id] = rec; return tx('readwrite', function (s) { return s.put(rec, id); }).catch(function () {}); }
+  var api0 = { onWriteFail: null };
+  /* resolves true when the file was kept in this browser; false (and onWriteFail is called) when storage refused it, e.g. full or private mode */
+  function put(id, rec) { mem[id] = rec; return tx('readwrite', function (s) { return s.put(rec, id); }).then(function () { return true; }, function () { try { if (api0.onWriteFail) api0.onWriteFail(); } catch (e) {} return false; }); }
   function get(id) { if (mem[id]) return Promise.resolve(mem[id]); return tx('readonly', function (s) { return s.get(id); }).catch(function () { return null; }); }
   function del(id) { delete mem[id]; return tx('readwrite', function (s) { return s.delete(id); }).catch(function () {}); }
   function keys() { return tx('readonly', function (s) { return s.getAllKeys(); }).then(function (k) { return (k || []).concat(Object.keys(mem)); }).catch(function () { return Object.keys(mem); }); }
@@ -57,7 +59,7 @@
     }).sort(function (a, b) { return a.date.localeCompare(b.date) || a.lab.localeCompare(b.lab); });
   }
   function indexCsv(rows) {
-    var q = function (v) { v = String(v == null ? '' : v); return /[",\n]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v; };
+    var q = function (v) { v = String(v == null ? '' : v); if (/^[=+@\t\r]|^-(?!\d)/.test(v)) v = "'" + v; return /[",\n]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v; };
     var cols = ['date', 'lab', 'topics', 'headings', 'file', 'original_name', 'size_bytes', 'pages', 'values', 'sha256'];
     return [cols.join(',')].concat(rows.map(function (r) { return cols.map(function (c) { return q(r[c]); }).join(','); })).join('\n');
   }
@@ -92,7 +94,9 @@
   /* open a .kylt: returns { labs, files:{id:{name,type,bytes}} } */
   function readKylt(file) {
     return file.arrayBuffer().then(function (buf) {
-      var z = fflate.unzipSync(new Uint8Array(buf));
+      if (buf.byteLength > 150 * 1024 * 1024) throw new Error('too big');
+      var tot = 0, cnt = 0;
+      var z = fflate.unzipSync(new Uint8Array(buf), { filter: function (f) { cnt++; tot += f.originalSize || 0; if (cnt > 5000 || tot > 600 * 1024 * 1024) throw new Error('too big'); return true; } });
       if (!z['manifest.json'] || !z['labs.json']) throw new Error('not kylt');
       var man = JSON.parse(fflate.strFromU8(z['manifest.json']));
       if (man.type !== 'kyh-labs') throw new Error('not kylt');
@@ -109,7 +113,7 @@
      Only this app's own storage is touched; the site may share its address with other apps. */
   function eraseAll() {
     mem = {}; memMeta = null;
-    try { ['localStorage', 'sessionStorage'].forEach(function (k) { var st = root[k], del = []; for (var i = 0; i < st.length; i++) { var key = st.key(i); if (/^(labbinder|kylt|labs)/i.test(key)) del.push(key); } del.forEach(function (key) { st.removeItem(key); }); }); } catch (e) {}
+    try { ['localStorage', 'sessionStorage'].forEach(function (k) { var st = root[k], del = []; for (var i = 0; i < st.length; i++) { var key = st.key(i); if (/^(labbinder|kylt)/i.test(key) && key !== 'kylt_nocount') del.push(key); } del.forEach(function (key) { st.removeItem(key); }); }); } catch (e) {}
     return new Promise(function (res) {
       try {
         var q = indexedDB.deleteDatabase(DB), done = false, fin = function () { if (!done) { done = true; res(); } };
@@ -117,5 +121,5 @@
       } catch (e) { res(); }
     });
   }
-  root.LabBinder = { eraseAll: eraseAll, saveMeta: saveMeta, loadMeta: loadMeta, put: put, get: get, del: del, keys: keys, buildZip: buildZip, csv: csv, indexRows: indexRows, readKylt: readKylt, fileName: fileName };
+  root.LabBinder = api0; Object.assign(api0, { eraseAll: eraseAll, saveMeta: saveMeta, loadMeta: loadMeta, put: put, get: get, del: del, keys: keys, buildZip: buildZip, csv: csv, indexRows: indexRows, readKylt: readKylt, fileName: fileName });
 })(window);
