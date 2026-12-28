@@ -2,7 +2,7 @@
    Stand-alone: needs only data.labs.js, pdf.js, fflate, labs-binder.js, labs-parse.js. The file is read in this browser and is never
    uploaded. The confirmed values and the original files are kept in this browser (IndexedDB) and travel in a .kylt bundle. */
 (function () {
-  var TOOL_VERSION = '0.22.37';
+  var TOOL_VERSION = '0.22.38';
   var READER_REV = '0.22.18';   /* reports read by an older reader than this may be missing newer checks (for example bold highlights in pictures) */
   function verLt(a, b) { var x = String(a || '0').split('.').map(Number), y = String(b).split('.').map(Number); for (var i = 0; i < 3; i++) { if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) < (y[i] || 0); } return false; }
   var state = { labs: { reports: [], results: [] } };
@@ -77,6 +77,15 @@
     if (!sig) return null; var L = labs(), list = resultsList || L.results;
     return L.reports.filter(function (r) { return r.id !== exceptId && r.date === date && r.n > 0 && valSig(list.filter(function (x) { return x.r === r.id; })) === sig; })[0] || null;
   }
+  /* keep Tab inside an open dialog */
+  function trapTab(e, box) {
+    if (e.key !== 'Tab') return;
+    var f = Array.prototype.filter.call(box.querySelectorAll('button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])'), function (x) { return !x.disabled && x.offsetParent !== null; });
+    if (!f.length) { e.preventDefault(); return; }
+    var a = document.activeElement, i = f.indexOf(a);
+    if (i < 0 || (!e.shiftKey && i === f.length - 1)) { e.preventDefault(); f[0].focus(); }
+    else if (e.shiftKey && i === 0) { e.preventDefault(); f[f.length - 1].focus(); }
+  }
   function askOptions(title, body, options) {
     return new Promise(function (res) {
       var prev = document.activeElement, ov = document.createElement('div');
@@ -84,7 +93,7 @@
       ov.innerHTML = '<div class="lw-dlg lw-dlg-wide"><h2>' + esc(title) + '</h2><p>' + body + '</p><div class="lw-opts">' + options.map(function (o, i) { return '<button type="button" class="lw-opt' + (o.primary ? ' lw-opt-1' : '') + '" data-i="' + i + '"><b>' + esc(o.label) + '</b><span>' + esc(o.text) + '</span></button>'; }).join('') + '</div><div class="lw-dlg-act"><button type="button" class="lw-link" data-i="-1">Cancel</button></div></div>';
       document.body.appendChild(ov);
       function done(v) { document.removeEventListener('keydown', key, true); ov.remove(); if (prev && prev.focus) prev.focus(); res(v); }
-      function key(e) { if (e.key === 'Escape') { e.preventDefault(); done(-1); } }
+      function key(e) { if (e.key === 'Escape') { e.preventDefault(); done(-1); } trapTab(e, ov); }
       document.addEventListener('keydown', key, true);
       Array.prototype.forEach.call(ov.querySelectorAll('[data-i]'), function (b) { b.addEventListener('click', function () { done(+b.getAttribute('data-i')); }); });
       ov.querySelector('.lw-opt').focus();
@@ -324,7 +333,7 @@
   function openDeck(items, start, onlyHl) {
     if (!items.length) return;
     var old = document.getElementById('lab-deck'); if (old) old.remove();
-    var all = items, shownItems = items, nHl = 0, only = !!onlyHl, ov = document.createElement('div'); ov.id = 'lab-deck'; ov.className = 'lab-dk'; ov.setAttribute('role', 'dialog'); ov.setAttribute('aria-label', 'Latest values, one test at a time');
+    var all = items, shownItems = items, nHl = 0, only = !!onlyHl, ov = document.createElement('div'); ov.id = 'lab-deck'; ov.className = 'lab-dk'; ov.setAttribute('role', 'dialog'); ov.setAttribute('aria-modal', 'true'); ov.setAttribute('aria-label', 'Latest values, one test at a time');
     var prevFocus = document.activeElement;
         /* Highlighted: every value the report itself highlighted, report by report (newest report first), so a doctor can go through them in turn */
     function hlCards() {
@@ -373,7 +382,7 @@
       ov.querySelectorAll('[data-dk-set]').forEach(function (b) { b.addEventListener('click', function () { var k = cur0() && cur0().k; only = b.getAttribute('data-dk-set') === 'hl'; build(only ? null : k); }); });
       var pin = document.getElementById('lab-dk-pin'); if (pin) pin.addEventListener('click', function () { var it = cur0(); if (!it) return; var p = pinsOf(), i = p.indexOf(it.k); if (i >= 0) p.splice(i, 1); else p.push(it.k); persist(); paintMeta(); });
     }
-    function key(e) { if (e.key === 'Escape') close(); else if (e.key === 'ArrowRight') { go(idx + 1); e.preventDefault(); } else if (e.key === 'ArrowLeft') { go(idx - 1); e.preventDefault(); } }
+    function key(e) { trapTab(e, ov); if (e.key === 'Escape') close(); else if (e.key === 'ArrowRight') { go(idx + 1); e.preventDefault(); } else if (e.key === 'ArrowLeft') { go(idx - 1); e.preventDefault(); } }
     function close() { document.removeEventListener('keydown', key); window.removeEventListener('resize', onR); ov.remove(); document.documentElement.classList.remove('lab-dk-open'); try { if (prevFocus && prevFocus.focus) prevFocus.focus(); } catch (e) {} keepRender(); }
     function onR() { go(idx, true); }
     document.addEventListener('keydown', key); window.addEventListener('resize', onR);
