@@ -63,7 +63,7 @@ with sync_playwright() as p:
     check(any('|HbA1c|' in r for r in ra), 'style A: HbA1c present')
     check(len(load(pg, 'style_b_flags.pdf')) >= 6, 'style B: rows extracted')
     rc = load(pg, 'style_c_plain.pdf'); check(len(rc) >= 6 and pg.input_value('#lab-date') == '2026-03-05', 'style C: rows from both pages and date')
-    rd = load(pg, 'style_d_scan.pdf'); check(len(rd) == 0 and 'no readable text' in pg.inner_text('main'), 'style D: scan says no readable text')
+    rd = load(pg, 'style_d_scan.pdf'); check(len(rd) == 0 and ('no readable text' in pg.inner_text('main') or 'could not be read automatically' in pg.inner_text('main')), 'style D: a scan too small to read says so and adds no values')
 
     print('Guess screen')
     to_pagecheck(pg, 'style_e_summary_first.pdf')
@@ -1009,6 +1009,18 @@ with sync_playwright() as p:
 
     b.close()
 
+
+# ---- phone photo of a printed table (uneven light, table rules) ----
+print('Phone photo')
+with sync_playwright() as p3:
+    b3 = p3.chromium.launch(); pp = newpage(b3)
+    pp.set_input_files('#lab-file', os.path.join(FX, 'photo_valley.png'))
+    pp.wait_for_selector('.lab-vt-row', timeout=240000); pp.wait_for_timeout(1500)
+    nm = pp.evaluate("() => [...document.querySelectorAll('.lab-vt-row [data-f=name]')].map(i => i.value)")
+    check(len(nm) >= 15 and any('Glucose' in x for x in nm) and any('Sodium' in x for x in nm), 'a phone photo of a ruled table is read after the light is levelled', str(len(nm)))
+    check(pp.locator('.lab-doubtrow').count() >= 3, 'numbers the picture reading was unsure of are held for checking')
+    check(not pp.errs, 'no script errors on the photo', str(pp.errs[:2]))
+    b3.close()
 
 # ---- hostile .kylt ----
 print('Hostile .kylt')

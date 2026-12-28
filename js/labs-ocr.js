@@ -42,12 +42,33 @@
   }
 
   /* grey, then stretch contrast between the 1st and 99th percentile of brightness, so faint or unevenly lit photos read better */
-  function prepare(src, sw, sh) {
+  /* uneven light (a photo of paper): divide each pixel by the local background brightness, so shadows and a darker side do not turn text grey */
+  function flatten(d, w, h, hist) {
+    var r = Math.max(8, Math.round(w / 45)), W = w + 1, I = new Float64Array(W * (h + 1)), x, y, i;
+    for (y = 0; y < h; y++) { var row = 0; for (x = 0; x < w; x++) { row += d[(y * w + x) * 4]; I[(y + 1) * W + x + 1] = I[y * W + x + 1] + row; } }
+    hist.fill(0);
+    var out = new Uint8Array(w * h);
+    for (y = 0; y < h; y++) for (x = 0; x < w; x++) {
+      var x0 = Math.max(0, x - r), x1 = Math.min(w, x + r + 1), y0 = Math.max(0, y - r), y1 = Math.min(h, y + r + 1);
+      var m = (I[y1 * W + x1] - I[y0 * W + x1] - I[y1 * W + x0] + I[y0 * W + x0]) / ((x1 - x0) * (y1 - y0));
+      i = (y * w + x) * 4; out[y * w + x] = Math.min(255, d[i] * 235 / Math.max(40, m)) | 0;
+    }
+    ruleOut(out, w, h);
+    for (i = 0; i < w * h; i++) { d[i * 4] = out[i]; hist[out[i]]++; }
+  }
+  /* table rules: a dark line much longer than any letter is painted out, so it cannot swallow a decimal point or glue a row to the next */
+  function ruleOut(o, w, h) {
+    var T = 150, minH = Math.round(w / 22), minV = Math.round(w / 40), x, y, s, k;
+    for (y = 0; y < h; y++) { s = -1; for (x = 0; x <= w; x++) { var dk = x < w && o[y * w + x] < T; if (dk && s < 0) s = x; else if (!dk && s >= 0) { if (x - s >= minH) for (k = s; k < x; k++) o[y * w + k] = 255; s = -1; } } }
+    for (x = 0; x < w; x++) { s = -1; for (y = 0; y <= h; y++) { var dv = y < h && o[y * w + x] < T; if (dv && s < 0) s = y; else if (!dv && s >= 0) { if (y - s >= minV) for (k = s; k < y; k++) o[k * w + x] = 255; s = -1; } } }
+  }
+  function prepare(src, sw, sh, norm) {
     var k = Math.max(0.5, Math.min(3, TARGET_W / sw)), w = Math.round(sw * k), h = Math.round(sh * k);
     var cv = document.createElement('canvas'); cv.width = w; cv.height = h;
     var cx = cv.getContext('2d', { willReadFrequently: true }); cx.fillStyle = '#fff'; cx.fillRect(0, 0, w, h); cx.drawImage(src, 0, 0, w, h);
     var im = cx.getImageData(0, 0, w, h), d = im.data, hist = new Uint32Array(256), i, g;
     for (i = 0; i < d.length; i += 4) { g = (d[i] * 77 + d[i + 1] * 150 + d[i + 2] * 29) >> 8; d[i] = g; hist[g]++; }
+    if (norm) flatten(d, w, h, hist);
     var tot = w * h, lo = 0, hi = 255, acc = 0;
     for (i = 0; i < 256; i++) { acc += hist[i]; if (acc >= tot * 0.01) { lo = i; break; } }
     acc = 0; for (i = 255; i >= 0; i--) { acc += hist[i]; if (acc >= tot * 0.01) { hi = i; break; } }
@@ -199,16 +220,25 @@
   }
 
   function pageItems(pg, onProgress) {
-    function pass() {
+    function pass1(norm) {
       var v1 = pg.getViewport({ scale: 1 }), pw = v1.width, ph = v1.height, sc = Math.max(1, Math.min(4, TARGET_W / pw));
       var vp = pg.getViewport({ scale: sc }), cv = document.createElement('canvas'); cv.width = Math.floor(vp.width); cv.height = Math.floor(vp.height);
       var cx = cv.getContext('2d'); cx.fillStyle = '#fff'; cx.fillRect(0, 0, cv.width, cv.height);
       return pg.render({ canvasContext: cx, viewport: vp }).promise.then(function () {
-        var prep = prepare(cv, cv.width, cv.height);
+        var prep = prepare(cv, cv.width, cv.height, norm);
         return getWorker().then(function (w) {
           onLog = function (m) { if (onProgress && m && m.status === 'recognizing text') onProgress(m.progress || 0); };
           return w.recognize(prep, {}, { blocks: true });
         }).then(function (res) { var ws = wordsOf(res.data); return recheck(ws, prep).then(function () { return verifyNumbers(ws, prep); }).then(function () { inkBold(ws, prep); return { ws: ws, prep: prep, pw: pw, ph: ph }; }); });
+      });
+    }
+    /* a photo taken in uneven light, or with table rules over the text, is often read badly: if the first reading is poor, the page is read again
+       with the light levelled and the rules painted out, and whichever reading found more numbers is kept */
+    function nums(r) { return r.ws.filter(function (w) { return w.confidence >= 50 && /\d/.test(w.text || ''); }).length; }
+    function pass() {
+      return pass1(false).then(function (r) {
+        if (r.ws.length && (r.ws.reduce(function (a, w) { return a + w.confidence; }, 0) / r.ws.length) >= 70) return r;
+        return pass1(true).then(function (r2) { return nums(r2) > nums(r) ? r2 : r; }, function () { return r; });
       });
     }
     var run = chain.then(pass).then(function (r) {
