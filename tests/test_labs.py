@@ -934,6 +934,13 @@ with sync_playwright() as p:
     pgw3 = [{'page': 1, 'rows': [wr([cc(10, 'Patient DOB 02/02/1980')], 5), wr([cc(300, '13 May 2025')], 10), wr([cc(100, 'ULTRASONOGRAM OF ABDOMEN & PELVIS')], 30), wr([cc(10, 'LIVER:'), cc(50, 'Normal in size. No focal lesion.')], 50)]}]
     wd = pd.evaluate("(Ps) => Ps.map(P => { const k = LabParse.pickPages(P); return LabParse.extract(P, null, k.sel, null).meta.date; })", [pgw, pgw2, pgw3])
     check(wd == ['2025-05-13'] * 3, 'a written report gets its date from a Date: header, a date on the next line, or a bare date near the top (not a birth date)', str(wd))
+    wdt = pd.evaluate("""() => {
+      const c = (x, t) => ({ x: x, x2: x + t.length * 5, text: t }), r = (y, cells) => ({ y: y, h: 9, cells: cells });
+      const body = [r(30, [c(100, 'ULTRASONOGRAM OF ABDOMEN & PELVIS')]), r(50, [c(10, 'LIVER:'), c(50, 'Normal in size. No focal lesion.')])];
+      const run = (top, ocr) => LabParse.extract([{ page: 1, ocr: ocr ? { conf: 80, low: 0, words: 10 } : null, rows: [r(10, top)].concat(body) }], null, [], null).meta.date;
+      return [run([c(10, 'Age / Sex : 45 Y / M'), c(300, '12/11/2026')]), run([c(10, 'Date'), c(60, '12 / 11 / 2026')], true), run([c(10, 'Date'), c(60, 'O5/11/2026')], true), run([c(10, 'Ref 12 2026 seen'), c(200, '15 Nov 2026')]), run([c(10, 'DOB 02/02/1980'), c(300, '13/05/2025')]), run([c(10, 'Patient Name : Mrs A B Rao'), c(250, 'Date')].concat([]))];
+    }""")
+    check(wdt[:5] == ['2026-11-12', '2026-11-12', '2026-11-05', '2026-11-15', '2025-05-13'], 'a written report date is found beside Age, with spaces round the slashes, with O for 0, after other numbers, and past a birth date', str(wdt))
     print('Neutral choices, referral column, micro sign, ignore, ink bold')
     pq = pd
     pg8 = [{'page': 1, 'ocr': {'conf': 90, 'low': 0, 'words': 10}, 'rows': [rw([cc(10, 'Test'), cc(150, 'Result'), cc(220, 'Unit'), cc(280, 'Referral Values')], 10), rw([cc(10, 'MCH(CALCULATED)'), cc(150, '28.4'), cc(220, 'pg'), cc(280, '27 - 32')], 20), rw([cc(10, 'TOTAL WBC COUNT'), cc(150, '7.77'), cc(220, 'Thou/gL'), cc(280, '4 - 10')], 30)]}]

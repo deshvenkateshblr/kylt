@@ -329,10 +329,13 @@
   function isoDate(s) {
     var m;
     s = String(s).replace(/(\d)(?:st|nd|rd|th)\b/gi, '$1');
+    // a picture often puts spaces around the separators ("12 / 11 / 2026") and reads 0 as O and 1 as l or I
+    if (FUZZY) s = s.replace(/[\dOolIi]{1,2}\s*[\/\-.]\s*[\dOolIi]{1,2}\s*[\/\-.]\s*[\dOolIi]{2,4}/g, function (d) { return d.replace(/[Oo]/g, '0').replace(/[lIi]/g, '1'); });
+    s = s.replace(/(\d)\s*([\/\-.])\s*(\d)/g, '$1$2$3').replace(/(\d)\s*([\/\-.])\s*(\d)/g, '$1$2$3');
     if ((m = s.match(/\b(\d{4})[\/\-.](\d{1,2})[\/\-.](\d{1,2})\b/))) return fmt(+m[1], +m[2], +m[3]);
-    if ((m = s.match(/\b([A-Za-z]{3})[a-z]*\.?\s+(\d{1,2}),?\s+(\d{4})\b/)) && MONTHS[m[1].toLowerCase()]) return fmt(+m[3], MONTHS[m[1].toLowerCase()], +m[2]);
+    if ((m = s.match(/\b(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.?\s+(\d{1,2}),?\s+(\d{4})\b/i)) && MONTHS[m[1].toLowerCase()]) return fmt(+m[3], MONTHS[m[1].toLowerCase()], +m[2]);
     if ((m = s.match(/(\d{1,2})[\/\-.](\d{1,2})[\/\-.](\d{2,4})/))) { var y = +m[3]; if (y < 100) y += 2000; return fmt(y, +m[2], +m[1]); }
-    if ((m = s.match(/(\d{1,2})(?:\s+of)?[\s\-\/.]([A-Za-z]{3})[a-z]*[\s\-,\/.]+(\d{2,4})/))) { var mo = MONTHS[m[2].toLowerCase()]; if (mo) { var yy = +m[3]; if (yy < 100) yy += 2000; return fmt(yy, mo, +m[1]); } }
+    if ((m = s.match(/(\d{1,2})(?:\s+of)?[\s\-\/.](jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*[\s\-,\/.]+(\d{2,4})/i))) { var mo = MONTHS[m[2].toLowerCase()]; if (mo) { var yy = +m[3]; if (yy < 100) yy += 2000; return fmt(yy, mo, +m[1]); } }
     return '';
   }
   function fmt(y, mo, d) { if (mo < 1 || mo > 12 || d < 1 || d > 31 || y < 1990 || y > 2100) return ''; return y + '-' + ('0' + mo).slice(-2) + '-' + ('0' + d).slice(-2); }
@@ -489,7 +492,7 @@
             if (dc) { meta.date = dc; dateTier = 1; meta.dateFrom = line; found = true; }
             else dateWait = 2;                      // label on one line, the date on the next ("Sample collection date" / "22/07/2026")
           } else if (dateWait > 0) {
-            dateWait--; var d2 = line.length < 40 ? isoDate(line) : '';
+            dateWait--; var d2 = line.length < 120 ? isoDate(line) : '';
             if (d2) { meta.date = d2; dateTier = 1; meta.dateFrom = lastLine + ' ' + line; found = true; }
           }
           if (!found && dateTier === 0 && /\bdate\b\s*[:\-]?\s*$/i.test(line) && !isoDate(line)) dateWait = 2;   // "Date :" with the date on the next line
@@ -739,7 +742,7 @@
     FUZZY = false;
     // a written report (no result rows) often prints its date as a bare date near the top: take the first one that is not a birth date
     if (!meta.date && !tests.length) guard(function () {
-      pages.slice(0, 2).some(function (pg) { return joinWrapped(pg.rows).slice(0, 15).some(function (r) { var line = r.cells.map(function (c) { return c.text; }).join(' '); if (/(birth|dob|born|age\b|valid|expir)/i.test(line)) return false; var d = isoDate(line); if (d) { meta.date = d; meta.dateFrom = line; return true; } return false; }); });
+      pages.slice(0, 2).some(function (pg) { return joinWrapped(pg.rows).slice(0, 15).some(function (r) { var line = r.cells.map(function (c) { return c.text; }).join(' '); if (/\b(book\w*|appointment|scheduled?|printed|print|generated|downloaded?|due|next|follow[- ]?up|valid\w*|expir\w*)\b/i.test(line)) return false; var d = isoDate(line.replace(/\b(date of birth|d\.?o\.?b\.?|birth|born|valid\w*|expir\w*)\b\W{0,6}(\d{1,2}\s*[\/\-. ]\s*\w{1,9}\s*[\/\-. ]\s*\d{2,4}|\d{4}\s*[\/\-.]\s*\d{1,2}\s*[\/\-.]\s*\d{1,2})/gi, ' ')); if (d) { meta.date = d; meta.dateFrom = line; return true; } return false; }); });
     });
     return { meta: meta, tests: tests, aside: asideN };
   }
