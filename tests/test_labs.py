@@ -972,6 +972,25 @@ with sync_playwright() as p:
     pdv.click('[data-dk=close]'); pdv.wait_for_timeout(300); open_tab(pdv, 'reports')
     check(pdv.locator('.lr-old').count() == 0, 'a report read by this version carries no older-version note')
     pdv.close()
+    print('Review fixes: confusable digits, ANC, RDW-SD, notes, name repair on held rows, csv pins')
+    cz = pd.evaluate("() => [LabOcr.confusable('10.2', '16.2'), LabOcr.confusable('6.4', '8.4'), LabOcr.confusable('3.4', '8.4'), LabOcr.confusable('1.4', '7.4'), LabOcr.confusable('1.4', '2.4')]")
+    check(cz == [True, True, True, True, False], '0/6 and 6/8 are confusable digits again (a repeated key had hidden them)', str(cz))
+    rv = pd.evaluate("""() => {
+      const c = (x, t, o) => Object.assign({ x: x, x2: x + t.length * 5, text: t }, o || {}), r = (y, cells) => ({ y: y, h: 9, cells: cells });
+      const hdr = r(10, [c(10, 'Test'), c(150, 'Result'), c(220, 'Unit'), c(280, 'Reference')]);
+      const run = (rows, ocr) => LabParse.extract([{ page: 1, rows: rows, ocr: ocr || null }], null, [1], null).tests.map(t => [t.name, t.analyte, t.value, t.unit, t.aside ? 'ASIDE' : ''].join('|'));
+      return {
+        anc: run([hdr, r(20, [c(10, 'ANC'), c(150, '4.2'), c(220, '10^3/uL'), c(280, '2.0 - 7.0')])]),
+        rdw: run([hdr, r(20, [c(10, 'RDW-CV'), c(150, '13.2'), c(220, '%'), c(280, '11.5 - 14.5')]), r(30, [c(10, 'RDW-SD'), c(150, '42.5'), c(220, 'fL'), c(280, '39 - 46')])]),
+        notes: run([hdr, r(20, [c(10, 'Note: Fasting sample recommended.')]), r(40, [c(10, 'THYROID PROFILE')]), r(50, [c(10, 'Serum Foobar'), c(150, '12'), c(220, 'ng/mL')])]),
+        held: run([hdr, r(20, [c(10, 'TYMPHOCYTES'), c(150, '41', { vf: { alt: '47', conf: 60, crop: '' } }), c(220, '%'), c(280, '20 - 40')])], { conf: 70, low: 1, words: 10 })
+      }; }""")
+    check(rv['anc'][0].startswith('ANC|neut_abs|'), 'ANC is the absolute neutrophil count, not neutrophils in per cent', str(rv['anc']))
+    check(len(rv['rdw']) == 2 and rv['rdw'][1].split('|')[1] == 'rdw_sd' and rv['rdw'][0].split('|')[1] == 'rdw', 'RDW-CV and RDW-SD are two different tests', str(rv['rdw']))
+    check(rv['notes'] and 'ASIDE' not in rv['notes'][0], 'a note does not hide the tests under the next panel heading', str(rv['notes']))
+    check(rv['held'] and rv['held'][0].startswith('LYMPHOCYTES|'), 'a number held for a second look does not stop its test name being tidied', str(rv['held']))
+    cv = pd.evaluate("() => LabBinder.csv([{ id: 'r1', lab: 'X' }], [{ r: 'r1', d: '2026-01-01', p: '', k: '', n: 'Serum Folate Custom', v: '5', u: 'ng/mL', f: '', m: '', s: '' }], ['n:serum folate custom']).split('\\n')[1]")
+    check(cv.endswith(',yes'), 'a pinned test that is not in the built-in list is exported as pinned', cv)
 
     b.close()
 

@@ -85,7 +85,7 @@
         cx.imageSmoothingQuality = 'high'; cx.drawImage(prep, b.x0 - pad, b.y0 - pad, b.x1 - b.x0 + pad * 2, b.y1 - b.y0 + pad * 2, 40, 40, cw, ch);
         return w.recognize(cv).then(function (r) {
           var t = String(r.data.text || '').replace(/\s+/g, ''), o = (x.text || '').trim(), suf = (o.match(/[#*]+$/) || [''])[0], core = o.slice(0, o.length - suf.length);
-          if (/^\d+\.\d+$/.test(t) && t.replace('.', '') === core) { x.text = t + suf; x.rechecked = true; }
+          if (/^\d+\.\d+$/.test(t) && t.replace('.', '') === core) { x.text = t + suf; x.rechecked = true; x.reOrig = core; }
         }).then(function () { cv.width = cv.height = 0; return w; }, function () { cv.width = cv.height = 0; return w; });
       });
     });
@@ -114,7 +114,7 @@
         cv.width = cw + 80; cv.height = ch + 80; var cx = cv.getContext('2d'); cx.fillStyle = '#fff'; cx.fillRect(0, 0, cv.width, cv.height);
         cx.imageSmoothingQuality = 'high'; cx.drawImage(prep, b.x0 - pad, b.y0 - pad, b.x1 - b.x0 + pad * 2, b.y1 - b.y0 + pad * 2, 40, 40, cw, ch);
         return w.recognize(cv).then(function (r) {
-          var t2 = String(r.data.text || '').replace(/\s+/g, '').replace(/,/g, '.'), c1 = core(x).replace(/[<>]/g, '').replace(/,/g, '.'), alt = /^\d+(?:\.\d+)?$/.test(t2) && t2 !== c1 ? t2 : '';
+          var t2 = String(r.data.text || '').replace(/\s+/g, '').replace(/,/g, '.'), c1 = core(x).replace(/[<>]/g, '').replace(/,/g, '.'), alt = /^\d+(?:\.\d+)?$/.test(t2) && t2 !== c1 ? t2 : (x.reOrig && x.reOrig !== c1 ? x.reOrig : '');
           if (alt || x.confidence < 80) {
             var sm = document.createElement('canvas'), sc = 2; sm.width = Math.round((b.x1 - b.x0 + 24) * sc); sm.height = Math.round((b.y1 - b.y0 + 24) * sc);
             sm.getContext('2d').drawImage(prep, b.x0 - 12, b.y0 - 12, b.x1 - b.x0 + 24, b.y1 - b.y0 + 24, 0, 0, sm.width, sm.height);
@@ -140,10 +140,11 @@
   /* A scan that carries another program's text layer: every number in that layer is read a second time from the picture itself
      (enlarged, digits and point only). If the two differ only in digits that are easy to mix up (1/7, 3/8, 0/6, 5/6, 6/8, 0/8, 4/9),
      the number is marked for checking, exactly as for a picture we read ourselves. Nothing is changed. */
-  var PAIRS = { '1': '7', '7': '1', '3': '8', '8': '3', '0': '6', '6': '0', '5': '6', '6': '5', '8': '6', '0': '8', '8': '0', '4': '9', '9': '4' };
+  /* digits a picture mixes up, each with every digit it can be taken for (a plain object literal would lose the repeated keys) */
+  var PAIRS = {}; [['1', '7'], ['3', '8'], ['0', '6'], ['5', '6'], ['6', '8'], ['0', '8'], ['4', '9']].forEach(function (p) { PAIRS[p[0]] = (PAIRS[p[0]] || '') + p[1]; PAIRS[p[1]] = (PAIRS[p[1]] || '') + p[0]; });
   function confusable(a, b) {
     a = String(a).replace(/[<>]/g, ''); b = String(b); if (a.length !== b.length || a === b) return false;
-    for (var i = 0; i < a.length; i++) if (a[i] !== b[i] && !(PAIRS[a[i]] === b[i] || PAIRS[b[i]] === a[i])) return false;
+    for (var i = 0; i < a.length; i++) if (a[i] !== b[i] && !((PAIRS[a[i]] || '').indexOf(b[i]) >= 0)) return false;
     return true;
   }
   /* Bold in a picture: the mean stroke width of each value word (mean horizontal ink run, relative to the word's height), compared with the other values on the same page.
@@ -298,5 +299,5 @@
     });
   }
 
-  root.LabOcr = { imagesToPdf: imagesToPdf, pageItems: pageItems, crossRead: crossRead, inkBold: inkBold, imageDoc: imageDoc, prepare: prepare, worker: getWorker };
+  root.LabOcr = { imagesToPdf: imagesToPdf, pageItems: pageItems, crossRead: crossRead, confusable: confusable, inkBold: inkBold, imageDoc: imageDoc, prepare: prepare, worker: getWorker };
 })(window);

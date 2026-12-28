@@ -17,11 +17,13 @@ window.LAB_ANALYTES = [
     what: 'The average haemoglobin in each red cell.', low: 'Usually moves with low iron.', high: 'Usually moves with large red cells.' },
   { key: 'mchc', name: 'MCHC', group: 'Blood count', test: 'CBC', unit: 'g/dL', alias: ['mchc', 'mean corpuscular hemoglobin concentration', 'mean corpuscular haemoglobin concentration'],
     what: 'How concentrated the haemoglobin is in your red cells.', low: 'Usually moves with low iron.', high: 'Uncommon; a doctor can say what it means in context.' },
-  { key: 'rdw', name: 'RDW', group: 'Blood count', test: 'CBC', unit: '%', alias: ['rdw', 'rdw cv', 'rdw sd', 'red cell distribution width'],
+  { key: 'rdw', name: 'RDW', group: 'Blood count', test: 'CBC', unit: '%', alias: ['rdw', 'rdw cv', 'rdw-cv', 'red cell distribution width'],
     what: 'How much your red cells vary in size.', low: 'Rarely meaningful by itself.', high: 'A wide spread can accompany iron, B12 or folate shortage.' },
+  { key: 'rdw_sd', name: 'RDW-SD', group: 'Blood count', test: 'CBC', unit: 'fL', alias: ['rdw sd', 'rdw-sd'],
+    what: 'The width of the spread of red cell sizes, in femtolitres.', low: 'Rarely meaningful by itself.', high: 'A wide spread can accompany iron, B12 or folate shortage.' },
   { key: 'wbc', name: 'White blood cells (TLC)', group: 'Blood count', test: 'CBC', unit: 'thou/cumm', alias: ['total leucocyte count', 'total leukocyte count', 'tlc', 'wbc', 'wbc count', 'total wbc count', 'white blood cell count', 'leucocyte count', 'leukocyte count'],
     what: 'Your infection-fighting cells.', low: 'Can follow some infections, medicines or conditions of the bone marrow.', high: 'Often rises with infection or inflammation, and can with smoking or stress.' },
-  { key: 'neut', name: 'Neutrophils', group: 'Blood count', test: 'CBC', unit: '%', alias: ['neutrophils', 'neutrophil', 'neutrophils percentage', 'polymorphs', 'segmented neutrophils', 'anc'],
+  { key: 'neut', name: 'Neutrophils', group: 'Blood count', test: 'CBC', unit: '%', alias: ['neutrophils', 'neutrophil', 'neutrophils percentage', 'polymorphs', 'segmented neutrophils'],
     what: 'The white cells that react first to bacterial infection.', low: 'Can follow viral infections or some medicines.', high: 'Often goes with bacterial infection or stress.' },
   { key: 'lymph', name: 'Lymphocytes', group: 'Blood count', test: 'CBC', unit: '%', alias: ['lymphocytes', 'lymphocyte', 'lymphocytes percentage'],
     what: 'White cells involved in fighting viruses.', low: 'Can follow stress or some illnesses.', high: 'Often seen after viral infections.' },
@@ -156,7 +158,8 @@ window.LAB_ANALYTES = [
   A('ckmb', 'CK-MB', 'Heart', 'CK (Creatine Kinase)', 'U/L', ['ck mb', 'ckmb', 'cpk mb'], 'The heart-muscle form of creatine kinase.');
   A('hcy', 'Homocysteine', 'Heart', 'Homocysteine', 'umol/L', ['homocysteine', 'serum homocysteine'], 'An amino acid; higher levels are linked with low B12 or folate and with heart risk.');
   A('hscrp', 'hs-CRP', 'Inflammation', 'CRP', 'mg/L', ['hs crp', 'hscrp', 'high sensitivity crp', 'high sensitivity c reactive protein', 'c reactive protein high sensitivity', 'crp high sensitivity'], 'A sensitive version of CRP, used to look at low-grade inflammation.');
-  A('testo', 'Testosterone', 'Hormones', 'Testosterone', 'ng/dL', ['testosterone', 'total testosterone', 'testosterone total', 'free testosterone'], 'A sex hormone present in everyone, higher in men.');
+  A('testo', 'Testosterone', 'Hormones', 'Testosterone', 'ng/dL', ['testosterone', 'total testosterone', 'testosterone total'], 'A sex hormone present in everyone, higher in men.');
+  A('testo_free', 'Free testosterone', 'Hormones', 'Testosterone', 'pg/mL', ['free testosterone', 'testosterone free'], 'The part of testosterone that is not bound to proteins.');
   A('cort', 'Cortisol', 'Hormones', 'Cortisol', 'ug/dL', ['cortisol', 'serum cortisol', 'cortisol morning', 'cortisol am'], 'A stress hormone that follows a daily rhythm, highest in the morning.');
   A('prl', 'Prolactin', 'Hormones', 'FSH/LH', 'ng/mL', ['prolactin', 'serum prolactin'], 'A hormone from the pituitary gland.');
   A('lh', 'LH', 'Hormones', 'FSH/LH', 'mIU/mL', ['lh', 'luteinizing hormone', 'luteinising hormone'], 'A pituitary hormone that controls ovulation and testosterone.');

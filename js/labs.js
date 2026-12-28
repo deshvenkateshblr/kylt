@@ -2,7 +2,7 @@
    Stand-alone: needs only data.labs.js, pdf.js, fflate, labs-binder.js, labs-parse.js. The file is read in this browser and is never
    uploaded. The confirmed values and the original files are kept in this browser (IndexedDB) and travel in a .kylt bundle. */
 (function () {
-  var TOOL_VERSION = '0.22.31';
+  var TOOL_VERSION = '0.22.32';
   var READER_REV = '0.22.18';   /* reports read by an older reader than this may be missing newer checks (for example bold highlights in pictures) */
   function verLt(a, b) { var x = String(a || '0').split('.').map(Number), y = String(b).split('.').map(Number); for (var i = 0; i < 3; i++) { if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) < (y[i] || 0); } return false; }
   var state = { labs: { reports: [], results: [] } };
@@ -177,7 +177,7 @@
   function rowOK(r) {
     if (vflt.dates.length && vflt.dates.indexOf(r.d || '') < 0) return false;
     if (vflt.panel && panelOf(r) !== vflt.panel) return false;
-    if (vflt.q) { var a = analyteByKey(r.k); if ((r.n + ' ' + (a ? a.name : '')).toLowerCase().indexOf(vflt.q.toLowerCase()) < 0) return false; }
+    if (vflt.q) { var a = analyteByKey(r.k), lb = (labs().reports.filter(function (q) { return q.id === r.r; })[0] || {}).lab || ''; if ((r.n + ' ' + (a ? a.name : '') + ' ' + lb).toLowerCase().indexOf(vflt.q.toLowerCase()) < 0) return false; }
     if (vflt.pin && !isPinned(rowKey(r))) return false;
     return true;
   }
@@ -416,7 +416,7 @@
     } else if (!all.length && !labs().reports.length) {
       if (have) html += '<p class="lede" style="color:var(--muted);">No lab results saved yet.</p>';
     } else {
-      var latestHtml = latestBlock(L, res), vhtml = '';
+      var latestHtml = latestBlock(L, shown), vhtml = '';
       html += '<section id="tab-reports" role="tabpanel" aria-labelledby="tabbtn-reports"' + (tab === 'reports' ? '' : ' hidden') + '><div id="lab-binder"></div></section>' +
         '<section id="tab-latest" role="tabpanel" aria-labelledby="tabbtn-latest"' + (tab === 'latest' ? '' : ' hidden') + '>' + (latestHtml || '<p class="lede" style="color:var(--muted);">No values on file to match against the KYH tests yet.</p>') + '</section>';
       html += '<section id="tab-values" role="tabpanel" aria-labelledby="tabbtn-values"' + (tab === 'values' ? '' : ' hidden') + '>' +
@@ -508,6 +508,7 @@
       var hay = (r.lab || '') + ' ' + (r.t || '') + ' ' + (r.h || '') + ' ' + labs().results.filter(function (x) { return x.r === r.id; }).map(function (x) { var a = analyteByKey(x.k); return x.n + ' ' + (a ? a.name : ''); }).join(' ');
       if (hay.toLowerCase().indexOf(t) < 0) return false;
     }
+    if (vflt.panel || vflt.pin || vflt.status) return labs().results.some(function (x) { return x.r === r.id && rowOK(x) && statusOK(x); });
     return true;
   }
   function monthLabel(k) { if (!k) return 'Undated'; var p = k.split('-'); return ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'][(+p[1] || 1) - 1] + ' ' + p[0]; }
@@ -1302,10 +1303,10 @@
       row.addEventListener('click', function (e) { if (e.target.tagName === 'BUTTON') return; if (e.target.tagName === 'INPUT') { if (e.target.getAttribute('data-f') !== 'ok') focusRow(i, false); return; } focusRow(i, true); });
     });
     host.querySelectorAll('[data-vok]').forEach(function (b) { b.addEventListener('click', function () {
-      var i = +b.getAttribute('data-vok'), r = cur.rows[i], v = b.getAttribute('data-v'), had = /\s*[#*]+\s*$/.exec(String(r.value)); r.value = v + (had ? ' ' + had[0].trim() : ''); r.vok = true; r.ok = true;
+      var i = +b.getAttribute('data-vok'), r = cur.rows[i], v = b.getAttribute('data-v'), had = /\s*[#*]+\s*$/.exec(String(r.value)); r.value = v + (had ? ' ' + had[0].trim() : ''); r.vok = true; r.ok = !needsCheck(r);
       var st = stat(r); r.status = st.status; r.band = st.band; paintWalk();
     }); });
-    host.querySelectorAll('[data-dok]').forEach(function (b) { b.addEventListener('click', function () { var r = cur.rows[+b.getAttribute('data-dok')]; r.dok = true; r.ok = true; paintWalk(); }); });
+    host.querySelectorAll('[data-dok]').forEach(function (b) { b.addEventListener('click', function () { var r = cur.rows[+b.getAttribute('data-dok')]; r.dok = true; r.ok = !needsCheck(r); paintWalk(); }); });
     host.querySelectorAll('[data-fix]').forEach(function (b) { b.addEventListener('click', function () {
       var i = +b.getAttribute('data-fix'), row = host.querySelector('.lab-vt-row[data-i="' + i + '"]'), inp = row && row.querySelector('input[data-f=value]');
       if (!inp) return; inp.value = b.getAttribute('data-v'); inp.dispatchEvent(new Event('input', { bubbles: true })); focusRow(i, false);
@@ -1765,6 +1766,7 @@
       L.results = L.results.filter(function (x) { return !(x.d === date && (key ? x.k === key : x.n === nm)); });
       L.results.push({ r: id, p: String(r.panel || '').trim().slice(0, 40), m: String(r.method || '').trim().slice(0, 60), k: key, n: nm, v: String(r.value).trim().slice(0, 30), u: String(r.unit || '').trim().slice(0, 30), f: String(r.ref || '').trim().slice(0, 120), s: r.status || '', b: r.band || '', d: date });
     });
+    L.reports.forEach(function (q) { if (q.n > 0) q.n = L.results.filter(function (x) { return x.r === q.id; }).length; });   /* a same-day copy replaced in an earlier report: keep its count true */
     L.reports.push({ id: id, date: date, lab: labName, n: keep.length, t: reportTopics().slice(0, 120), pg: cur && cur.pages ? cur.pages.length : (rep0 && rep0.pg) || 0, h: heads.slice(0, 10).join(' \u00b7 ').slice(0, 200), ds: cur.first && cur.first.date && cur.first.date === date ? 'text' : (rep0 && rep0.ds === 'name' && rep0.date === date ? 'name' : 'typed'), a: audit || undefined, rv: TOOL_VERSION });
     if (cur && cur.file) LabBinder.put(id, cur.file);
     persist();

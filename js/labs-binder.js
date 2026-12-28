@@ -41,7 +41,7 @@
     var q = function (v) { v = String(v == null ? '' : v); if (/^[=+@\t\r]|^-(?!\d)/.test(v)) v = "'" + v; /* a spreadsheet must not run text as a formula */ return /[",\n\r]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v; };
     var lines = ['date,lab,panel,test,value,unit,printed range,method,status' + (pins ? ',pinned' : '')];
     results.slice().sort(function (a, b) { return (a.d || '').localeCompare(b.d || '') || (a.n || '').localeCompare(b.n || ''); }).forEach(function (x) {
-      var r = byR[x.r] || {}; lines.push([x.d, r.lab, x.p, x.n, x.v, x.u, x.f, x.m, x.s].concat(pins ? [pins.indexOf(x.k) >= 0 ? 'yes' : ''] : []).map(q).join(','));
+      var r = byR[x.r] || {}; lines.push([x.d, r.lab, x.p, x.n, x.v, x.u, x.f, x.m, x.s].concat(pins ? [pins.indexOf(x.k || ('n:' + String(x.n || '').toLowerCase())) >= 0 ? 'yes' : ''] : []).map(q).join(','));
     });
     return lines.join('\n');
   }
@@ -77,7 +77,7 @@
         files['reports/' + nm] = [new Uint8Array(it.rec.bytes), { level: 0 }];
         index[it.r.id] = 'reports/' + nm;
       });
-      files['values.csv'] = fflate.strToU8(csv(reports, res));
+      files['values.csv'] = fflate.strToU8(csv(reports, res, pins));
       var irows = indexRows(items, res, index, hashes);
       files['index.csv'] = fflate.strToU8(indexCsv(irows));
       files['index.json'] = fflate.strToU8(JSON.stringify(irows, null, 1));

@@ -529,7 +529,7 @@
             if (r.cells.length === 1 && /^\(.*\)$/.test(line)) { last.name += ' ' + line; last.analyte = (matchAnalyte(last.name) || {}).key || last.analyte; return; }
             if (/^(male|female|m\s*[:\-]|f\s*[:\-]|[<>]=?|\d+(\.\d+)?\s*(-|\u2013|to)\s*\d|up to|desirable|optimal|borderline|normal|high|low|deficien|insufficien|sufficien|\d+(\.\d+)?\s*[-:]?\s*(normal|desirable|optimal|borderline|high|low))/i.test(line) && r.cells.length <= 3) { last.ref = (last.ref + ' ' + line).trim(); last.y = r.y; return; }
           }
-          if (r.cells.length <= 2 && line.length < 60 && !/\d{3,}/.test(line) && /[A-Za-z]{4,}/.test(line) && !SKIP_NAME.test(line) && isPanelHeading(line)) cat = cleanHeading(line);
+          if (r.cells.length <= 2 && line.length < 60 && !/\d{3,}/.test(line) && /[A-Za-z]{4,}/.test(line) && !SKIP_NAME.test(line) && isPanelHeading(line)) { cat = cleanHeading(line); if (!NOTE_START.test(line)) inNotes = false; }
           return;
         }
         var name = (parts.name || '').replace(/\s+/g, ' ').trim();
@@ -611,7 +611,7 @@
     });
     var upperPage = {}; each(tests, function (t) { if (!ocrPg[t.page] || t.aside) return; var u = upperPage[t.page] = upperPage[t.page] || { u: 0, n: 0 }; u.n++; if (/[A-Z]{3}/.test(t.name) && t.name === String(t.name).toUpperCase()) u.u++; });
     each(tests, function (t) {
-      if (!ocrPg[t.page] || t.aside || t.vf) return;
+      if (!ocrPg[t.page] || t.aside) return;
       if (String(t.name || '').length > 120) return;
       var dict = tokDict(), was = {}, toks = String(t.name || '').split(/\s+/), nm;
       // a word split in two by the picture ("SU GAR")
@@ -647,6 +647,7 @@
       mch: [{ lo: [24, 28], hi: [30, 36], v: [10, 50] }],
       mchc: [{ lo: [30, 34], hi: [33, 37], v: [20, 45] }],
       rdw: [{ lo: [9, 12], hi: [13, 17], v: [5, 40] }, { lo: [33, 45], hi: [45, 60], v: [20, 100] }],
+      rdw_sd: [{ lo: [33, 45], hi: [45, 60], v: [20, 100] }],
       wbc: [{ lo: [3, 6], hi: [9, 12], v: [0.3, 200] }, { lo: [3000, 6000], hi: [9000, 12000], v: [300, 200000] }],
       neut: [{ lo: [35, 55], hi: [65, 85], v: [0, 100] }],
       lymph: [{ lo: [15, 25], hi: [35, 50], v: [0, 100] }],
