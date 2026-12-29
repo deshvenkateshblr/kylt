@@ -244,6 +244,19 @@ with sync_playwright() as p:
     check(pt.locator('.lab-doubtrow').count() == n0 - 1 and pt.is_checked('.lab-vt-row >> nth=0 >> input[data-f=ok]'), 'ticking it confirms it as read (no changes needed) and its warning goes', str(n0))
     check('Reading confidence is low' in pt.inner_text('.lab-doubtrow >> nth=0'), 'a scan with a hidden text layer is held to the same checks as a picture', pt.inner_text('#lab-walk-left')[:300])
     pt.close()
+    # an unconfirmed range and a doubtful value on the same page hold the page until both are settled
+    pg2 = newpage(b); pg2.goto(BASE + 'index.html'); pg2.wait_for_selector('#lab-file', state='attached')
+    pg2.set_input_files('#lab-file', os.path.join(FX, 'style_r_picture_textlayer.pdf')); pg2.wait_for_selector('.lab-vt-row', timeout=60000); pg2.wait_for_timeout(600)
+    both = pg2.locator('.lab-rangerow').count() >= 1 and pg2.locator('.lab-doubtrow').count() >= 1
+    pg2.click('#lab-tick-btn'); pg2.wait_for_timeout(300)
+    check(both and pg2.is_disabled('#lab-walk-ok'), 'with a range and a value both in doubt, ticking everything does not let the page be confirmed')
+    pg2.click('.lab-rangerow >> nth=0 >> [data-rfix] >> nth=0'); pg2.wait_for_timeout(300)
+    check(pg2.locator('.lab-rangerow').count() == 0 and (pg2.locator('.lab-doubtrow').count() == 0 or pg2.is_disabled('#lab-walk-ok')), 'settling only the range still leaves the value in doubt holding the page', str(pg2.locator('.lab-doubtrow').count()))
+    while pg2.locator('[data-vok], [data-dok]').count():
+        pg2.locator('[data-vok], [data-dok]').first.click(); pg2.wait_for_timeout(150)
+    pg2.click('#lab-tick-btn'); pg2.wait_for_timeout(300)
+    check(not pg2.is_disabled('#lab-walk-ok'), 'once both are settled and ticked the page can be confirmed')
+    pg2.close()
     px = newpage(b); px.goto(BASE + 'index.html'); px.wait_for_selector('#lab-file', state='attached')
     px.set_input_files('#lab-file', os.path.join(FX, 'style_s_wrong_layer.pdf')); px.wait_for_selector('.lab-vt-row', timeout=120000); px.wait_for_timeout(800)
     vt = px.locator('.lab-vfrow').all_inner_texts()
@@ -617,6 +630,17 @@ with sync_playwright() as p:
     check('Showing 1 of 2 tests' in pt.inner_text('main'), 'filter by panel')
     ct.close()
     # ---- bridge to KYH: latest report per KYH test ----
+    print('RDW-CV and RDW-SD survive save and reload as two tests')
+    cr = b.new_context(viewport={'width': 1300, 'height': 900}); prd = cr.new_page()
+    prd.goto(BASE + 'index.html'); prd.wait_for_selector('#lab-file', state='attached')
+    import datetime as _dt
+    dr = (_dt.date.today() - _dt.timedelta(days=5)).isoformat()
+    rr = [dict(id='rd1', date=dr, lab='Lab', n=2, t='Complete blood count', pg=1, h='')]
+    rs = [dict(r='rd1', p='Complete blood count', k='rdw', n='RDW-CV', v='13.2', u='%', f='1-2', s='', d=dr), dict(r='rd1', p='Complete blood count', k='rdw_sd', n='RDW-SD', v='42.5', u='fL', f='1-2', s='', d=dr)]
+    prd.evaluate("(d) => LabBinder.saveMeta({ labs: { reports: d.r, results: d.s } })", {'r': rr, 's': rs}); prd.reload(); prd.wait_for_selector('.lab-tabs', timeout=8000); open_tab(prd, 'latest')
+    cbt = prd.evaluate("() => [...document.querySelectorAll('.lab-lc[data-test=\"CBC\"] .lab-rest li')].map(l => l.querySelector('.lab-rest-n').textContent + '=' + l.querySelector('b').textContent)")
+    check(sorted(cbt) == ['RDW-SD=42.5', 'RDW=13.2'], 'RDW and RDW-SD are kept apart after reload, each with its own value', str(cbt))
+    prd.close()
     print('Bridge to KYH')
     cb = b.new_context(viewport={'width': 1300, 'height': 900}); pb = cb.new_page()
     pb.goto(BASE + 'index.html'); pb.wait_for_selector('#lab-file', state='attached')
