@@ -235,7 +235,7 @@
         var s = l.map(function (q) { return q.th; }).sort(function (a, b) { return a - b; }), med = s[s.length >> 1];
         var hot = l.filter(function (q) { return q.th > med * 1.3; });
         if (hot.length > l.length * 0.4) return;
-        hot.forEach(function (q) { q.x.bold = true; });
+        hot.forEach(function (q) { q.x.bold = true; q.x.bwhy = 'picture ink ' + (q.th / med).toFixed(2) + 'x the page median'; });
       });
     } catch (e) { /* bold is only a hint; never block reading */ }
   }
@@ -254,7 +254,10 @@
         return { text: String(it.str || ''), bbox: b, confidence: 100, it: it };
       });
       return verifyNumbers(ws, prep).then(function () {
-        inkBold(ws, prep); ws.forEach(function (w) { if (w.bold) w.it.bold = true; });
+        /* when the page's own fonts already separate bold from regular (some items bold, some not), the fonts are the better witness and the ink guess is not used */
+        var fb = 0, fr = 0; items.forEach(function (q) { if (q.bold) fb++; else if (String(q.str || '').trim()) fr++; });
+        if (!(fb > 0 && fr > 0)) inkBold(ws, prep);
+        ws.forEach(function (w) { if (w.bold && !w.it.bold) { w.it.bold = true; w.it.bwhy = w.bwhy; } });
         ws.forEach(function (w) { if (w.vf && w.vf.alt && confusable(String(w.it.str).trim(), w.vf.alt)) w.it.vf = w.vf; });
         prep.width = prep.height = 0; cv.width = cv.height = 0;
         return items;

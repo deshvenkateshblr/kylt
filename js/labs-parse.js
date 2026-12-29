@@ -170,7 +170,7 @@
   /* ---- text items -> rows of cells ---- */
   function rowsFromItems(items) {
     var its = items.filter(function (i) { return i.str && i.str.trim(); }).map(function (i) {
-      return { t: i.str, x: i.transform[4], y: i.transform[5], w: i.width || 0, h: i.height || Math.abs(i.transform[3]) || 9, vf: i.vf || null, rv: i.rv || null, b: !!i.bold };
+      return { t: i.str, x: i.transform[4], y: i.transform[5], w: i.width || 0, h: i.height || Math.abs(i.transform[3]) || 9, vf: i.vf || null, rv: i.rv || null, b: !!i.bold, bw: i.bwhy || '' };
     });
     if (!its.length) return [];
     var hs = its.map(function (i) { return i.h; }).sort(function (a, b) { return a - b; });
@@ -199,8 +199,8 @@
       r.items.forEach(function (it) {
         var c = cells[cells.length - 1];
         var gap = c ? it.x - c.x2 : 0;
-        if (c && gap < Math.max(med * 0.9, 4)) { c.text += (gap > med * 0.15 ? ' ' : '') + it.t.trim(); c.x2 = it.x + it.w; c.h = Math.max(c.h, it.h); if (it.vf && !c.vf) c.vf = it.vf; if (it.rv && !c.rv) c.rv = it.rv; if (it.b) c.b = true; }
-        else cells.push({ text: it.t.trim(), x: it.x, x2: it.x + it.w, h: it.h, y: it.y, vf: it.vf || null, rv: it.rv || null, b: !!it.b });
+        if (c && gap < Math.max(med * 0.9, 4)) { c.text += (gap > med * 0.15 ? ' ' : '') + it.t.trim(); c.x2 = it.x + it.w; c.h = Math.max(c.h, it.h); if (it.vf && !c.vf) c.vf = it.vf; if (it.rv && !c.rv) c.rv = it.rv; if (it.b && !c.b) c.bw = it.bw; if (it.b) c.b = true; }
+        else cells.push({ text: it.t.trim(), x: it.x, x2: it.x + it.w, h: it.h, y: it.y, vf: it.vf || null, rv: it.rv || null, b: !!it.b, bw: it.bw || '' });
       });
       r.cells = cells; r.h = Math.max.apply(null, cells.map(function (c) { return c.h; }));
     });
@@ -520,7 +520,7 @@
         var rvc = r.cells.filter(function (c) { return c.rv; })[0];
         if (rvc && t.ref) { t.rwhy = true; t.ralts = rvc.rv.alt ? [rvc.rv.alt] : []; }
         var bc = r.cells.filter(function (c) { return String(c.text).replace(/\s*[#*\u2191\u2193]+\s*$/, '').replace(/^[<>]\s*/, '').trim() === String(t.value).replace(/^[<>]\s*/, '').trim(); })[0];
-        t.vb = bc ? (bc.b ? 1 : 0) : -1; t.nb = first && first.b ? 1 : 0;
+        t.vb = bc ? (bc.b ? 1 : 0) : -1; t.bw = bc && bc.b ? bc.bw || '' : ''; t.nb = first && first.b ? 1 : 0;
         if (FUZZY && t.unit && t.ref && /^[A-Za-z]{2,}$/.test(t.unit) && /^[A-Za-z]{1,3}$/.test(t.ref) && qualWord(t.unit + t.ref)) { t.ref = t.unit + t.ref; t.unit = ''; }   // "Clea" + "r": one word split by the picture
         var why = judge(t, a, line, inNotes);
         if (why) { t.aside = why; asideN++; tests.push(t); return; }          // kept in the list, switched off, with the reason

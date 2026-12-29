@@ -2,7 +2,7 @@
    Stand-alone: needs only data.labs.js, pdf.js, fflate, labs-binder.js, labs-parse.js. The file is read in this browser and is never
    uploaded. The confirmed values and the original files are kept in this browser (IndexedDB) and travel in a .kylt bundle. */
 (function () {
-  var TOOL_VERSION = '0.22.46';
+  var TOOL_VERSION = '0.22.47';
   var READER_REV = '0.22.18';   /* reports read by an older reader than this may be missing newer checks (for example bold highlights in pictures) */
   function verLt(a, b) { var x = String(a || '0').split('.').map(Number), y = String(b).split('.').map(Number); for (var i = 0; i < 3; i++) { if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) < (y[i] || 0); } return false; }
   var state = { labs: { reports: [], results: [] } };
@@ -44,7 +44,7 @@
   /* "Highlighted" worked out from bold print is the reader's inference, not a mark the report printed: the person says what the page shows */
   function boldRow(r, i) {
     if (!r.on || !boldAsk(r) || r.bok) return '';
-    return '<tr class="lab-doubtrow lab-boldrow" data-bfor="' + i + '"><td colspan="8"><div class="lab-dr"><div class="lab-dr-h"><strong>Please check this against the report</strong><span>This value is printed in bold, while most values on the page are not. That can mean the report is highlighting it, but it can also be a printing choice.</span></div>' +
+    return '<tr class="lab-doubtrow lab-boldrow" data-bfor="' + i + '"><td colspan="8"><div class="lab-dr"><div class="lab-dr-h"><strong>Please check this against the report</strong><span>This value is printed in bold, while most values on the page are not. That can mean the report is highlighting it, but it can also be a printing choice.</span>' + (r.bw ? '<span class="lab-dk-src">Read from: ' + esc(r.bw) + '</span>' : '') + '</div>' +
       '<div class="lab-dr-row"><span class="lab-dr-l">Look at the page. Is this value highlighted? Tap one.</span><span class="lab-dr-c"><button type="button" class="lab-chip" data-bok="' + i + '" data-bv="1">Highlighted</button><button type="button" class="lab-chip" data-bok="' + i + '" data-bv="0">Not highlighted</button></span></div></div></td></tr>';
   }
   function vfRow(r, i) {
@@ -789,7 +789,7 @@
       var cache = {};
       items.forEach(function (it) {
         var f = it.fontName; if (!(f in cache)) { var o = null; try { if (pg.commonObjs.has(f)) o = pg.commonObjs.get(f); } catch (e) { o = null; } cache[f] = !!(o && (o.bold || /bold|black|heavy|semibold|demi/i.test(String(o.name || o.fallbackName || '')))); }
-        it.bold = cache[f];
+        it.bold = cache[f]; if (it.bold) it.bwhy = 'font ' + (function () { try { var o2 = pg.commonObjs.get(f); return String(o2.name || o2.fallbackName || f) + (o2.bold ? ' (bold flag)' : ''); } catch (e) { return f; } })();
       });
       return deep && items.pictureText && window.LabOcr && LabOcr.crossRead ? withTimeout(LabOcr.crossRead(pg, items), 120000, function () { return items; }).then(function (r) { r.pictureText = true; return r; }) : items;
     }, function () { return items; });
@@ -994,7 +994,7 @@
     var dom = {};
     tests.forEach(function (t) { if (!t.category && t.analyte) { var tp = LabParse.topicOfAnalyte(t.analyte); if (tp) { (dom[t.page] = dom[t.page] || {})[tp] = ((dom[t.page] || {})[tp] || 0) + 1; } } });
     var main = {}; Object.keys(dom).forEach(function (pg) { var best = '', bn = 0; Object.keys(dom[pg]).forEach(function (k) { if (dom[pg][k] > bn) { bn = dom[pg][k]; best = k; } }); main[pg] = best; });
-    return tests.map(function (t) { return { panel: t.category ? pretty(t.category) : (main[t.page] || ''), method: t.method || '', page: t.page, box: t.box, name: t.name, analyte: t.analyte, value: t.value, unit: t.unit, uAss: !!t.unitAssumed, ref: t.ref, flag: t.flag, status: t.status, band: t.band, on: !t.aside, why: t.aside || '', doubt: t.doubt || '', dwhy: t.dwhy || '', alts: t.alts || null, rwhy: !!t.rwhy, ralts: t.ralts || null, was: t.was || null, vf: t.vf || null }; }); }
+    return tests.map(function (t) { return { panel: t.category ? pretty(t.category) : (main[t.page] || ''), method: t.method || '', page: t.page, box: t.box, name: t.name, analyte: t.analyte, value: t.value, unit: t.unit, uAss: !!t.unitAssumed, bw: t.bw || '', ref: t.ref, flag: t.flag, status: t.status, band: t.band, on: !t.aside, why: t.aside || '', doubt: t.doubt || '', dwhy: t.dwhy || '', alts: t.alts || null, rwhy: !!t.rwhy, ralts: t.ralts || null, was: t.was || null, vf: t.vf || null }; }); }
 
   /* ================= first: what we think this report is ================= */
   var ROLES = [['name', 'Test name'], ['value', 'Result'], ['unit', 'Unit'], ['ref', 'Range']];
