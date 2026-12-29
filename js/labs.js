@@ -2,7 +2,7 @@
    Stand-alone: needs only data.labs.js, pdf.js, fflate, labs-binder.js, labs-parse.js. The file is read in this browser and is never
    uploaded. The confirmed values and the original files are kept in this browser (IndexedDB) and travel in a .kylt bundle. */
 (function () {
-  var TOOL_VERSION = '0.22.42';
+  var TOOL_VERSION = '0.22.43';
   var READER_REV = '0.22.18';   /* reports read by an older reader than this may be missing newer checks (for example bold highlights in pictures) */
   function verLt(a, b) { var x = String(a || '0').split('.').map(Number), y = String(b).split('.').map(Number); for (var i = 0; i < 3; i++) { if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) < (y[i] || 0); } return false; }
   var state = { labs: { reports: [], results: [] } };
@@ -323,7 +323,7 @@
     return '<section class="lab-dk-c" data-i="' + i + '" aria-roledescription="slide" aria-label="' + (i + 1) + ' of ' + n + ': ' + esc(nm) + '"><div class="lab-dk-in">' +
       (it.rep ? '<div class="lab-dk-rep">' + esc(fmtDate(it.rep.d)) + (it.rep.lab ? ' \u00b7 ' + esc(it.rep.lab) : '') + ' \u00b7 ' + it.rep.n + ' of ' + it.rep.of + '</div>' : '') +
       '<div class="lab-dk-g">' + esc(r.p || (it.a ? it.a.group : '') || '') + '</div><h2 class="lab-dk-n">' + esc(nm) + '</h2>' +
-      '<div class="lab-dk-v"><b>' + esc(r.v) + '</b> <i>' + esc(r.u || '') + '</i></div>' + (r.s ? '<div class="lab-dk-b">' + badge(r.s) + '</div>' : '') +
+      '<div class="lab-dk-v' + (String(r.v).length > 12 ? ' lab-dk-vt' : '') + '"><b>' + esc(r.v) + '</b> <i>' + esc(r.u || '') + '</i></div>' + (r.s ? '<div class="lab-dk-b">' + badge(r.s) + (r.g ? ' <span class="lab-dk-src">because it is in bold print on the report. Check it against the report.</span>' : '') + '</div>' : '') +
       '<div class="lab-dk-d">' + esc(fmtDate(r.d)) + '</div>' +
       '<div class="lab-dk-f">' + (r.f ? 'Range on the report: <b>' + esc(r.f) + '</b>' : 'No range printed on the report') + '</div>' +
       (ch ? '<div class="lab-dk-c2">' + ch + '</div>' : '') + sparkSvg(it.list) +
@@ -878,7 +878,7 @@
         if (o.n && !L.learn.some(function (z) { return z.l === o.l && z.n === o.n; })) L.learn.push(o);
       }); if (Array.isArray(L.learn) && L.learn.length > 150) L.learn = L.learn.slice(-150);
       (Array.isArray(k.labs.pins) ? k.labs.pins : []).slice(0, 200).forEach(function (q) { q = String(q).slice(0, 80); if (q && pinsOf().indexOf(q) < 0) pinsOf().push(q); });
-      res.forEach(function (x) { L.results.push({ r: x.r, p: String(x.p || '').slice(0, 40), m: String(x.m || '').slice(0, 60), k: String(x.k || '').slice(0, 40), n: String(x.n || '').slice(0, 80), v: String(x.v || '').slice(0, 30), u: String(x.u || '').slice(0, 30), f: String(x.f || '').slice(0, 120), s: String(x.s || '').slice(0, 12), b: String(x.b || '').slice(0, 40), d: String(x.d || '').slice(0, 10) }); });
+      res.forEach(function (x) { L.results.push({ r: x.r, p: String(x.p || '').slice(0, 40), m: String(x.m || '').slice(0, 60), k: String(x.k || '').slice(0, 40), n: String(x.n || '').slice(0, 80), v: String(x.v || '').slice(0, 30), u: String(x.u || '').slice(0, 30), f: String(x.f || '').slice(0, 120), s: String(x.s || '').slice(0, 12), b: String(x.b || '').slice(0, 40), g: x.g === 'bold' ? 'bold' : '', d: String(x.d || '').slice(0, 10) }); });
       return Promise.all(Object.keys(k.files).filter(function (id) { return ids[id]; }).map(function (id) { return LabBinder.put(id, k.files[id]); })).then(function () {
         tidyPanels();
         var fi = fileInfo(), L3 = labs(), filePins = Array.isArray(k.labs.pins) ? k.labs.pins.map(String) : [];
@@ -1782,7 +1782,7 @@
       var key = r.analyte || '', nm = r.name.trim().slice(0, 80);
       // the same test on the same date replaces the earlier copy
       L.results = L.results.filter(function (x) { return !(x.d === date && (key ? x.k === key : x.n === nm)); });
-      L.results.push({ r: id, p: String(r.panel || '').trim().slice(0, 40), m: String(r.method || '').trim().slice(0, 60), k: key, n: nm, v: String(r.value).trim().slice(0, 30), u: String(r.unit || '').trim().slice(0, 30), f: String(r.ref || '').trim().slice(0, 120), s: r.status || '', b: r.band || '', d: date });
+      L.results.push({ r: id, p: String(r.panel || '').trim().slice(0, 40), m: String(r.method || '').trim().slice(0, 60), k: key, n: nm, v: String(r.value).trim().slice(0, 30), u: String(r.unit || '').trim().slice(0, 30), f: String(r.ref || '').trim().slice(0, 120), s: r.status || '', b: r.band || '', g: r.flag === 'bold' ? 'bold' : '', d: date });
     });
     L.reports.forEach(function (q) { if (q.n > 0) q.n = L.results.filter(function (x) { return x.r === q.id; }).length; });   /* a same-day copy replaced in an earlier report: keep its count true */
     L.reports.push({ id: id, date: date, lab: labName, n: keep.length, t: reportTopics().slice(0, 120), pg: cur && cur.pages ? cur.pages.length : (rep0 && rep0.pg) || 0, h: heads.slice(0, 10).join(' \u00b7 ').slice(0, 200), ds: cur.first && cur.first.date && cur.first.date === date ? 'text' : (rep0 && rep0.ds === 'name' && rep0.date === date ? 'name' : 'typed'), a: audit || undefined, rv: TOOL_VERSION });

@@ -641,6 +641,19 @@ with sync_playwright() as p:
     cbt = prd.evaluate("() => [...document.querySelectorAll('.lab-lc[data-test=\"CBC\"] .lab-rest li')].map(l => l.querySelector('.lab-rest-n').textContent + '=' + l.querySelector('b').textContent)")
     check(sorted(cbt) == ['RDW-SD=42.5', 'RDW=13.2'], 'RDW and RDW-SD are kept apart after reload, each with its own value', str(cbt))
     prd.close()
+    print('Doctor\'s view: bold source and long written values')
+    cq = b.new_context(viewport={'width': 390, 'height': 800}); pq = cq.new_page()
+    pq.goto(BASE + 'index.html'); pq.wait_for_selector('#lab-file', state='attached')
+    import datetime as _d2
+    dq = (_d2.date.today() - _d2.timedelta(days=3)).isoformat()
+    rq = [dict(id='q1', date=dq, lab='Lab', n=2, t='', pg=1, h='')]
+    sq = [dict(r='q1', p='CBC', k='mcv', n='MCV', v='81.6', u='fL', f='83 - 101', s='abnormal', g='bold', d=dq), dict(r='q1', p='Urine', k='', n='Urine Culture', v='Few pus cells seen, No organisms', u='', f='', s='abnormal', d=dq)]
+    pq.evaluate("(d) => LabBinder.saveMeta({ labs: { reports: d.r, results: d.s } })", {'r': rq, 's': sq}); pq.reload(); pq.wait_for_selector('.lab-tabs', timeout=8000)
+    pq.click('.lw-deckcard .lab-deck-go'); pq.wait_for_selector('#lab-deck'); pq.click('[data-dk-set=hl]') if pq.locator('[data-dk-set=hl]').count() else None; pq.wait_for_timeout(300)
+    htm = pq.inner_html('#lab-dk-track')
+    check('bold print on the report' in htm and htm.count('lab-dk-src') == 1, 'a highlight that came from bold print says so on the card, and only there')
+    check('lab-dk-vt' in htm, 'a long written result gets the smaller text size')
+    pq.close()
     print('Bridge to KYH')
     cb = b.new_context(viewport={'width': 1300, 'height': 900}); pb = cb.new_page()
     pb.goto(BASE + 'index.html'); pb.wait_for_selector('#lab-file', state='attached')
