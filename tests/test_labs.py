@@ -1023,6 +1023,21 @@ with sync_playwright() as p3:
     check(not pp.errs, 'no script errors on the photo', str(pp.errs[:2]))
     b3.close()
 
+# ---- which numbers on a picture page are re-read as results ----
+print('Result words next to dashes')
+with sync_playwright() as p4:
+    b4 = p4.chromium.launch(); pw4 = newpage(b4)
+    got = pw4.evaluate("""() => {
+      var W = function (t, x0, x1) { return { text: t, bbox: { x0: x0, x1: x1, y0: 100, y1: 120 }, confidence: 90 }; };
+      var row = function (arr) { return LabOcr.resultWords(arr).map(function (w) { return w.text; }).join(' '); };
+      return [
+        row([W('118', 100, 130), W('-', 140, 150), W('mg/dL', 160, 200), W('70', 260, 280), W('-', 290, 300), W('100', 310, 340)]),
+        row([W('5.2', 100, 130), W('0.45', 200, 240), W('-', 250, 260), W('4.50', 270, 310)]),
+        row([W('13.1', 100, 135), W('13.5', 200, 235), W('-', 245, 255), W('17.5', 265, 300)])
+      ]; }""")
+    check(got == ['118', '5.2', '13.1'], 'a result beside a stray dash is still re-read; only the two ends of a printed range are left out', str(got))
+    b4.close()
+
 # ---- hostile .kylt ----
 print('Hostile .kylt')
 with sync_playwright() as p2:

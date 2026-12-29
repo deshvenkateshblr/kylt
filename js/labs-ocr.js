@@ -121,17 +121,25 @@
   /* Every number that could be a result is read a second time from an enlarged crop of the picture (digits and point only). If the two
      readings differ, or the first was not sure, the word is marked for checking: the person must look at it and confirm it (1 and 7, 3 and 8,
      0 and 6 are easy to mix up, even when the page is perfectly clear to the eye). Nothing is changed here; the first reading is kept. */
+  /* the numbers on a page that could be results: a number is left out only when it is the end of a printed range, that is, it sits directly beside a
+     dash that has a number on its other side ("11.2 - 14.4"). A result next to a stray dash ("13.1 - g/dL") stays in. */
+  function resultWords(ws) {
+    var core = function (x) { return String(x.text || '').trim().replace(/[#*]+$/, '').trim(); };
+    var isNum = function (x) { return /^[<>]?\d{1,6}(?:[.,]\d{1,4})?$/.test(core(x)); };
+    var base = function (o) { return o.baseline && o.baseline.has_baseline ? o.baseline.y1 : o.bbox.y1; };
+    var ends = [];
+    ws.forEach(function (o) {
+      if (!/^(-|\u2013|\u2014|to)$/i.test(String(o.text || '').trim())) return;
+      var h = o.bbox.y1 - o.bbox.y0, line = ws.filter(function (x) { return x !== o && Math.abs(base(x) - base(o)) < h * 0.6; });
+      var L = line.filter(function (x) { return x.bbox.x1 <= o.bbox.x0 + h * 0.3 && o.bbox.x0 - x.bbox.x1 < h * 3; }).sort(function (a, c) { return c.bbox.x1 - a.bbox.x1; })[0];
+      var R = line.filter(function (x) { return x.bbox.x0 >= o.bbox.x1 - h * 0.3 && x.bbox.x0 - o.bbox.x1 < h * 3; }).sort(function (a, c) { return a.bbox.x0 - c.bbox.x0; })[0];
+      if (L && R && isNum(L) && isNum(R)) { ends.push(L); ends.push(R); }
+    });
+    return ws.filter(function (x) { return isNum(x) && ends.indexOf(x) < 0; });
+  }
   function verifyNumbers(ws, prep) {
     var core = function (x) { return String(x.text || '').trim().replace(/[#*]+$/, '').trim(); };
-    var todo = ws.filter(function (x) {
-      if (!/^[<>]?\d{1,6}(?:[.,]\d{1,4})?$/.test(core(x))) return false;
-      var h = x.bbox.y1 - x.bbox.y0, bl = x.baseline && x.baseline.has_baseline ? x.baseline.y1 : x.bbox.y1;
-      return !ws.some(function (o) { // the end of a range ("11.2 - 14.4") is not a result
-        if (o === x || !/^(-|\u2013|\u2014|to)$/i.test(String(o.text || '').trim())) return false;
-        var ob = o.baseline && o.baseline.has_baseline ? o.baseline.y1 : o.bbox.y1; if (Math.abs(ob - bl) >= h * 0.6) return false;
-        return Math.abs(o.bbox.x0 - x.bbox.x1) < h * 3 || Math.abs(x.bbox.x0 - o.bbox.x1) < h * 3;
-      });
-    });
+    var todo = resultWords(ws);
     if (!todo.length) return Promise.resolve();
     var p = getDigitWorker();
     todo.forEach(function (x) {
@@ -362,5 +370,5 @@
     });
   }
 
-  root.LabOcr = { imagesToPdf: imagesToPdf, pageItems: pageItems, crossRead: crossRead, confusable: confusable, inkBold: inkBold, imageDoc: imageDoc, prepare: prepare, worker: getWorker };
+  root.LabOcr = { imagesToPdf: imagesToPdf, pageItems: pageItems, crossRead: crossRead, confusable: confusable, inkBold: inkBold, resultWords: resultWords, imageDoc: imageDoc, prepare: prepare, worker: getWorker };
 })(window);
