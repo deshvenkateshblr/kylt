@@ -34,8 +34,8 @@ def open_report(pg, name):
 FLAGS = {'n': 0}
 def verify_rows(pg):
     """a number from a picture that the reader is unsure of has to be confirmed by hand: take the first reading each time"""
-    while pg.locator('[data-vok], [data-dok]').count():
-        pg.locator('[data-vok], [data-dok]').first.click(); pg.wait_for_timeout(120); FLAGS['n'] += 1
+    while pg.locator('[data-vok], [data-dok], [data-bok][data-bv="1"]').count():
+        pg.locator('[data-vok], [data-dok], [data-bok][data-bv="1"]').first.click(); pg.wait_for_timeout(120); FLAGS['n'] += 1
 def confirm_all(pg):
     got = []
     while pg.locator('#lab-walk-ok').count():
@@ -277,6 +277,11 @@ with sync_playwright() as p:
     pb.set_input_files('#lab-file', os.path.join(FX, 'style_q_bold.pdf')); pb.wait_for_selector('#lab-walk-ok', timeout=60000)
     st = pb.evaluate("() => [...document.querySelectorAll('#lab-walk-left .lab-vt-row')].map(r => r.querySelector('input[type=text]').value + ':' + (/FLAG/.test(r.innerText) ? 'F' : '-'))")
     check([x for x in st if x.endswith(':F')] == ['HCT:F', 'Neutrophils:F', 'Lymphocytes:F'], 'values printed in bold when the others are not count as highlighted by the report', str(st))
+    nb = pb.locator('.lab-boldrow').count()
+    check(nb == 3 and pb.is_disabled('#lab-walk-ok') or (pb.click('#lab-tick-btn') or True) and pb.is_disabled('#lab-walk-ok') and nb == 3, 'each bold-derived highlight asks the person, and the page cannot be confirmed until they answer', str(nb))
+    pb.locator('[data-bok][data-bv="0"]').first.click(); pb.wait_for_timeout(300)
+    st2 = pb.evaluate("() => [...document.querySelectorAll('#lab-walk-left .lab-vt-row')].map(r => r.querySelector('input[type=text]').value + ':' + (/FLAG/.test(r.innerText) ? 'F' : '-'))")
+    check(len([x for x in st2 if x.endswith(':F')]) == 2 and pb.locator('.lab-boldrow').count() == 2, 'answering "Not highlighted" removes that highlight and its card', str(st2))
     pb.close()
     pd = newpage(b); open_report(pd, 'style_j_nodate.pdf'); confirm_all(pd); pd.wait_for_selector('#lab-rr'); pd.click('#lab-rr'); pd.wait_for_selector('#lab-rr-text')
     dt = pd.input_value('#lab-rr-text'); pd.check('#lab-rr-full'); dt2 = pd.input_value('#lab-rr-text')

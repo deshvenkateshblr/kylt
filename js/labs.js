@@ -2,7 +2,7 @@
    Stand-alone: needs only data.labs.js, pdf.js, fflate, labs-binder.js, labs-parse.js. The file is read in this browser and is never
    uploaded. The confirmed values and the original files are kept in this browser (IndexedDB) and travel in a .kylt bundle. */
 (function () {
-  var TOOL_VERSION = '0.22.43';
+  var TOOL_VERSION = '0.22.44';
   var READER_REV = '0.22.18';   /* reports read by an older reader than this may be missing newer checks (for example bold highlights in pictures) */
   function verLt(a, b) { var x = String(a || '0').split('.').map(Number), y = String(b).split('.').map(Number); for (var i = 0; i < 3; i++) { if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) < (y[i] || 0); } return false; }
   var state = { labs: { reports: [], results: [] } };
@@ -23,6 +23,7 @@
     if (!r.on) return false;
     if (r.vf && !r.vok) return true;
     if (r.rwhy && !r.rok) return true;
+    if (r.flag === 'bold' && !r.bok) return true;
     return !!(r.doubt && String(r.value) === String(r.doubt) && !r.dok);
   }
   /* the range printed on the report looks misread: its own card, so fixing the number does not hide it */
@@ -32,6 +33,12 @@
     return '<tr class="lab-doubtrow lab-rangerow" data-rfor="' + i + '"><td colspan="8"><div class="lab-dr"><div class="lab-dr-h"><strong>Please double check the range on the report</strong><span>Reading confidence is low for it. Digits such as 1 and 7, 3 and 8, or 0 and 6 are easy to mix up in a picture.</span></div>' +
       '<div class="lab-dr-row"><span class="lab-dr-l">Look at the page. Which range does it show? Tap one.</span><span class="lab-dr-c"><button type="button" class="lab-chip" data-rok="' + i + '">' + esc(r.ref) + '</button>' + (chips ? '<span class="lab-dr-or">or</span>' + chips : '') + '</span></div>' +
       '<div class="lab-dr-note">Not one of these? Edit the row and type the range the page shows.</div></div></td></tr>';
+  }
+  /* "Highlighted" worked out from bold print is the reader's inference, not a mark the report printed: the person says what the page shows */
+  function boldRow(r, i) {
+    if (!r.on || r.flag !== 'bold' || r.bok) return '';
+    return '<tr class="lab-doubtrow lab-boldrow" data-bfor="' + i + '"><td colspan="8"><div class="lab-dr"><div class="lab-dr-h"><strong>Please check this against the report</strong><span>This value is printed in bold, while most values on the page are not. That can mean the report is highlighting it, but it can also be a printing choice.</span></div>' +
+      '<div class="lab-dr-row"><span class="lab-dr-l">Look at the page. Is this value highlighted? Tap one.</span><span class="lab-dr-c"><button type="button" class="lab-chip" data-bok="' + i + '" data-bv="1">Highlighted</button><button type="button" class="lab-chip" data-bok="' + i + '" data-bv="0">Not highlighted</button></span></div></div></td></tr>';
   }
   function vfRow(r, i) {
     if (!r.on || !r.vf || r.vok) return '';
@@ -1277,7 +1284,7 @@
           '<td class="c-ref"><input type="text" data-f="ref"' + ro(i) + ' value="' + esc(r.ref) + '" aria-label="Range printed on the report"></td>' +
           '<td class="c-met"><input type="text" data-f="method"' + ro(i) + ' value="' + esc(r.method || '') + '" title="' + esc(r.method || '') + '" aria-label="Method" placeholder="-"></td>' +
           '<td class="c-st" data-st>' + tbadge(r) + '</td>' +
-          '<td class="c-x"><button type="button" class="lab-x" data-drop="' + i + '" aria-label="' + (r.on ? 'Remove this row' : 'Restore this row') + '" title="' + (r.on ? 'Remove this row' : 'Restore') + '">' + (r.on ? '&times;' : '&#8634;') + '</button></td></tr>' + vfRow(r, i) + doubtRow(r, i) + rangeRow(r, i);
+          '<td class="c-x"><button type="button" class="lab-x" data-drop="' + i + '" aria-label="' + (r.on ? 'Remove this row' : 'Restore this row') + '" title="' + (r.on ? 'Remove this row' : 'Restore') + '">' + (r.on ? '&times;' : '&#8634;') + '</button></td></tr>' + vfRow(r, i) + doubtRow(r, i) + rangeRow(r, i) + boldRow(r, i);
       });
     });
     if (!idx.length) html += '<tr><td colspan="8" class="lab-fine">Nothing was read from this page. Add the values you can see, or skip the page.</td></tr>';
@@ -1328,6 +1335,11 @@
     host.querySelectorAll('[data-fix]').forEach(function (b) { b.addEventListener('click', function () {
       var i = +b.getAttribute('data-fix'), row = host.querySelector('.lab-vt-row[data-i="' + i + '"]'), inp = row && row.querySelector('input[data-f=value]');
       if (!inp) return; inp.value = b.getAttribute('data-v'); inp.dispatchEvent(new Event('input', { bubbles: true })); focusRow(i, false);
+    }); });
+    host.querySelectorAll('[data-bok]').forEach(function (b) { b.addEventListener('click', function () {
+      var r = cur.rows[+b.getAttribute('data-bok')]; r.bok = true;
+      if (b.getAttribute('data-bv') === '0') r.flag = '';
+      var st = stat(r); r.status = st.status; r.band = st.band; r.ok = !needsCheck(r); paintWalk();
     }); });
     host.querySelectorAll('[data-rok]').forEach(function (b) { b.addEventListener('click', function () { var r = cur.rows[+b.getAttribute('data-rok')]; r.rok = true; r.ok = !needsCheck(r); paintWalk(); }); });
     host.querySelectorAll('[data-rfix]').forEach(function (b) { b.addEventListener('click', function () {
