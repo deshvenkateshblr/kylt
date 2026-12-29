@@ -2,7 +2,7 @@
    Stand-alone: needs only data.labs.js, pdf.js, fflate, labs-binder.js, labs-parse.js. The file is read in this browser and is never
    uploaded. The confirmed values and the original files are kept in this browser (IndexedDB) and travel in a .kylt bundle. */
 (function () {
-  var TOOL_VERSION = '0.22.44';
+  var TOOL_VERSION = '0.22.45';
   var READER_REV = '0.22.18';   /* reports read by an older reader than this may be missing newer checks (for example bold highlights in pictures) */
   function verLt(a, b) { var x = String(a || '0').split('.').map(Number), y = String(b).split('.').map(Number); for (var i = 0; i < 3; i++) { if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) < (y[i] || 0); } return false; }
   var state = { labs: { reports: [], results: [] } };
@@ -19,11 +19,18 @@
   /* a number from a picture that the reader was unsure of, or read two ways, must be confirmed by looking at the page: it cannot be ticked until then */
   /* a row held only by reading confidence (no picture of the number to choose from) can be ticked: ticking says "I looked at the page and it is right" */
   function tickable(r) { return !(r.vf && !r.vok); }
+  /* only a bold-print highlight on a number that sits inside the range printed beside it is put to the person: that is where bold is least likely to
+     be the report's own highlight. Nothing is shown or stored about it, the card just asks what the page shows. */
+  function boldAsk(r) {
+    if (r.flag !== 'bold') return false;
+    var v = parseFloat(String(r.value).replace(/,/g, '')), m = String(r.ref || '').replace(/,/g, '').match(/^\s*(\d+(?:\.\d+)?)\s*(?:-|\u2013|\u2014|to)\s*(\d+(?:\.\d+)?)\s*$/);
+    return !!m && isFinite(v) && v >= +m[1] && v <= +m[2];
+  }
   function needsCheck(r) {
     if (!r.on) return false;
     if (r.vf && !r.vok) return true;
     if (r.rwhy && !r.rok) return true;
-    if (r.flag === 'bold' && !r.bok) return true;
+    if (boldAsk(r) && !r.bok) return true;
     return !!(r.doubt && String(r.value) === String(r.doubt) && !r.dok);
   }
   /* the range printed on the report looks misread: its own card, so fixing the number does not hide it */
@@ -36,7 +43,7 @@
   }
   /* "Highlighted" worked out from bold print is the reader's inference, not a mark the report printed: the person says what the page shows */
   function boldRow(r, i) {
-    if (!r.on || r.flag !== 'bold' || r.bok) return '';
+    if (!r.on || !boldAsk(r) || r.bok) return '';
     return '<tr class="lab-doubtrow lab-boldrow" data-bfor="' + i + '"><td colspan="8"><div class="lab-dr"><div class="lab-dr-h"><strong>Please check this against the report</strong><span>This value is printed in bold, while most values on the page are not. That can mean the report is highlighting it, but it can also be a printing choice.</span></div>' +
       '<div class="lab-dr-row"><span class="lab-dr-l">Look at the page. Is this value highlighted? Tap one.</span><span class="lab-dr-c"><button type="button" class="lab-chip" data-bok="' + i + '" data-bv="1">Highlighted</button><button type="button" class="lab-chip" data-bok="' + i + '" data-bv="0">Not highlighted</button></span></div></div></td></tr>';
   }
@@ -1316,7 +1323,7 @@
       row.addEventListener('input', function (e) {
         var f = e.target.getAttribute('data-f'); if (!f) return; var r = cur.rows[i];
         if (f === 'ok') { if (e.target.checked && needsCheck(r)) { r.dok = true; r.rok = true; r.ok = true; paintWalk(); stepNext(i); return; } r.ok = e.target.checked; row.classList.toggle('ok', r.ok); row.classList.toggle('warn', !r.ok && rowIssues(r).length > 0); recount(); if (r.ok) stepNext(i); return; }
-        r[f] = e.target.value; if (f === 'value') r.vok = true; if (f === 'ref') { r.rok = true; var rn = row.nextElementSibling; while (rn && rn.classList.contains('lab-doubtrow')) { var rd = rn; rn = rn.nextElementSibling; if (rd.classList.contains('lab-rangerow')) rd.remove(); } r.ok = !needsCheck(r); } r.ok = !needsCheck(r); delete cur.walk.ok[n];
+        r[f] = e.target.value; if (f === 'value' || f === 'ref') r.bok = true; if (f === 'value') r.vok = true; if (f === 'ref') { r.rok = true; var rn = row.nextElementSibling; while (rn && rn.classList.contains('lab-doubtrow')) { var rd = rn; rn = rn.nextElementSibling; if (rd.classList.contains('lab-rangerow')) rd.remove(); } r.ok = !needsCheck(r); } r.ok = !needsCheck(r); delete cur.walk.ok[n];
         if (f === 'name') { var a = LabParse.matchAnalyte(r.name); r.analyte = a ? a.key : ''; if (a && !r.unit) r.unit = a.unit; if (a && !r.panel) r.panel = LabParse.topicOfAnalyte(a.key); }
         var st = stat(r); r.status = st.status; r.band = st.band;
         if (f === 'value') { var dn = row.nextElementSibling; if (dn && dn.classList.contains('lab-doubtrow') && !dn.classList.contains('lab-rangerow') && String(r.value) !== String(r.doubt)) dn.remove(); }
