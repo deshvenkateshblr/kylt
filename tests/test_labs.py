@@ -664,6 +664,22 @@ with sync_playwright() as p:
     check('bold print on the report' in htm and htm.count('lab-dk-src') == 1, 'a highlight that came from bold print says so on the card, and only there')
     check('lab-dk-vt' in htm, 'a long written result gets the smaller text size')
     pq.close()
+    print('inkBold: digit shapes are not weight')
+    pk = newpage(b)
+    fb = pk.evaluate("""() => {
+      var out = [];
+      ['24px serif', '28px sans-serif', '30px monospace', '22px Arial, sans-serif'].forEach(function (font) {
+        var vals = ['0.00', '0.00', '0.00', '1.007', '5.5', '0.20', '0.70', '0.00', '0.00', '0.00', '0.00', '0.00', '7.2'];
+        var c = document.createElement('canvas'); c.width = 400; c.height = 44 * vals.length + 20; var x = c.getContext('2d', { willReadFrequently: true });
+        x.fillStyle = '#fff'; x.fillRect(0, 0, c.width, c.height); x.fillStyle = '#000'; x.font = font; var ws = [];
+        vals.forEach(function (v, i) { var y = 44 * i + 38; x.fillText(v, 20, y);
+          var im = x.getImageData(0, y - 36, 300, 44).data, x0 = 1e9, x1 = -1, y0 = 1e9, y1 = -1;
+          for (var yy = 0; yy < 44; yy++) for (var xx = 0; xx < 300; xx++) if (im[(yy * 300 + xx) * 4] < 110) { x0 = Math.min(x0, xx); x1 = Math.max(x1, xx); y0 = Math.min(y0, yy); y1 = Math.max(y1, yy); }
+          ws.push({ text: v, bbox: { x0: x0, x1: x1 + 1, y0: y - 36 + y0, y1: y - 36 + y1 + 1 } }); });
+        LabOcr.inkBold(ws, c); out.push(ws.filter(function (w) { return w.bold; }).length);
+      }); return out; }""")
+    check(fb == [0, 0, 0, 0], 'a page of regular print with many 0s and one 5.5 or 7.2 marks nothing as bold', str(fb))
+    pk.close()
     print('Bridge to KYH')
     cb = b.new_context(viewport={'width': 1300, 'height': 900}); pb = cb.new_page()
     pb.goto(BASE + 'index.html'); pb.wait_for_selector('#lab-file', state='attached')

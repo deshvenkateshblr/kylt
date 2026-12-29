@@ -221,7 +221,11 @@
         var alnum = t.replace(/[^A-Za-z0-9]/g, '').length, h = b.y1 - b.y0; if (alnum < 2 || h < 8) return;
         var x0 = Math.max(0, Math.floor(b.x0)), y0 = Math.max(0, Math.floor(b.y0)), w = Math.min(W, Math.ceil(b.x1)) - x0, hh = Math.min(H, Math.ceil(b.y1)) - y0; if (w < 4 || hh < 4) return;
         var d = cx.getImageData(x0, y0, w, hh).data, runs = 0, tot = 0, r, xx, yy;
-        for (yy = 0; yy < hh; yy++) { r = 0; for (xx = 0; xx <= w; xx++) { if (xx < w && d[(yy * w + xx) * 4] < 110) r++; else { if (r) { runs++; tot += r; } r = 0; } } }
+        /* only stroke-sized runs count: the flat bars of a 5, 7, 2 or 3 are much wider than a stem and would make those digits look bold next to a page of 0s and 1s */
+        var top = -1, bot = -1; for (yy = 0; yy < hh; yy++) for (xx = 0; xx < w; xx++) if (d[(yy * w + xx) * 4] < 110) { if (top < 0) top = yy; bot = yy; break; }
+        if (top < 0) return; hh = bot - top + 1; /* the height of the ink itself, whatever the box around it */
+        var maxRun = hh * 0.4;
+        for (yy = top; yy < top + hh; yy++) { r = 0; for (xx = 0; xx <= w; xx++) { if (xx < w && d[(yy * w + xx) * 4] < 110) r++; else { if (r && r <= maxRun) { runs++; tot += r; } r = 0; } } }
         if (runs < 6) return;
         var th = (tot / runs) / hh; /* mean width of a stroke across the word, relative to its height */
         (isN ? num : alp).push({ x: x, th: th });
