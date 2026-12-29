@@ -680,6 +680,18 @@ with sync_playwright() as p:
       }); return out; }""")
     check(fb == [0, 0, 0, 0], 'a page of regular print with many 0s and one 5.5 or 7.2 marks nothing as bold', str(fb))
     pk.close()
+    print('Wrapped lipid band lines')
+    pl = newpage(b)
+    lp = pl.evaluate("""() => {
+      const c = (x, t) => ({ x: x, x2: x + t.length * 5, text: t }), r = (y, cells) => ({ y: y, h: 9, cells: cells });
+      const hdr = r(10, [c(10, 'Test Name'), c(150, 'Result'), c(220, 'Unit'), c(280, 'Bio. Ref. Interval')]);
+      const mk = (rows) => LabParse.extract([{ page: 1, ocr: null, rows: [hdr].concat(rows) }], null, [1], null).tests.map(t => t.name + '|' + t.ref);
+      const ldl = r(30, [c(10, 'LDL Cholesterol'), c(150, '153'), c(220, 'mg/dL'), c(280, 'Optimal: <100')]), hdl = r(70, [c(10, 'HDL Cholesterol'), c(150, '45'), c(220, 'mg/dL'), c(280, 'Low: <40')]);
+      return [mk([ldl, r(40, [c(280, 'Above desirable: 100 - 129')]), r(50, [c(280, 'Borderline high: 130 - 159')]), r(60, [c(280, 'Very high: >= 190')]), hdl]),
+              mk([ldl, r(40, [c(10, 'Above desirable:'), c(280, '100 - 129')]), hdl])]; }""")
+    check(lp[0][0] == 'LDL Cholesterol|Optimal: <100 Above desirable: 100 - 129 Borderline high: 130 - 159 Very high: >= 190' and lp[0][1] == 'HDL Cholesterol|Low: <40', 'a lipid range printed over several lines keeps every line, including "Above desirable"', str(lp[0]))
+    check(lp[1][0].startswith('LDL Cholesterol|Optimal: <100 Above desirable: 100 - 129') and len(lp[1]) == 2, 'a band label in the name column with its numbers in the range column is joined to the test above', str(lp[1]))
+    pl.close()
     print('Bridge to KYH')
     cb = b.new_context(viewport={'width': 1300, 'height': 900}); pb = cb.new_page()
     pb.goto(BASE + 'index.html'); pb.wait_for_selector('#lab-file', state='attached')

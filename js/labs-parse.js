@@ -373,7 +373,7 @@
     return !!(a0 && a0.text && /^[A-Za-z][A-Za-z \-\/]{1,29}$/.test(String(parts.value || '').trim()));
   }
   function cleanRef(s) { return String(s || '').replace(/([<>])\s*\/\s*=/g, '$1=').replace(/=\s*\/\s*([<>])/g, '$1=').replace(/\s+/g, ' ').trim(); }
-  var BANDNAME = /^(very high|borderline high|borderline|high|low|desirable|optimal|near optimal|above optimal|normal|male|female|adult|child|children)\b\s*(\([^)]*\))?\s*[:\-]/i;
+  var BANDNAME = /^(very high|borderline high|borderline low|borderline|very low|high|low|above desirable|near desirable|desirable|optimal|near optimal|above optimal|normal|moderate|intermediate|ideal|target|male|female|adult|child|children)\b\s*(\([^)]*\))?\s*[:\-]/i;
   /* ---- main: pages = [{ page, rows }] ---- */
   /* How much a page looks like a table of results: rows that hold a number AND (a unit OR a range). Independent of any lab's layout. */
   var UNIT_CELL = /^(mg\/d?l|g\/d?l|gm\/d?l|gm%|ng\/m?l|pg\/m?l|ug\/d?l|\u00b5g\/d?l|mcg\/d?l|u?iu\/m?l|miu\/l|mu\/l|u\/l|iu\/l|mmol\/l|meq\/l|mm\/hr|mm\/h|fl|pg|%|thou\/cumm|lakh\/cumm|million\/cumm|mill\/cumm|10\^?[0-9]+\/\w+|\/cumm|\/ul|\/hpf|cells\/\w+|sec|seconds|ratio|mg\/l|ml\/min.*|mosm\/kg)$/i;
@@ -474,7 +474,7 @@
         if (NOTE_START.test(line) && (line.length < 60 || /^[A-Za-z ]{3,30}:/.test(line))) inNotes = true;
         // a range line printed as its own row ("High: >/= 240 mg/dL") belongs to the test above it
         if (last && last.page === pg.page && BANDNAME.test(line) && Math.abs(last.y - r.y) < r.h * 5 && !inNotes) { last.ref = cleanRef(last.ref + ' ' + line); last.y = r.y; return; }
-        if (last && Math.abs(last.y - r.y) < r.h * 3.2 && /^(male|female|desirable|optimal|borderline|normal|near optimal|high|very high|low|deficien\w*|insufficien\w*|sufficien\w*|prediabet\w*|diabet\w*|adult|child\w*)\s*:/i.test(line)) { last.ref = (last.ref + ' ' + line).trim(); last.y = r.y; return; }
+        if (last && Math.abs(last.y - r.y) < r.h * 3.2 && /^(male|female|very high|borderline high|borderline low|borderline|very low|high|low|above desirable|near desirable|desirable|optimal|near optimal|above optimal|normal|moderate|intermediate|ideal|target|deficien\w*|insufficien\w*|sufficien\w*|prediabet\w*|diabet\w*|adult|child\w*)\s*:/i.test(line)) { last.ref = (last.ref + ' ' + line).trim(); last.y = r.y; return; }
         // a unit line that wrapped under its test: "/HPF  0-4  Microscopy" belongs to the row above
         if (last && last.page === pg.page && !last.ref && (!last.unit || /^\/?[hl]pf$/i.test(last.unit)) && CRANGE.test(String(last.value || '')) && Math.abs(last.y - r.y) < r.h * 3.2 && /^\/?[HL]PF\b/i.test(line)) {
           var lt = line.split(/\s+/); last.unit = '/' + lt[0].replace(/^\//, '').toUpperCase(); var rr = lt.slice(1).join(' ');
@@ -694,7 +694,7 @@
     tests.forEach(function (t) { var s = statusFor(t.value, t.ref, useSex, t.flag); t.status = s.status; t.band = ''; });
     // second safety net: a row whose 'name' is a range label ("High: >/=", "Borderline high:", "<130") is a continuation of the test above it,
     // however far away it was printed and whichever column it fell in
-    var BANDISH = /^(very high|borderline high|borderline|high|low|desirable|optimal|near optimal|above optimal|normal|male|female|adult|child|children|upto|up to|risk)\b[^A-Za-z0-9]{0,4}(?::|-(?=\s))|^[<>\u2264\u2265]/i, prev = null, merged = [];
+    var BANDISH = /^(very high|borderline high|borderline low|borderline|very low|high|low|above desirable|near desirable|desirable|optimal|near optimal|above optimal|normal|moderate|intermediate|ideal|target|male|female|adult|child|children|upto|up to|risk)\b[^A-Za-z0-9]{0,4}(?::|-(?=\s))|^[<>\u2264\u2265]/i, prev = null, merged = [];
     tests.forEach(function (t) {
       if (!t.aside && !t.analyte && BANDISH.test(String(t.name).trim()) && prev && prev.page === t.page && (prev.ref || prev.analyte)) {
         prev.ref = cleanRef([prev.ref, t.name, t.value, t.unit, t.ref].filter(Boolean).join(' ')); return;
